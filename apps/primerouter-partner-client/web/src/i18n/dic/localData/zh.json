@@ -1,0 +1,12 @@
+{
+  "action": "清除此设备数据",
+  "title": "清除此设备数据？",
+  "description": "删除当前合作伙伴保存在这台设备上的数据，并退出登录。",
+  "irreversible": "本机账号凭据删除后无法恢复。",
+  "localRemoved": "将删除本机账号凭据、OAuth 会话、后台任务、路由缓存和登录会话。",
+  "platformPreserved": "不会删除 PrimeRouter 上的账号记录。",
+  "schedulingContinues": "PrimeRouter 和 Attested Worker 中现有账号会继续参与既有调度。",
+  "manageAgain": "再次在此设备管理这些账号时，需要重新导入凭据或重新授权。",
+  "confirm": "清除此设备数据",
+  "clearing": "正在清除"
+}

@@ -1,0 +1,29 @@
+[package]
+name = "primerouter-web-config"
+version = "1.0.1"
+edition.workspace = true
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[workspace.package]
+edition = "2024"
+
+[lib]
+path = "../src/browser_config.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+primerouter-error-contract = { path = "../../../crates/primerouter-error-contract" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml_edit = { version = "0.22", features = ["serde"] }
+url = "2"
+uuid = { version = "1", features = ["serde", "v5"] }
+sha2 = "0.10"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

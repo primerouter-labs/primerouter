@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+# Keep swap inside guest RAM; no backing device or disk writeback is configured.
+/sbin/modprobe zram num_devices=1
+/sbin/modprobe lz4
+echo lz4 > /sys/block/zram0/comp_algorithm
+# Logical capacity equals guest RAM; physical storage grows with compressed pages.
+awk '/^MemTotal:/ {printf "%.0f\n", $2 * 1024}' /proc/meminfo > /sys/block/zram0/disksize
+mkswap /dev/zram0
+swapon /dev/zram0

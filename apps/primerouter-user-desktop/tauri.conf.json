@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PrimeRouter",
+  "version": "1.0.1",
+  "identifier": "com.primerouter.user-client",
+  "build": {
+    "frontendDist": [],
+    "beforeDevCommand": {
+      "script": "node ../scripts/client-release/prepare-frontend.mjs USER_CLIENT build:debug",
+      "cwd": "..",
+      "wait": true
+    },
+    "beforeBuildCommand": {
+      "script": "node ../scripts/client-release/prepare-frontend.mjs USER_CLIENT",
+      "cwd": "..",
+      "wait": true
+    }
+  },
+  "app": {
+    "enableGTKAppId": true,
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "PrimeRouter local multi-user model gateway",
+    "longDescription": "Run and manage the PrimeRouter gateway from a native desktop application.",
+    "icon": [
+      "../primerouter-partner-desktop/icons/128x128@2x.png",
+      "../primerouter-partner-desktop/icons/128x128.png",
+      "../primerouter-partner-desktop/icons/32x32.png",
+      "../primerouter-partner-desktop/icons/icon.icns",
+      "../primerouter-partner-desktop/icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

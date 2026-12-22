@@ -1,0 +1,14 @@
+{
+  "accountsTitle": "账号管理",
+  "accountsSubtitle": "管理账号上传、状态、额度和并发",
+  "byokTitle": "企业 BYOK 账号",
+  "byokSubtitle": "管理企业自有 API Key 与自定义端点 BYOK 供给",
+  "errorsTitle": "最近失败",
+  "errorsSubtitle": "查看所有账号最近 30 天的失败记录与恢复状态",
+  "uploadTitle": "上传账号",
+  "uploadSubtitle": "先保存到本地，再通过加密通道上传",
+  "proxiesTitle": "代理管理",
+  "proxiesSubtitle": "在本机配置账号的固定上游出口",
+  "trustTitle": "TEE 信任",
+  "trustSubtitle": "查看并配置允许接收凭据的可信 Worker"
+}

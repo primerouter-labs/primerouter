@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1.7
+FROM debian:bookworm-slim
+ARG TARGETARCH
+ARG CLIENT_BINARY
+ARG CLIENT_SLUG
+ARG CLIENT_PORT
+ARG VERSION
+LABEL org.opencontainers.image.vendor="PrimeRouter" \
+      org.opencontainers.image.version="${VERSION}"
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl libssl3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 primerouter \
+    && useradd --uid 10001 --gid primerouter --home-dir /var/lib/primerouter/${CLIENT_SLUG}/data --no-create-home primerouter \
+    && mkdir -p /var/lib/primerouter/${CLIENT_SLUG}/data \
+    && chown -R primerouter:primerouter /var/lib/primerouter
+COPY ${TARGETARCH}/${CLIENT_BINARY} /usr/local/bin/primerouter-client
+USER 10001:10001
+ENV HOME=/var/lib/primerouter/${CLIENT_SLUG}/data \
+    PRIMEROUTER_UPDATE_STATE_DIR=/var/lib/primerouter/${CLIENT_SLUG}/data/updates \
+    PRIMEROUTER_CONTAINER_PORT=${CLIENT_PORT}
+EXPOSE ${CLIENT_PORT}
+HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:${PRIMEROUTER_CONTAINER_PORT}/health >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/primerouter-client"]

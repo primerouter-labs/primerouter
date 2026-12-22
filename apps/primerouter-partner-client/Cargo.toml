@@ -1,0 +1,57 @@
+[package]
+name = "primerouter-partner-client"
+version = "1.0.1"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+primerouter-maintenance.workspace = true
+primerouter-operations.workspace = true
+primerouter-error-contract.workspace = true
+primerouter-core.workspace = true
+primerouter-proto.workspace = true
+primerouter-trust.workspace = true
+primerouter-transport.workspace = true
+primerouter-update.workspace = true
+axum.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+cookie = "0.18"
+futures-util.workspace = true
+mime_guess.workspace = true
+percent-encoding = "2"
+openssl.workspace = true
+prost.workspace = true
+reqwest = { workspace = true, features = ["blocking", "json", "rustls-tls", "socks"] }
+rand.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx = { workspace = true, features = ["macros", "migrate"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = { workspace = true, features = ["sync"] }
+tonic.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+url.workspace = true
+toml = "0.9"
+age = { version = "0.11", default-features = false }
+notify = "8.2"
+whoami = "1.6"
+portable-pty = "0.9"
+os_info = "3.15"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+security-framework = "3"
+security-framework-sys = "2"
+core-foundation = "0.10"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"] }

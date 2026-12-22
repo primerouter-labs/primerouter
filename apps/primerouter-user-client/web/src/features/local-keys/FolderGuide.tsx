@@ -1,0 +1,122 @@
+import { Check, CircleCheck, Copy, FolderOpen, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { Button } from "../../components/ui/button";
+import type { DesktopTool } from "../../shared/api/desktop-tool-config";
+import type { CcSwitchApp } from "../../shared/lib/cc-switch";
+import { directorySupport, type Grant } from "./browser-files";
+
+export type Slot = DesktopTool | "CLAUDE_APP";
+export type Entry = { grant: Grant; allowed: boolean };
+export type FolderAction = "choose" | "renew" | "unlink";
+const tools = { CODEX: "Codex", CLAUDE: "Claude Code", CLAUDE_DESKTOP: "Claude Desktop" };
+const platform = (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform || navigator.platform;
+const os = /Win/i.test(platform) ? "windows" : /Mac/i.test(platform) ? "mac" : /Linux/i.test(platform) ? "linux" : "other";
+
+function defaultPath(slot: Slot) {
+  if (slot === "CODEX" || slot === "CLAUDE") {
+    const folder = slot === "CODEX" ? ".codex" : ".claude";
+    return os === "windows" ? `%USERPROFILE%\\${folder}` : `~/${folder}`;
+  }
+  const folder = slot === "CLAUDE_DESKTOP" ? "Claude-3p" : "Claude";
+  if (os === "windows") return `%LOCALAPPDATA%\\${folder}`;
+  if (os === "mac") return `~/Library/Application Support/${folder}`;
+  return os === "linux" ? `~/.config/${folder}` : folder;
+}
+
+export function ImportSwitch({ tool, onImport }: { tool: DesktopTool; onImport: (app: CcSwitchApp) => void }) {
+  const { t } = useTranslation("app");
+  if (tool === "CLAUDE_DESKTOP") return null;
+  return <Button size="sm" variant="outline" onClick={() => onImport(tool === "CODEX" ? "codex" : "claude")}>
+    <Upload />{t("localKeys.importCcSwitch")}
+  </Button>;
+}
+
+export function FolderGuide({ tool, slots, entries, disabled, update, onImport }: {
+  tool: DesktopTool;
+  slots: Slot[];
+  entries: Partial<Record<Slot, Entry>>;
+  disabled: boolean;
+  update: (slot: Slot, action: FolderAction) => Promise<void>;
+  onImport: (app: CcSwitchApp) => void;
+}) {
+  const { t } = useTranslation("app");
+  const claudeDesktop = tool === "CLAUDE_DESKTOP";
+  const ready = slots.every(slot => entries[slot]?.allowed);
+  const supported = directorySupport === "supported";
+  const needsFolder = slots.some(slot => !entries[slot]);
+  async function copy(path: string) {
+    try {
+      await navigator.clipboard.writeText(path);
+      toast.success(t("common.copied"));
+    } catch {
+      toast.error(t("webAgent.copyFailed"));
+    }
+  }
+  function folder(slot: Slot) {
+    const entry = entries[slot];
+    const path = defaultPath(slot);
+    const renew = entry && !entry.allowed;
+    const label = slot === "CLAUDE_DESKTOP" ? t("webAgent.thirdParty") : slot === "CLAUDE_APP" ? t("webAgent.official") : t("webAgent.folder");
+    return <div key={slot} className="grid grid-cols-1 items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          {entry?.allowed ? <CircleCheck className="size-4 text-emerald-600" /> : <FolderOpen className="size-4 text-muted-foreground" />}
+          {label}
+          {entry && <code className="break-all text-xs">{entry.grant.handle.name}</code>}
+          {entry && <span className="text-xs font-normal text-muted-foreground">{t(entry.allowed ? "webAgent.connected" : "webAgent.expired")}</span>}
+        </div>
+        {!entry && <div className="flex items-center gap-1">
+          <code className="select-all break-all text-sm">{path}</code>
+          <Button size="icon" variant="ghost" className="size-7 shrink-0" title={t("webAgent.copyPath")}
+            aria-label={t("webAgent.copyPath") + " " + path} onClick={() => void copy(path)}><Copy /></Button>
+        </div>}
+        {slot === "CLAUDE_DESKTOP" && !ready && <p className="text-xs text-muted-foreground">{t("webAgent.thirdPartyHint")}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 sm:max-w-60 sm:justify-end">
+        {entry && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => void update(slot, "unlink")}>{t("webAgent.unlink")}</Button>}
+        {renew && <Button size="sm" disabled={disabled} onClick={() => void update(slot, "renew")}>{t("webAgent.renew")}</Button>}
+        <Button size="sm" variant={entry ? "outline" : "default"} disabled={disabled}
+          aria-label={t(entry ? "webAgent.replace" : "webAgent.select") + " " + label} onClick={() => void update(slot, "choose")}>
+          {t(entry ? "webAgent.replace" : "webAgent.select")}
+        </Button>
+      </div>
+    </div>;
+  }
+  if (ready) return <div className="divide-y border-b">{slots.map(folder)}</div>;
+  if (slots[0] === "CLAUDE_APP") {
+    return <>
+      <div className="rounded-lg border bg-background px-3">{folder("CLAUDE_APP")}</div>
+      {needsFolder && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("webAgent.openPath." + os)}</p>}
+    </>;
+  }
+  return <section className="mx-auto my-6 w-full max-w-2xl rounded-xl border bg-card p-4 shadow-sm sm:my-10 sm:p-6">
+    <div className="flex items-start gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><FolderOpen className="size-5" /></span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-base font-semibold">{t("webAgent.connect", { tool: tools[tool] })}</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          {supported ? t(claudeDesktop ? "webAgent.desktopHint" : "webAgent.intro") : t("webAgent." + directorySupport)}
+        </p>
+      </div>
+    </div>
+    {supported && <>
+      <div className="my-4 divide-y rounded-lg border bg-background px-3 sm:px-4">{slots.map(folder)}</div>
+      {needsFolder && <>
+        <h3 className="mb-2 text-sm font-semibold">{t("webAgent.how")}</h3>
+        <ol className="space-y-2 text-sm leading-relaxed text-muted-foreground">
+          {[t("webAgent.stepChoose"), t("webAgent.openPath." + os), t("webAgent.stepAllow")].map((text, index) => (
+            <li className="flex items-baseline gap-2.5" key={index}>
+              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-foreground">{index + 1}</span>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      </>}
+      <p className="mt-4 flex items-start gap-2 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+        <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />{t("webAgent.next")}
+      </p>
+    </>}
+    {!claudeDesktop && <div className="mt-4"><ImportSwitch tool={tool} onImport={onImport} /></div>}
+  </section>;
+}

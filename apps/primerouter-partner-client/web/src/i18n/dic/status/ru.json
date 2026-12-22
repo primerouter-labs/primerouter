@@ -1,0 +1,10 @@
+{
+  "ready": "Готово",
+  "controlReconnecting": "Переподключение",
+  "apiKeyRequired": "Требуется API Key",
+  "partnerReady": "Поставщик готов",
+  "apiKeyMissing": "Нет API Key",
+  "stored": "Сохранено",
+  "missing": "Отсутствует",
+  "productionLocked": "Заблокировано в production"
+}

@@ -1,0 +1,20 @@
+{
+  "version": "2026.08.31",
+  "sequence": 1,
+  "issuedAtUnix": 1788105600,
+  "expiresAtUnix": 1819641600,
+  "signingKeyId": "primerouter-tee-release-2026-01",
+  "previousBundleSha256": null,
+  "registryPath": "registry.json",
+  "artifacts": [
+    {
+      "sourcePath": "target/release/primerouter-attested-worker",
+      "path": "artifacts/linux-x86_64/primerouter-attested-worker",
+      "platform": "linux",
+      "architecture": "x86_64",
+      "format": "elf",
+      "teeProfile": "sev_snp",
+      "attestedWorkerVersion": "1.0.0"
+    }
+  ]
+}

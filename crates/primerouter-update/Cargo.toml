@@ -1,0 +1,29 @@
+[package]
+name = "primerouter-update"
+version = "1.0.1"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+primerouter-maintenance.workspace = true
+primerouter-operations.workspace = true
+primerouter-error-contract.workspace = true
+primerouter-transport.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+flate2.workspace = true
+reqwest = { workspace = true, features = ["blocking", "json", "rustls-tls", "stream"] }
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dunce = "1.0"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

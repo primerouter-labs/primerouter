@@ -1,0 +1,241 @@
+{
+  "source": "Synthetic UI review cases; inputs are lifecycle row fragments, not upstream captures.",
+  "cases": [
+    {
+      "name": "codex-plan-exhausted-without-guardrail",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "READY" },
+        "quota": { "state": "OK" },
+        "remote": {
+          "credentialAuthMode": "codex",
+          "serving": { "state": "READY" },
+          "statusSnapshot": {
+            "quotaStatus": "OK",
+            "quotaWindows": [
+              { "remainingPercent": 0, "usedPercent": 100, "reservePercent": null, "thresholdExceeded": true, "status": "EXHAUSTED" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusOk",
+        "quotaTone": "success",
+        "servingLabelKey": "accounts:routingReady",
+        "quotaIssueCount": 0,
+        "windowRemainingPercent": 0,
+        "guardrailLabelKey": "accounts:quotaGuardrailNotConfigured",
+        "guardrailReached": false,
+        "guardrailMarkerVisible": false,
+        "progressDestructive": false,
+        "guardrailTextDestructive": false,
+        "creditsNoticeKey": "accounts:codexQuotaCreditsNotice",
+        "creditBalanceShown": false
+      }
+    },
+    {
+      "name": "codex-pat-plan-exhausted-without-oauth-benefits",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "READY" },
+        "quota": { "state": "OK" },
+        "remote": {
+          "accountPurpose": "STANDARD",
+          "credentialAuthMode": "codexPat",
+          "serving": { "state": "READY" },
+          "statusSnapshot": {
+            "quotaStatus": "OK",
+            "quotaWindows": [
+              { "remainingPercent": 0, "usedPercent": 100, "reservePercent": null, "thresholdExceeded": true, "status": "EXHAUSTED" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusOk",
+        "quotaTone": "success",
+        "servingLabelKey": "accounts:routingReady",
+        "quotaIssueCount": 0,
+        "windowRemainingPercent": 0,
+        "guardrailLabelKey": "accounts:quotaGuardrailNotConfigured",
+        "guardrailReached": false,
+        "guardrailMarkerVisible": false,
+        "progressDestructive": false,
+        "guardrailTextDestructive": false,
+        "creditsNoticeKey": "accounts:codexQuotaCreditsNotice",
+        "creditBalanceShown": false,
+        "benefitsCellVisible": false,
+        "benefitsQueryAvailable": false,
+        "benefitsResetAvailable": false
+      }
+    },
+    {
+      "name": "codex-upstream-rejection-remains-blocked",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "BLOCKED" },
+        "quota": { "state": "EXHAUSTED" },
+        "remote": {
+          "credentialAuthMode": "codex",
+          "serving": { "state": "BLOCKED" },
+          "statusSnapshot": {
+            "quotaStatus": "EXHAUSTED",
+            "quotaWindows": [
+              { "remainingPercent": 0, "reservePercent": null, "thresholdExceeded": true, "status": "EXHAUSTED" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusExhausted",
+        "quotaTone": "danger",
+        "servingLabelKey": "accounts:routingBlocked",
+        "quotaIssueCount": 1,
+        "guardrailLabelKey": "accounts:quotaGuardrailNotConfigured",
+        "guardrailReached": false,
+        "guardrailTextDestructive": false,
+        "creditsNoticeKey": null
+      }
+    },
+    {
+      "name": "codex-explicit-zero-reserve-is-a-configured-guardrail",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "BLOCKED" },
+        "quota": { "state": "EXHAUSTED" },
+        "remote": {
+          "credentialAuthMode": "codex",
+          "statusSnapshot": {
+            "quotaStatus": "EXHAUSTED",
+            "quotaWindows": [
+              { "remainingPercent": "0", "reservePercent": "0", "thresholdExceeded": false, "status": "EXHAUSTED" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusExhausted",
+        "guardrailLabelKey": "accounts:quotaGuardrailReached",
+        "guardrailReached": true,
+        "guardrailMarkerVisible": true,
+        "progressDestructive": true,
+        "guardrailTextDestructive": true,
+        "creditsNoticeKey": null
+      }
+    },
+    {
+      "name": "configured-reserve-not-yet-reached",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "READY" },
+        "quota": { "state": "OK" },
+        "remote": {
+          "credentialAuthMode": "codex",
+          "statusSnapshot": {
+            "quotaStatus": "OK",
+            "quotaWindows": [
+              { "remainingPercent": 50, "reservePercent": 10, "thresholdExceeded": false, "status": "OK" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusOk",
+        "guardrailLabelKey": "accounts:quotaGuardrailDistance",
+        "guardrailReached": false,
+        "guardrailMarkerVisible": true,
+        "progressDestructive": false,
+        "creditsNoticeKey": null
+      }
+    },
+    {
+      "name": "upstream-threshold-does-not-trigger-custom-guardrail",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "BLOCKED" },
+        "quota": { "state": "EXHAUSTED" },
+        "remote": {
+          "credentialAuthMode": "codex",
+          "statusSnapshot": {
+            "quotaStatus": "EXHAUSTED",
+            "quotaWindows": [
+              { "durationMinutes": 300, "remainingPercent": 50, "reservePercent": 10, "thresholdExceeded": true, "status": "EXHAUSTED" },
+              { "durationMinutes": 10080, "remainingPercent": 0, "reservePercent": null, "thresholdExceeded": true, "status": "EXHAUSTED" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusExhausted",
+        "servingLabelKey": "accounts:routingBlocked",
+        "quotaIssueCount": 1,
+        "windows": [
+          {
+            "durationMinutes": 300,
+            "guardrailLabelKey": "accounts:quotaGuardrailDistance",
+            "guardrailDistancePercent": 40,
+            "guardrailReached": false,
+            "guardrailMarkerVisible": true,
+            "progressDestructive": false,
+            "guardrailTextDestructive": false,
+            "creditsNoticeKey": null
+          },
+          {
+            "durationMinutes": 10080,
+            "guardrailLabelKey": "accounts:quotaGuardrailNotConfigured",
+            "guardrailReached": false,
+            "guardrailMarkerVisible": false,
+            "progressDestructive": false,
+            "guardrailTextDestructive": false,
+            "creditsNoticeKey": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "claude-plan-exhaustion-still-follows-relay",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "BLOCKED" },
+        "quota": { "state": "EXHAUSTED" },
+        "remote": {
+          "credentialAuthMode": "claudeOAuth",
+          "statusSnapshot": {
+            "quotaStatus": "EXHAUSTED",
+            "quotaWindows": [
+              { "remainingPercent": 0, "reservePercent": null, "thresholdExceeded": true, "status": "EXHAUSTED" }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusExhausted",
+        "servingLabelKey": "accounts:routingBlocked",
+        "quotaIssueCount": 1,
+        "guardrailLabelKey": "accounts:quotaGuardrailNotConfigured",
+        "guardrailReached": false,
+        "creditsNoticeKey": null
+      }
+    },
+    {
+      "name": "api-key-quota-remains-blocked",
+      "input": {
+        "remoteFactsCurrent": true,
+        "availability": { "state": "BLOCKED" },
+        "quota": { "state": "EXHAUSTED" },
+        "remote": {
+          "credentialAuthMode": "apiKey",
+          "partnerLlmAccountKeyType": "API_KEY_SHA256",
+          "statusSnapshot": { "quotaStatus": "EXHAUSTED", "quotaWindows": [] }
+        }
+      },
+      "expected": {
+        "quotaLabelKey": "accounts:statusExhausted",
+        "servingLabelKey": "accounts:routingBlocked",
+        "quotaIssueCount": 1,
+        "quotaRecoveryKey": "accounts:actionRecoverBillingQuota",
+        "creditsNoticeKey": null
+      }
+    }
+  ]
+}

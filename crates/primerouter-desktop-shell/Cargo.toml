@@ -1,0 +1,16 @@
+[package]
+name = "primerouter-desktop-shell"
+version = "1.0.1"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+primerouter-maintenance.workspace = true
+tauri-plugin-dialog.workspace = true
+sys-locale.workspace = true
+primerouter-error-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+tracing.workspace = true
+primerouter-update.workspace = true

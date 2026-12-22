@@ -1,0 +1,14 @@
+{
+  "accountsTitle": "Account Management",
+  "accountsSubtitle": "Manage account upload, status, quota, and concurrency",
+  "byokTitle": "Enterprise BYOK Accounts",
+  "byokSubtitle": "Manage organization API Key and custom channel BYOK supply",
+  "errorsTitle": "Recent Failures",
+  "errorsSubtitle": "Review failures and recovery status across all accounts from the last 30 days",
+  "uploadTitle": "Upload Account",
+  "uploadSubtitle": "Save credentials locally, then upload through the encrypted path",
+  "proxiesTitle": "Proxy Management",
+  "proxiesSubtitle": "Configure fixed upstream exits for accounts on this device",
+  "trustTitle": "TEE Trust",
+  "trustSubtitle": "Review trusted Workers allowed to receive credentials"
+}

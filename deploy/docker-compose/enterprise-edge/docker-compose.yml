@@ -1,0 +1,90 @@
+name: primerouter-enterprise-edge
+
+services:
+  mysql:
+    image: ${MYSQL_IMAGE:-mysql:8.4}
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER:-primerouter}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_USER_DATABASE:-primerouter_user}
+      MYSQL_PARTNER_DATABASE: ${MYSQL_PARTNER_DATABASE:-primerouter_partner}
+      MYSQL_USER_DATABASE: ${MYSQL_USER_DATABASE:-primerouter_user}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./init/01-init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  partner-client:
+    image: ${PRIMEROUTER_PARTNER_IMAGE:?Set PRIMEROUTER_PARTNER_IMAGE to the published Partner Client image}
+    init: true
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PRIMEROUTER_ORG_PARTNER_KEY: ${PRIMEROUTER_ORG_PARTNER_KEY:?Set PRIMEROUTER_ORG_PARTNER_KEY (sk_...)}
+      PRIMEROUTER_PARTNER_DATABASE_URL: mysql://${MYSQL_USER:-primerouter}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_PARTNER_DATABASE:-primerouter_partner}
+    ports:
+      - "${PRIMEROUTER_PARTNER_BIND_IP:-127.0.0.1}:${PRIMEROUTER_PARTNER_PORT:-18090}:18090"
+    volumes:
+      - partner-client-data:/var/lib/primerouter/partner-client/data
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18090/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
+
+  user-client:
+    image: ${PRIMEROUTER_USER_IMAGE:?Set PRIMEROUTER_USER_IMAGE to the published User Client image}
+    init: true
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PRIMEROUTER_ORG_GATEWAY_KEY: ${PRIMEROUTER_ORG_GATEWAY_KEY:?Set PRIMEROUTER_ORG_GATEWAY_KEY (sk_...)}
+      PRIMEROUTER_ORG_ID: ${PRIMEROUTER_ORG_ID:?Set PRIMEROUTER_ORG_ID (organization UUID)}
+      PRIMEROUTER_USER_BIND_ADDR: ${PRIMEROUTER_USER_BIND_ADDR:-0.0.0.0:18000}
+      PRIMEROUTER_USER_DATABASE_URL: mysql://${MYSQL_USER:-primerouter}:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}@mysql:3306/${MYSQL_USER_DATABASE:-primerouter_user}
+    ports:
+      - "${PRIMEROUTER_USER_BIND_IP:-127.0.0.1}:${PRIMEROUTER_USER_PORT:-18000}:18000"
+    volumes:
+      - user-client-data:/var/lib/primerouter/user-client/data
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18000/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  mysql-data:
+  partner-client-data:
+  user-client-data:

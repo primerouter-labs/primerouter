@@ -1,0 +1,853 @@
+syntax = "proto3";
+
+// PrimeRouter-owned v1 baseline; fields describe the complete current semantics.
+
+package primerouter.attested_worker.coordinator;
+
+option java_multiple_files = true;
+option java_package = "com.awesome.backend.relay.grpc";
+option java_outer_classname = "AttestedWorkerCoordinatorProto";
+
+import "awesome/attested_worker/upstream_failure.proto";
+
+service AttestedWorkerCoordinatorService {
+  rpc GetWorkerRegistrationConfig(WorkerRegistrationConfigRequest) returns (WorkerRegistrationConfigResponse);
+  rpc RegisterAttestedWorker(AttestedWorkerRegistrationRequest) returns (AttestedWorkerSnapshot);
+  rpc HeartbeatAttestedWorker(AttestedWorkerHeartbeatRequest) returns (AttestedWorkerSnapshot);
+  rpc GetFingerprintBundle(FingerprintBundleRequest) returns (FingerprintBundleSnapshot);
+  rpc GetCompatibilityModule(CompatibilityModuleRequest) returns (CompatibilityModuleArtifact);
+  rpc FingerprintControl(stream FingerprintWorkerEvent) returns (stream FingerprintRelayCommand);
+  rpc GetProtocolSchemaBundle(ProtocolSchemaBundleRequest) returns (ProtocolSchemaBundleSnapshot);
+  rpc GetModerationConfig(ModerationConfigRequest) returns (ModerationConfigSnapshot);
+  rpc ModerationConfigControl(stream ModerationConfigWorkerEvent) returns (stream ModerationConfigRelayCommand);
+  rpc ReportModerationResult(ModerationResultReportRequest) returns (ModerationResultReportResponse);
+  rpc ProtocolSchemaControl(stream ProtocolSchemaWorkerEvent) returns (stream ProtocolSchemaRelayCommand);
+  rpc GetWorkerRuntimePolicy(WorkerRuntimePolicyRequest) returns (WorkerRuntimePolicySnapshot);
+  rpc WorkerRuntimePolicyControl(stream WorkerRuntimePolicyWorkerEvent) returns (stream WorkerRuntimePolicyRelayCommand);
+  rpc GetUpstreamErrorRules(UpstreamErrorRulesRequest) returns (UpstreamErrorRulesSnapshot);
+  rpc UpstreamErrorRulesControl(stream UpstreamErrorRulesWorkerEvent) returns (stream UpstreamErrorRulesRelayCommand);
+  rpc WorkerTelemetryControl(stream WorkerTelemetryEvent) returns (stream WorkerTelemetryCommand);
+  rpc BindMessageContext(BindMessageContextRequest) returns (BindMessageContextResponse);
+  rpc ResolveSubscriptionTransport(SubscriptionTransportRequest) returns (NetworkTransportAdmission);
+  rpc BeginNetworkTransport(NetworkTransportStart) returns (NetworkTransportAdmission);
+  rpc FinishNetworkTransport(NetworkTransportResult) returns (NetworkTransportRecorded);
+  rpc WorkerControl(stream WorkerControlEvent) returns (stream WorkerControlCommand);
+  rpc ReportPartnerLlmAccountStatus(PartnerLlmAccountStatusReportRequest) returns (PartnerLlmAccountStatusReportResponse);
+  rpc GetCpaBinaryRelease(CpaBinaryReleaseRequest) returns (CpaBinaryArtifact);
+  rpc CpaBinaryControl(stream CpaBinaryWorkerEvent) returns (stream CpaBinaryRelayCommand);
+  rpc GetCpaConfig(CpaConfigRequest) returns (CpaConfigSnapshot);
+  rpc CpaConfigControl(stream CpaConfigWorkerEvent) returns (stream CpaConfigRelayCommand);
+}
+
+message ModerationConfigRequest {
+  string worker_incarnation_id = 1;
+  uint64 current_version = 2;
+}
+
+message ModerationConfigSnapshot {
+  uint64 version = 1;
+  bool enabled = 2;
+  string config_json = 3;
+  string config_sha256 = 4;
+  uint64 updated_at_unix_millis = 5;
+}
+
+message ModerationConfigWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    ModerationConfigWorkerHello hello = 2;
+    ModerationConfigWorkerAck ack = 3;
+    ModerationConfigWorkerNack nack = 4;
+    ModerationConfigWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message ModerationConfigWorkerHello {
+  uint64 version = 1;
+  string config_sha256 = 2;
+}
+
+message ModerationConfigWorkerAck {
+  uint64 version = 1;
+  string config_sha256 = 2;
+}
+
+message ModerationConfigWorkerNack {
+  uint64 version = 1;
+  string config_sha256 = 2;
+  string failure_json = 3; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message ModerationConfigWorkerHeartbeat {
+  uint64 version = 1;
+  string config_sha256 = 2;
+}
+
+message ModerationConfigRelayCommand {
+  oneof command {
+    ModerationConfigSnapshot snapshot = 1;
+  }
+}
+
+message ModerationResultReportRequest {
+  string worker_incarnation_id = 1;
+  string request_id = 2;
+  uint64 policy_version = 3;
+  string profile_key = 4;
+  string moderation_account_id = 5;
+  string moderation_model = 6;
+  string execution_status = 7;
+  bool violated = 8;
+  string category = 9;
+  double confidence = 10;
+  string reason = 11;
+  string action = 12;
+  string evidence_text = 13;
+  string error_code = 14;
+  uint64 latency_millis = 15;
+  string execution_id = 16;
+  string decision_source = 17;
+  string evidence_media_type = 20;
+  string evidence_sha256 = 21;
+  string moderation_stage = 22;
+  bool cache_hit = 23;
+  uint64 evidence_start_char = 24;
+  uint64 evidence_end_char = 25;
+  uint64 input_char_count = 26;
+  uint32 chunk_count = 27;
+  uint32 model_call_count = 28;
+  uint32 cache_hit_count = 29;
+  uint64 queue_wait_millis = 30;
+  string execution_mode = 31;
+  string review_scope = 32;
+  string fallback_reason = 33;
+  uint64 full_input_token_count = 34;
+  uint64 target_token_count = 35;
+  uint64 context_token_count = 36;
+  uint32 reused_part_count = 37;
+  string upstream_signal_rule_id = 38;
+  string actual_calls_json = 39;
+  string moderation_decision_id = 40;
+  repeated ModerationClassification classifications = 41;
+  string moderation_receipt_json = 42;
+}
+
+message ModerationClassification {
+  string category = 1;
+  double confidence = 2;
+  string reason = 3;
+}
+
+message ModerationResultReportResponse {}
+
+message AttestedWorkerRegistrationRequest {
+  string tee_profile = 4;
+  string attested_worker_version = 6;
+  string worker_incarnation_id = 8;
+  string observed_exit_ip = 9;
+  string observed_exit_country = 10;
+  string observed_exit_region = 11;
+  string observed_exit_timezone = 12;
+  uint64 egress_verified_at_unix_millis = 13;
+  string tee_release_id = 14;
+  string cpa_binary_sha256 = 15;
+  string cpa_git_commit = 16;
+  string cpa_version = 17;
+  uint64 cpa_config_revision = 18;
+  uint32 cpa_loaded_credential_count = 19;
+}
+
+message WorkerRegistrationConfigRequest {
+  string worker_incarnation_id = 1;
+}
+
+message WorkerRegistrationConfigResponse {
+  string tee_release_id = 1;
+  string release_version = 2;
+  string bundle_sha256 = 3;
+  string attested_worker_id = 4;
+  string git_commit = 5;
+}
+
+message AttestedWorkerHeartbeatRequest {
+  string worker_incarnation_id = 4;
+  string observed_exit_ip = 5;
+  string observed_exit_country = 6;
+  string observed_exit_region = 7;
+  string observed_exit_timezone = 8;
+  uint64 egress_verified_at_unix_millis = 9;
+  uint32 partner_credential_count = 10;
+  string cpa_binary_sha256 = 11;
+  string cpa_git_commit = 12;
+  string cpa_version = 13;
+  uint64 cpa_config_revision = 14;
+  uint32 cpa_loaded_credential_count = 15;
+}
+
+message AttestedWorkerSnapshot {
+  string attested_worker_id = 1;
+  string worker_incarnation_id = 2;
+  string tee_release_id = 3;
+  string cpa_binary_sha256 = 4;
+  string cpa_git_commit = 5;
+  string cpa_version = 6;
+  uint64 cpa_config_revision = 7;
+  uint32 cpa_loaded_credential_count = 8;
+}
+
+message FingerprintBundleRequest {
+  string worker_incarnation_id = 1;
+  uint64 current_revision = 2;
+  repeated string capabilities = 3;
+}
+
+message CompatibilityModuleRequest {
+  string worker_incarnation_id = 1;
+  string wasm_sha256 = 2;
+}
+
+message CompatibilityModuleArtifact {
+  string manifest_json = 1;
+  bytes wasm_bytes = 2;
+}
+
+message FingerprintBundleSnapshot {
+  uint32 schema_version = 1;
+  uint64 revision = 2;
+  // Public loading descriptor only: bundleSetId and compatibilityModule.
+  // Private authoring configuration is compiled into the selected WASM.
+  string payload_json = 3;
+  string payload_sha256 = 4;
+  repeated string required_capabilities = 5;
+  uint64 activated_at_unix_millis = 6;
+}
+
+message FingerprintWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    FingerprintWorkerHello hello = 2;
+    FingerprintWorkerAck ack = 3;
+    FingerprintWorkerNack nack = 4;
+    FingerprintWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message FingerprintWorkerHello {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  repeated string capabilities = 3;
+}
+
+message FingerprintWorkerAck {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message FingerprintWorkerNack {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  string failure_json = 3; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message FingerprintWorkerHeartbeat {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message FingerprintRelayCommand {
+  oneof command {
+    FingerprintBundleSnapshot snapshot = 1;
+    FingerprintRelayHeartbeat heartbeat = 2;
+  }
+}
+
+message FingerprintRelayHeartbeat {}
+
+message ProtocolSchemaBundleRequest {
+  string worker_incarnation_id = 1;
+  uint64 current_revision = 2;
+  repeated string capabilities = 3;
+  string public_contract_sha256 = 4;
+}
+
+message ProtocolSchemaBundleSnapshot {
+  uint32 schema_version = 1;
+  uint64 revision = 2;
+  // Public execution descriptor: bundleSetId and publicContractJson.
+  string payload_json = 3;
+  string payload_sha256 = 4;
+  repeated string required_capabilities = 5;
+  uint64 activated_at_unix_millis = 6;
+}
+
+message ProtocolSchemaWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    ProtocolSchemaWorkerHello hello = 2;
+    ProtocolSchemaWorkerAck ack = 3;
+    ProtocolSchemaWorkerNack nack = 4;
+    ProtocolSchemaWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message ProtocolSchemaWorkerHello {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  repeated string capabilities = 3;
+}
+
+message ProtocolSchemaWorkerAck {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message ProtocolSchemaWorkerNack {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  string failure_json = 3; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message ProtocolSchemaWorkerHeartbeat {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message ProtocolSchemaRelayCommand {
+  oneof command {
+    ProtocolSchemaBundleSnapshot snapshot = 1;
+    ProtocolSchemaRelayHeartbeat heartbeat = 2;
+  }
+}
+
+message ProtocolSchemaRelayHeartbeat {}
+
+message WorkerRuntimePolicyRequest {
+  string worker_incarnation_id = 1;
+  uint64 current_revision = 2;
+  repeated string capabilities = 3;
+}
+
+message WorkerRuntimePolicySnapshot {
+  uint32 schema_version = 1;
+  uint64 revision = 2;
+  string payload_json = 3;
+  string payload_sha256 = 4;
+  repeated string required_capabilities = 5;
+  uint64 activated_at_unix_millis = 6;
+}
+
+message WorkerRuntimePolicyWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    WorkerRuntimePolicyWorkerHello hello = 2;
+    WorkerRuntimePolicyWorkerAck ack = 3;
+    WorkerRuntimePolicyWorkerNack nack = 4;
+    WorkerRuntimePolicyWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message WorkerRuntimePolicyWorkerHello {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  repeated string capabilities = 3;
+}
+
+message WorkerRuntimePolicyWorkerAck {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message WorkerRuntimePolicyWorkerNack {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  string failure_json = 3; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message WorkerRuntimePolicyWorkerHeartbeat {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message WorkerRuntimePolicyRelayCommand {
+  oneof command {
+    WorkerRuntimePolicySnapshot snapshot = 1;
+    WorkerRuntimePolicyRelayHeartbeat heartbeat = 2;
+  }
+}
+
+message WorkerRuntimePolicyRelayHeartbeat {}
+
+message UpstreamErrorRulesRequest {
+  string worker_incarnation_id = 1;
+  uint64 current_revision = 2;
+  repeated string capabilities = 3;
+}
+
+message UpstreamErrorRulesSnapshot {
+  uint32 schema_version = 1;
+  uint64 revision = 2;
+  string payload_json = 3;
+  string payload_sha256 = 4;
+  repeated string required_capabilities = 5;
+  uint64 activated_at_unix_millis = 6;
+}
+
+message UpstreamErrorRulesWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    UpstreamErrorRulesWorkerHello hello = 2;
+    UpstreamErrorRulesWorkerAck ack = 3;
+    UpstreamErrorRulesWorkerNack nack = 4;
+    UpstreamErrorRulesWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message UpstreamErrorRulesWorkerHello {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  repeated string capabilities = 3;
+}
+
+message UpstreamErrorRulesWorkerAck {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message UpstreamErrorRulesWorkerNack {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+  string failure_json = 3; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message UpstreamErrorRulesWorkerHeartbeat {
+  uint64 revision = 1;
+  string payload_sha256 = 2;
+}
+
+message UpstreamErrorRulesRelayCommand {
+  oneof command {
+    UpstreamErrorRulesSnapshot snapshot = 1;
+    UpstreamErrorRulesRelayHeartbeat heartbeat = 2;
+  }
+}
+
+message UpstreamErrorRulesRelayHeartbeat {}
+
+message WorkerControlEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    WorkerOAuthCredentialRefreshResult oauth_refresh_result = 2;
+    WorkerControlHello hello = 3;
+    WorkerControlHeartbeat heartbeat = 4;
+    WorkerPartnerLlmAccountMaintenanceResult account_maintenance_result = 5;
+    WorkerAccountProbeProgress account_probe_progress = 6;
+    WorkerLifecycleState lifecycle_state = 7;
+  }
+}
+
+message WorkerControlHello {}
+
+message WorkerAccountProbeProgress {
+  reserved 4 to 7;
+  reserved "error_code", "message", "upstream_status_code", "upstream_body";
+  string request_id = 1;
+  string stage = 2;
+  string state = 3;
+  primerouter.attested_worker.UpstreamFailureDecision failure = 8;
+}
+
+message WorkerControlHeartbeat {}
+
+message WorkerControlCommand {
+  oneof command {
+    WorkerOAuthCredentialRefreshCommand oauth_refresh = 1;
+    WorkerPartnerLlmAccountMaintenanceCommand account_maintenance = 2;
+    WorkerModerationAccountRuntimeSnapshot moderation_account_runtime_snapshot = 3;
+    WorkerLifecycleCommand lifecycle = 4;
+  }
+}
+
+message WorkerModerationAccountRuntimeSnapshot {
+  repeated WorkerModerationAccountRuntime accounts = 1;
+  bool cutover_in_progress = 2;
+}
+
+message WorkerModerationAccountRuntime {
+  string credential_registration_id = 1;
+  string binding_id = 2;
+  uint64 runtime_config_revision = 3;
+  uint64 attested_worker_generation = 4;
+  optional uint32 max_concurrency = 5;
+  repeated string schedulable_profile_keys = 6;
+  reserved 7;
+  reserved "transport_policy";
+}
+
+enum WorkerControlUpstreamRouteMode {
+  WORKER_CONTROL_UPSTREAM_ROUTE_MODE_UNSPECIFIED = 0;
+  WORKER_CONTROL_UPSTREAM_ROUTE_MODE_ATTESTED_WORKER = 1;
+  WORKER_CONTROL_UPSTREAM_ROUTE_MODE_PARTNER_UPSTREAM = 2;
+}
+
+message WorkerOAuthCredentialRefreshCommand {
+  string operation_id = 1;
+  string credential_registration_id = 2;
+  string binding_id = 3;
+  uint64 runtime_config_revision = 4;
+  uint64 attested_worker_generation = 5;
+  uint64 expected_token_revision = 6;
+  string expected_sync_key_id = 7;
+  string llm_provider_code = 8;
+  string channel_id = 9;
+  string partner_llm_account_key = 10;
+  string selected_partner_owner_user_id = 11;
+  string selected_partner_instance_id = 12;
+  WorkerControlUpstreamRouteMode upstream_route_mode = 13;
+  string request_fingerprint_context_json = 14;
+}
+
+message WorkerSealedPartnerClientPayload {
+  uint32 version = 1;
+  string algorithm = 2;
+  string ephemeral_public_key_b64 = 3;
+  string nonce_b64 = 4;
+  string ciphertext_b64 = 5;
+  string tag_b64 = 6;
+}
+
+message WorkerOAuthCredentialRefreshResult {
+  reserved 12 to 18;
+  reserved "error_code", "biz_code", "http_code", "message", "upstream_status_code", "upstream_error_code", "upstream_body";
+  string operation_id = 1;
+  string credential_registration_id = 2;
+  string binding_id = 3;
+  uint64 runtime_config_revision = 4;
+  uint64 attested_worker_generation = 5;
+  uint64 previous_token_revision = 6;
+  uint64 token_revision = 7;
+  string sync_key_id = 8;
+  uint64 access_token_expires_at_unix = 9;
+  bool successful = 10;
+  WorkerSealedPartnerClientPayload sealed_result = 11;
+  primerouter.attested_worker.UpstreamFailureDecision failure = 19;
+}
+
+enum WorkerPartnerLlmAccountMaintenanceOperation {
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_UNSPECIFIED = 0;
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_PROBE = 1;
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_USAGE_REFRESH = 2;
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_ROUTE_MONITOR = 3;
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_PROFILE_REFRESH = 4;
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_BENEFITS_QUERY = 5;
+  WORKER_PARTNER_LLM_ACCOUNT_MAINTENANCE_OPERATION_BENEFITS_RESET = 6;
+}
+
+message WorkerPartnerLlmAccountMaintenanceCommand {
+  string request_id = 1;
+  string llm_provider_code = 2;
+  string channel_id = 3;
+  string partner_llm_account_key = 4;
+  string selected_partner_owner_user_id = 5;
+  WorkerControlUpstreamRouteMode upstream_route_mode = 6;
+  string request_fingerprint_context_json = 7;
+  string credential_registration_id = 8;
+  string binding_id = 9;
+  uint64 runtime_config_revision = 10;
+  uint64 attested_worker_generation = 11;
+  string monitor_model = 12;
+  string monitor_prompt = 13;
+  string monitor_expected = 14;
+  string monitor_api_mode = 15;
+  uint64 upstream_route_config_revision = 16;
+  string selected_partner_instance_id = 17;
+  WorkerPartnerLlmAccountMaintenanceOperation operation = 18;
+  string reset_scope_key = 19;
+  string monitor_reasoning_effort = 20;
+  string monitor_initiated_by_user_id = 21;
+}
+
+message WorkerPartnerLlmAccountMaintenanceResult {
+  reserved 5, 6, 10 to 14, 19;
+  reserved "error_code", "message", "biz_code", "http_code", "upstream_status_code", "upstream_error_code", "upstream_body", "diagnostic";
+  string account_benefits_json = 15;
+  string reset_scope_key = 16;
+  string account_reset_json = 17;
+  string request_id = 1;
+  string monitor_status = 2;
+  uint64 latency_millis = 3;
+  uint64 first_content_latency_millis = 4;
+  string response_excerpt = 7;
+  uint64 ping_latency_millis = 8;
+  bool successful = 9;
+  string connection_test_receipt_json = 18;
+  primerouter.attested_worker.UpstreamFailureDecision failure = 20;
+}
+
+message PartnerLlmAccountStatusReportRequest {
+  reserved 9 to 13, 21, 23, 24, 38, 48;
+  reserved "error_code", "message", "upstream_status_code", "upstream_body", "rate_limit_headers_json", "biz_code", "http_code", "provider_retry_at_unix_millis", "upstream_error_code", "diagnostic";
+  string request_id = 1;
+  string llm_provider_id = 2;
+  string partner_llm_account_key = 3;
+  string upstream_account_id = 5;
+  string account_tier = 6;
+  string account_email = 7;
+  bool successful = 8;
+  string success_scope = 15;
+  string channel_id = 16;
+  uint64 access_token_expires_at_unix = 17;
+  string operation_type = 19;
+  string model = 20;
+  string capabilities_json = 22;
+  string credential_registration_id = 25;
+  string binding_id = 26;
+  uint64 runtime_config_revision = 27;
+  uint64 attested_worker_generation = 28;
+  string proxy_display_name = 29;
+  string observed_exit_ip = 30;
+  string observed_exit_country = 31;
+  string observed_exit_region = 32;
+  uint64 egress_verified_at_unix_millis = 33;
+  string egress_source = 34;
+  string observed_exit_timezone = 35;
+  uint64 probe_started_at_unix_millis = 36;
+  uint64 upstream_route_config_revision = 37;
+  uint64 route_latency_millis = 39;
+  uint64 subscription_expires_at_unix = 41;
+  uint64 tier_map_version = 42;
+  optional bool subscription_active = 43;
+  optional bool subscription_will_renew = 44;
+  uint64 subscription_renewal_at_unix = 45;
+  string connection_metrics_json = 46;
+  // Revision of the credential actually used for the reported operation.
+  optional uint64 token_revision = 47;
+  primerouter.attested_worker.UpstreamFailureDecision failure = 49;
+  repeated primerouter.attested_worker.QuotaWindowSnapshot quota_windows = 50;
+  bool quota_windows_authoritative = 51;
+}
+
+message PartnerLlmAccountStatusReportResponse {}
+
+// Per-Worker operational controls. No destinations, headers, account data or user content.
+message WorkerTelemetryPolicy {
+  string policy_id = 1;
+  string log_level = 2;
+  uint32 success_log_sample_permyriad = 3;
+  uint32 trace_sample_permyriad = 4;
+  uint64 expires_at_unix_millis = 5;
+}
+message WorkerTelemetryEvent {
+  string worker_incarnation_id = 1;
+  string kind = 2; // hello, ack, nack, heartbeat
+  string policy_id = 3;
+  string error_code = 4; // fixed local validation code, never exception text
+}
+message WorkerTelemetryCommand {
+  WorkerTelemetryPolicy policy = 1;
+}
+
+// Worker-authenticated execution facts. No proxy endpoint, credentials or model content.
+// Stable route identity is resolved by Relay from the bound credential, never from Partner telemetry.
+message NetworkTransportStart {
+  string worker_incarnation_id = 1;
+  string request_id = 2;
+  string transport_attempt_id = 3;
+  string credential_registration_id = 4;
+  string binding_id = 5;
+  uint64 runtime_config_revision = 6;
+  uint64 worker_generation = 7;
+  string verified_proxy_id = 8;
+  string target_host = 9;
+  uint32 target_port = 10;
+  repeated string configured_proxy_ids = 12;
+  bool direct_fallback_allowed = 13;
+  string transport = 11; // HTTP or WS; BIND registers validated configuration only, without a health sample.
+}
+message NetworkTransportAdmission {
+  bool admitted = 1;
+  string route_key = 2;
+  uint64 health_epoch = 3;
+  string lease_token = 4;
+  uint64 policy_revision = 5;
+  uint64 lease_until_unix_millis = 6;
+  string failure_json = 7;
+  string selected_transport = 8;
+}
+message NetworkTransportResult {
+  string worker_incarnation_id = 1;
+  string transport_attempt_id = 2;
+  string lease_token = 3;
+  string outcome = 4; // SUCCESS / NETWORK_FAILURE / NEUTRAL; IN_PROGRESS only renews an active trial lease.
+  bool legal_terminal_observed = 5;
+  bool cancelled = 6;
+  string phase = 7;
+  optional uint64 connect_latency_millis = 8; // DNS/TCP/proxy/TLS only, never TTFT.
+  string failure_json = 9; // Existing FailureRecord contract, no free-text lastError.
+}
+message NetworkTransportRecorded {}
+
+// Select the current route's transport from network health, without pinning a session to HTTP.
+message SubscriptionTransportRequest {
+  reserved 4, 6;
+  reserved "session_key", "mark_http_fallback";
+  string worker_incarnation_id = 1;
+  string request_id = 2;
+  string binding_id = 3;
+  string target_host = 5;
+  string verified_proxy_id = 7;
+}
+
+// Commands use the authenticated control stream and are bound to its Worker incarnation.
+message WorkerLifecycleCommand {
+  string drain_id = 1;
+  string action = 2; // DRAIN, STOP, FORCE_STOP
+}
+message WorkerLifecycleState {
+  string drain_id = 1;
+  string phase = 2; // DRAINING, STOPPING
+  uint64 requests = 3;
+  uint64 sessions = 4;
+  uint64 maintenance = 5;
+}
+
+// Identity/hash/time only, produced by actual WASM content binding. Never body,
+// tool results, credentials, or a physical handshake observation.
+message MessageContextInitialContentFacts {
+  string turn_id = 1;
+  uint64 observed_at_unix_millis = 2;
+}
+
+// Compare-and-set the existing supplier session owned by this Worker incarnation
+// and authenticated upstream binding. This does not move active execution state.
+message BindMessageContextRequest {
+  string worker_incarnation_id = 1;
+  string session_key_hash = 2;
+  string upstream_binding_id = 3;
+  uint64 expected_revision = 4;
+  string state_json = 5; // Opaque WASM identity/hash/time ledger, no request content.
+  MessageContextInitialContentFacts initial_content_facts = 6;
+}
+
+// Revision competition returns the canonical snapshot with accepted=false. The
+// Worker rebinds its event against that state before trying the same CAS again.
+message BindMessageContextResponse {
+  bool accepted = 1;
+  uint64 revision = 2;
+  string state_json = 3;
+  MessageContextInitialContentFacts initial_content_facts = 4;
+}
+
+message CpaBinaryReleaseRequest {
+  string worker_incarnation_id = 1;
+  string current_binary_sha256 = 2;
+  string release_id = 3;
+}
+
+message CpaBinaryArtifact {
+  string release_id = 1;
+  string version = 2;
+  string git_commit = 3;
+  string binary_sha256 = 4;
+  bytes zstd_bytes = 5;
+  uint64 activated_at_unix_millis = 6;
+}
+
+message CpaBinaryWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    CpaBinaryWorkerHello hello = 2;
+    CpaBinaryWorkerAck ack = 3;
+    CpaBinaryWorkerNack nack = 4;
+    CpaBinaryWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message CpaBinaryWorkerHello {
+  string release_id = 1;
+  string version = 2;
+  string git_commit = 3;
+  string binary_sha256 = 4;
+}
+
+message CpaBinaryWorkerAck {
+  string release_id = 1;
+  string version = 2;
+  string git_commit = 3;
+  string binary_sha256 = 4;
+}
+
+message CpaBinaryWorkerNack {
+  string release_id = 1;
+  string version = 2;
+  string git_commit = 3;
+  string binary_sha256 = 4;
+  string failure_json = 5; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message CpaBinaryWorkerHeartbeat {
+  string release_id = 1;
+  string version = 2;
+  string git_commit = 3;
+  string binary_sha256 = 4;
+}
+
+message CpaBinaryRelayCommand {
+  oneof command {
+    CpaBinaryArtifact artifact = 1;
+    CpaBinaryRelayHeartbeat heartbeat = 2;
+  }
+}
+
+message CpaBinaryRelayHeartbeat {}
+
+message CpaConfigRequest {
+  string worker_incarnation_id = 1;
+  uint64 current_revision = 2;
+}
+
+message CpaConfigSnapshot {
+  uint64 revision = 1;
+  string yaml_sha256 = 2;
+  string yaml_content = 3;
+  uint64 updated_at_unix_millis = 4;
+}
+
+message CpaConfigWorkerEvent {
+  string worker_incarnation_id = 1;
+  oneof event {
+    CpaConfigWorkerHello hello = 2;
+    CpaConfigWorkerAck ack = 3;
+    CpaConfigWorkerNack nack = 4;
+    CpaConfigWorkerHeartbeat heartbeat = 5;
+  }
+}
+
+message CpaConfigWorkerHello {
+  uint64 revision = 1;
+  string yaml_sha256 = 2;
+}
+
+message CpaConfigWorkerAck {
+  uint64 revision = 1;
+  string yaml_sha256 = 2;
+}
+
+message CpaConfigWorkerNack {
+  uint64 revision = 1;
+  string yaml_sha256 = 2;
+  string failure_json = 3; // Serialized FailureRecord; no untyped diagnostic text.
+}
+
+message CpaConfigWorkerHeartbeat {
+  uint64 revision = 1;
+  string yaml_sha256 = 2;
+}
+
+message CpaConfigRelayCommand {
+  oneof command {
+    CpaConfigSnapshot snapshot = 1;
+    CpaConfigRelayHeartbeat heartbeat = 2;
+  }
+}
+
+message CpaConfigRelayHeartbeat {}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-tool-config-editor"
+description = "Enables the desktop_tool_config_editor command without any pre-configured scope."
+commands.allow = ["desktop_tool_config_editor"]
+
+[[permission]]
+identifier = "deny-desktop-tool-config-editor"
+description = "Denies the desktop_tool_config_editor command without any pre-configured scope."
+commands.deny = ["desktop_tool_config_editor"]

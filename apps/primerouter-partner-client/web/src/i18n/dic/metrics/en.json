@@ -1,0 +1,14 @@
+{
+  "localAccounts": "Local Accounts",
+  "uploadedDetail": "{{count}} uploaded",
+  "attestedWorkerProvisioned": "Securely uploaded",
+  "remoteAccounts": "Platform Accounts",
+  "activeRemoteDetail": "{{count}} available",
+  "localOnlyDetail": "{{count}} local only",
+  "degraded": "Degraded",
+  "disabledDetail": "{{count}} disabled",
+  "refreshable": "Refreshable",
+  "refreshableDetail": "{{count}} refreshable",
+  "oauthTokenMaterial": "OAuth token material",
+  "partnerKeyMissing": "partner key missing"
+}

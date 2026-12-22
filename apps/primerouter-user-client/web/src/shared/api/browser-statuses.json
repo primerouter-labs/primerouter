@@ -1,0 +1,51 @@
+[
+  {
+    "bizCode": 319001,
+    "errorCode": "USER_CLIENT_WEB_API_REQUEST_FAILED",
+    "message": "Local Client is unavailable",
+    "httpCode": 503,
+    "params": []
+  },
+  {
+    "bizCode": 319002,
+    "errorCode": "USER_CLIENT_WEB_API_RESPONSE_JSON_INVALID",
+    "message": "Local Client returned invalid JSON",
+    "httpCode": 502,
+    "params": []
+  },
+  {
+    "bizCode": 319003,
+    "errorCode": "USER_CLIENT_WEB_API_RESPONSE_STATUS_INVALID",
+    "message": "Local Client returned an unexpected HTTP status",
+    "httpCode": 502,
+    "params": []
+  },
+  {
+    "bizCode": 319004,
+    "errorCode": "USER_CLIENT_WEB_API_RESPONSE_ENVELOPE_INVALID",
+    "message": "Local Client returned an invalid response envelope",
+    "httpCode": 502,
+    "params": []
+  },
+  {
+    "bizCode": 319005,
+    "errorCode": "USER_CLIENT_WEB_CLIPBOARD_COPY_FAILED",
+    "httpCode": 500,
+    "message": "Could not copy to the clipboard",
+    "params": []
+  },
+  {
+    "bizCode": 319006,
+    "errorCode": "USER_CLIENT_WEB_I18N_DICTIONARY_MISSING",
+    "httpCode": 500,
+    "message": "Required language resources are missing",
+    "params": []
+  },
+  {
+    "bizCode": 319007,
+    "errorCode": "USER_CLIENT_WEB_POLICY_SYNC_INCOMPLETE",
+    "httpCode": 400,
+    "message": "Client policy synchronization did not complete",
+    "params": []
+  }
+]

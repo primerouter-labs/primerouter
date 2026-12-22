@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "locales": [
+    "en",
+    "zh",
+    "ru"
+  ],
+  "inputs": [
+    {
+      "id": "primerouter",
+      "revision": "0000000000000000000000000000000000000000",
+      "sha256": "d0af662af03f5590efadd152678d4cfc794d1ac91775507f1dfad63b4467dddf"
+    }
+  ],
+  "errorCount": 2728,
+  "commonParameters": [
+    {
+      "name": "referenceId",
+      "type": "string",
+      "optional": true,
+      "owner": "FailureRecord"
+    }
+  ],
+  "translationSourceSha256": "1e708c6db11547c31dc93db4d6aadc722126f559dfdd01e23eb33921ae963dfc",
+  "uiSourceSha256": "b1e1044361b151d49f8144b2eba3bffd91bb4b3259f8c73b73a87db4ebf562c8",
+  "generatorSha256": "30be5e2020269eeb5b0c85dc74bab05e0eb0216bcfe8ad1259c07668df40ec2f",
+  "sourceVerification": {
+    "normalization": "lf",
+    "roots": [
+      "apps",
+      "crates"
+    ],
+    "declarationExcludes": [
+      "crates/primerouter-error-derive/"
+    ],
+    "browserDeclarations": [
+      "apps/primerouter-user-client/web/src/shared/api/browser-statuses.json",
+      "apps/primerouter-partner-client/web/src/browser-statuses.json"
+    ],
+    "additionalFiles": [],
+    "files": [
+      {
+        "path": "apps/primerouter-attested-worker/src/domain/error.rs",
+        "sha256": "86dac5433ab65838714539a5ab828d6f65170b07808403cd54addbded0896abf"
+      },
+      {
+        "path": "apps/primerouter-attested-worker/src/domain/protocol_schema.rs",
+        "sha256": "4e4be73494fd548ca173701d331b63afc2fca78bf3ba67d2544ebb8785f585c8"
+      },
+      {
+        "path": "apps/primerouter-attested-worker/src/infrastructure/completion_ingress.rs",
+        "sha256": "56bef2d0e441f0a8186d6fcaf45a2c94664cd42ea88a752ac1a923448736c2dc"
+      },
+      {
+        "path": "apps/primerouter-partner-client/src/domain/error.rs",
+        "sha256": "113e65a729d3d847298c0774c21b9ce0f6db662425db62fe075a9e3aa78e801f"
+      },
+      {
+        "path": "apps/primerouter-partner-client/src/infrastructure/relay/error.rs",
+        "sha256": "1ad12f5ba31a18a03ca18e1e972af6440dbb6fc512dd46fa3740b2385441e26a"
+      },
+      {
+        "path": "apps/primerouter-partner-client/web/src/browser-statuses.json",
+        "sha256": "871e2cf297cc1245b1b987a23309e3548a893e894926b32f22b1c35743182ece"
+      },
+      {
+        "path": "apps/primerouter-partner-desktop/src/domain/mihomo.rs",
+        "sha256": "a8faf8ead4b8f1bc7942479d85031ce051909cd6611afa3024afb74040b19572"
+      },
+      {
+        "path": "apps/primerouter-user-client/src/application/provider_api/admission.rs",
+        "sha256": "74a479d78581d4b45ecb8d63188a23c7ba572f11622d1e9538304bc7f325619d"
+      },
+      {
+        "path": "apps/primerouter-user-client/src/domain/error.rs",
+        "sha256": "4f85fa60f731ba0143a9ba5963ca7f3962b4f6950705764b679af75a77c1c568"
+      },
+      {
+        "path": "apps/primerouter-user-client/web/src/shared/api/browser-statuses.json",
+        "sha256": "df9099a80021eaa033fc55cfba63ba4311dc5ba4119db392073c08bb3955aeb4"
+      },
+      {
+        "path": "apps/primerouter-user-desktop/src/domain/tool_config.rs",
+        "sha256": "e8ecb9fcd6c1c0be1707d828447307264ffe36e13715dce2c97ac0f7134e0b3e"
+      },
+      {
+        "path": "crates/primerouter-compat-runtime/src/lib.rs",
+        "sha256": "6bc21155e598e024d7efe2101a85b0ff5b21588f83463228e76354476d3f2b0e"
+      },
+      {
+        "path": "crates/primerouter-desktop-shell/src/error.rs",
+        "sha256": "7d6ae2de17328c395f693db84bdd48b6d997ea80f6c4036cef09a8ba8da3640e"
+      },
+      {
+        "path": "crates/primerouter-error-contract/src/lib.rs",
+        "sha256": "13a7cf8ffb9b6e005b298757fc1428befb77e41b646807c5d671bcc8c0e9b642"
+      },
+      {
+        "path": "crates/primerouter-public-api/src/diagnostic.rs",
+        "sha256": "23cc51579a3eb06490f23eb85f5052819bb3a71ec48e157060f174fcf57ecec9"
+      },
+      {
+        "path": "crates/primerouter-transport/src/error.rs",
+        "sha256": "d63972ab5b37f6ba22252b711ec35eb981b8e0e47d02921d5388ad0728f9f561"
+      },
+      {
+        "path": "crates/primerouter-trust/src/error.rs",
+        "sha256": "f27db1724a14729d6985d0fe0ba955576f5cd3f98aab13685aaf89a69873cebc"
+      },
+      {
+        "path": "crates/primerouter-update/src/installer.rs",
+        "sha256": "0f18a23b1e083897d3ec0011d1da243c901da6ad1b625d2b6d04a089c9466b67"
+      },
+      {
+        "path": "crates/primerouter-update/src/lib.rs",
+        "sha256": "858056bcfa74fddabfef789d6cf3567eedf0e58aa2c19f13056deabd439a3d50"
+      }
+    ],
+    "root": "../../../../../.."
+  },
+  "hashes": {
+    "catalog.json": "fb7b1a966e816508e571b352928799a95dd7e37fd550a402265673e683a3c482",
+    "biz-codes.ts": "3a9efbf9a41e9be2bae5c4dafd1c42f6ffdf5ed29a95713d73c8f68f2ed2adb4",
+    "en.json": "5b1299e25afe84d9c37c7820fbd0cb5c91ea0e904a4e75dd5be68c27172cb6f2",
+    "zh.json": "042d9c36b48cada03ea139c9e6a9f5267ffa5f1bfb7a60461bda0d5b90129d76",
+    "ru.json": "c590c148d86f30fec4b75e41d6e1ba639a2bc4ca2a3082f7aa9a99fee34b93e9",
+    "symbols.json": "aa8414bef42eea8907ba62f3582ef69c6eb2342402d7b94603034674cd5c0274",
+    "web-statuses.json": "0a86725c82898e1dceb00ad501b1a01a8074897830ce52058262d480e142e4b5",
+    "resolve-error.ts": "86a53e1bc5ecf3293d6905aa5ac689eb282c39436557deda24fbb6cf1942a0be",
+    "check.mjs": "f50eda8712e3546536348fec1a747bc4f94e7353d07345a2d0693cab9e38aa6b"
+  },
+  "externalHashes": {
+    "../dic/diagnostic/en.json": "e5e390aa6f9bc7ef5ec442b14119bb6d96491b8ff5ab5ee391b177473a38e835",
+    "../dic/diagnostic/zh.json": "247598baadbe5920fe602df93909bc6f89c147e8a46d4fc00bb20dd9dbc87ccd",
+    "../dic/diagnostic/ru.json": "ecfb2b376bdb2caebc158d658c6e521fce8f247b8b80d465526f59373d11be19"
+  }
+}

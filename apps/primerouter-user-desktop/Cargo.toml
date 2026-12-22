@@ -1,0 +1,35 @@
+[package]
+name = "primerouter-user-desktop"
+version = "1.0.1"
+edition.workspace = true
+license.workspace = true
+description = "PrimeRouter desktop application"
+
+[features]
+integration-test = []
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+primerouter-maintenance.workspace = true
+primerouter-error-contract.workspace = true
+primerouter-desktop-shell.workspace = true
+primerouter-update.workspace = true
+primerouter-user-client = { path = "../primerouter-user-client" }
+tauri = { workspace = true, features = ["tray-icon"] }
+tauri-plugin-dialog.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance.workspace = true
+sys-locale.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+tempfile.workspace = true
+tracing.workspace = true
+url.workspace = true
+toml_edit = { version = "0.22", features = ["serde"] }
+fs2 = "0.4"
+sqlx.workspace = true
+zstd.workspace = true

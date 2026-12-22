@@ -1,0 +1,284 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1304 576" width="1304" height="576" role="img" aria-label="PrimeRouter · Архитектура и границы доверия">
+  <defs>
+    <style>
+      text {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', Roboto, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .title { font-size: 16.5px; font-weight: 700; fill: #111827; letter-spacing: -0.01em; }
+      .zone-label { font-size: 11px; font-weight: 700; fill: #64748B; letter-spacing: 0.06em; }
+      .zone-label-tee { font-size: 11px; font-weight: 700; fill: #047857; letter-spacing: 0.05em; }
+      .card-title { font-size: 14.5px; font-weight: 700; fill: #111827; }
+      .card-sub { font-size: 11.5px; font-weight: 450; fill: #4B5563; }
+      .card-body { font-size: 11.8px; font-weight: 450; fill: #4B5563; }
+      .card-body-strong { font-size: 11.8px; font-weight: 600; fill: #334155; }
+      .pill-os-txt { font-size: 11px; font-weight: 600; fill: #065F46; }
+      .pill-priv-txt { font-size: 11px; font-weight: 600; fill: #475569; }
+      .pill-ext-txt { font-size: 11px; font-weight: 600; fill: #475569; }
+      .leg-os-txt { font-size: 11.5px; font-weight: 600; fill: #065F46; }
+      .leg-priv-txt { font-size: 11.5px; font-weight: 600; fill: #334155; }
+      .leg-tee-txt { font-size: 11.5px; font-weight: 600; fill: #047857; }
+      .edge-label-mint { font-size: 11.5px; font-weight: 600; fill: #065F46; }
+      .edge-label-slate { font-size: 11.5px; font-weight: 600; fill: #475569; }
+      .edge-label-subtle { font-size: 11px; font-weight: 500; fill: #64748B; }
+    </style>
+
+    <linearGradient id="canvas-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F9FBFA"/>
+    </linearGradient>
+
+    <linearGradient id="header-bg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F7FCF9"/>
+      <stop offset="50%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+
+    <linearGradient id="tee-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#F4FDF9"/>
+    </linearGradient>
+
+    <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.055"/>
+    </filter>
+
+    <filter id="pill-shadow" x="-6%" y="-12%" width="112%" height="132%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+
+    <clipPath id="header-clip">
+      <path d="M 24 8 H 1280 Q 1296 8 1296 24 V 68 H 8 V 24 Q 8 8 24 8 Z"/>
+    </clipPath>
+
+    <!-- Arrowhead markers -->
+    <marker id="arr-mint-end" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#10B981"/>
+    </marker>
+    <marker id="arr-mint-start" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 9 1.5 L 1.5 5 L 9 8.5 z" fill="#10B981"/>
+    </marker>
+    <marker id="arr-teal-end" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arr-slate-end" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-slate-start" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 9 1.5 L 1.5 5 L 9 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-muted-end" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas Card (crisp contrast in both GitHub Light & Dark modes) -->
+  <rect x="8" y="8" width="1288" height="560" rx="16" fill="url(#canvas-bg)" stroke="#E2E8F0" stroke-width="1.25"/>
+
+  <!-- Top Header Strip -->
+  <rect x="8" y="8" width="1288" height="60" fill="url(#header-bg)" clip-path="url(#header-clip)"/>
+  <line x1="8" y1="68" x2="1296" y2="68" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- Mini Brand Emblem (matching primerouter-mark.png) -->
+  <g transform="translate(28, 25)">
+    <rect x="0" y="0" width="26" height="26" rx="7" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <path d="M 7 20 V 8.5 C 7 7.1 8.1 6 9.5 6 H 15 C 18.2 6 20 7.7 20 10.6 C 20 13.1 18.5 14.8 15.8 15.2 L 20.2 20 H 16.4 L 12.6 15.6 H 10.4 V 20 Z" fill="#182026"/>
+    <path d="M 10.4 13.1 V 10.3 C 10.4 9.7 10.9 9.2 11.5 9.2 H 15.4 C 16.1 9.2 16.6 9.6 16.6 10.4 C 16.6 11.7 15.7 12.6 14.2 12.6 H 11.6 C 11 12.6 10.4 12.9 10.4 13.1 Z" fill="#34D399"/>
+  </g>
+  <text x="66" y="44" class="title">PrimeRouter · Архитектура и границы доверия</text>
+
+  <!-- Header Legend Pills -->
+  <g>
+    <!-- Open Source Pill -->
+    <rect x="768" y="25" width="120" height="26" rx="13" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <circle cx="783" cy="38" r="4" fill="#10B981"/>
+    <text x="794" y="42" class="leg-os-txt">Открытый код</text>
+
+    <!-- Private Pill -->
+    <rect x="898" y="25" width="96" height="26" rx="13" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+    <circle cx="913" cy="38" r="4" fill="#64748B"/>
+    <text x="924" y="42" class="leg-priv-txt">Закрытый</text>
+
+    <!-- AMD SEV-SNP Boundary Pill -->
+    <rect x="1004" y="25" width="272" height="26" rx="13" fill="#F0FDF9" stroke="#10B981" stroke-width="1.25" stroke-dasharray="4 2.5"/>
+    <line x1="1017" y1="38" x2="1030" y2="38" stroke="#10B981" stroke-width="2" stroke-dasharray="3.5 2"/>
+    <text x="1038" y="42" class="leg-tee-txt">Аппаратный контур AMD SEV-SNP</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- COLUMN 1: LOCAL MACHINES (x=44..320, inner x=56..308)     -->
+  <!-- ========================================================= -->
+  <rect x="44" y="86" width="276" height="380" rx="13" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <text x="58" y="106" class="zone-label">ЛОКАЛЬНЫЕ УСТРОЙСТВА</text>
+
+  <!-- Card 1a: AI Tools & SDKs -->
+  <g filter="url(#card-shadow)">
+    <rect x="56" y="118" width="252" height="60" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+    <text x="72" y="142" class="card-title">Инструменты ИИ и SDK</text>
+    <text x="72" y="163" class="card-sub">Codex · Claude Code · Pi · WorkBuddy</text>
+  </g>
+
+  <!-- Arrow 1a -> 1b (positioned at x=150 so even RU label stays well inside Col 1) -->
+  <line x1="150" y1="178" x2="150" y2="205" stroke="#64748B" stroke-width="1.75" marker-end="url(#arr-muted-end)"/>
+  <text x="160" y="196" class="edge-label-subtle">Локальный HTTP / WS</text>
+
+  <!-- Card 1b: User Client (Open Source) -->
+  <g filter="url(#card-shadow)">
+    <rect x="56" y="208" width="252" height="96" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
+    <rect x="59" y="218" width="3.5" height="76" rx="1.75" fill="#10B981"/>
+    <text x="73" y="233" class="card-title">User Client</text>
+    <rect x="220" y="218" width="78" height="20" rx="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="259.0" y="232" text-anchor="middle" class="pill-os-txt">Открытый</text>
+    <line x1="73" y1="246" x2="296" y2="246" stroke="#EDF2F7" stroke-width="1"/>
+    <text x="73" y="266" class="card-body">Локальный шлюз OpenAI / Anthropic</text>
+    <text x="73" y="287" class="card-body">Проверка SEV-SNP и квитанций</text>
+  </g>
+
+  <!-- Card 1c: Partner Client (Open Source) -->
+  <g filter="url(#card-shadow)">
+    <rect x="56" y="354" width="252" height="96" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
+    <rect x="59" y="364" width="3.5" height="76" rx="1.75" fill="#10B981"/>
+    <text x="73" y="379" class="card-title">Partner Client</text>
+    <rect x="220" y="364" width="78" height="20" rx="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="259.0" y="378" text-anchor="middle" class="pill-os-txt">Открытый</text>
+    <line x1="73" y1="392" x2="296" y2="392" stroke="#EDF2F7" stroke-width="1"/>
+    <text x="73" y="412" class="card-body">Синхронизация аккаунтов и CLI</text>
+    <text x="73" y="433" class="card-body">E2EE-передача учётных данных</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- E2EE TUNNEL SPAN BANNER (bridges Col 1 <-> Col 3 over Col 2) -->
+  <!-- ========================================================= -->
+  <g>
+    <path d="M 332 134 V 114 Q 332 106 340 106 H 672 Q 680 106 680 114 V 134" fill="none" stroke="#10B981" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <circle cx="332" cy="134" r="3" fill="#10B981"/>
+    <circle cx="680" cy="134" r="3" fill="#10B981"/>
+    <rect x="343" y="93" width="326" height="26" rx="13" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.2" filter="url(#pill-shadow)"/>
+    <!-- Crisp Padlock Icon -->
+    <g transform="translate(357, 99)">
+      <path d="M 3 5.5 V 3.8 C 3 2.1 4.3 1 5.8 1 C 7.3 1 8.6 2.1 8.6 3.8 V 5.5" fill="none" stroke="#059669" stroke-width="1.4" stroke-linecap="round"/>
+      <rect x="1.8" y="5.5" width="8" height="6.5" rx="1.6" fill="#10B981"/>
+    </g>
+    <text x="515.0" y="110" text-anchor="middle" class="edge-label-mint">Noise E2EE · Через Relay только шифротекст</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- COLUMN 2: PRIVATE PLATFORM (x=366..636, inner x=378..624) -->
+  <!-- ========================================================= -->
+  <rect x="366" y="144" width="270" height="206" rx="13" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <text x="380" y="164" class="zone-label">ЗАКРЫТАЯ ПЛАТФОРМА</text>
+
+  <!-- Card 2: Private Relay -->
+  <g filter="url(#card-shadow)">
+    <rect x="378" y="176" width="246" height="158" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.35"/>
+    <rect x="381" y="186" width="3.5" height="138" rx="1.75" fill="#94A3B8"/>
+    <text x="395" y="203" class="card-title">Private Relay</text>
+    <rect x="538" y="188" width="76" height="20" rx="10" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="576.0" y="202" text-anchor="middle" class="pill-priv-txt">Закрытый</text>
+    <line x1="395" y1="218" x2="612" y2="218" stroke="#E2E8F0" stroke-width="1"/>
+
+    <circle cx="401" cy="242" r="2.5" fill="#94A3B8"/>
+    <text x="411" y="246" class="card-body">Пересылает только шифротекст</text>
+
+    <circle cx="401" cy="272" r="2.5" fill="#94A3B8"/>
+    <text x="411" y="276" class="card-body">Маршрутизация, квоты, биллинг</text>
+
+    <circle cx="401" cy="302" r="2.5" fill="#64748B"/>
+    <text x="411" y="306" class="card-body-strong">Без открытого текста и ключей</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- COLUMN 3: AMD SEV-SNP ENCLAVE (x=696..1000, inner 710..986) -->
+  <!-- ========================================================= -->
+  <rect x="696" y="86" width="304" height="380" rx="14" fill="url(#tee-bg)" stroke="#10B981" stroke-width="1.75" stroke-dasharray="7 4"/>
+  <!-- Hardware Shield Icon -->
+  <g transform="translate(710, 95)">
+    <path d="M 7 0.8 L 13 3.2 V 7.5 C 13 11.2 10.4 14 7 15.2 C 3.6 14 1 11.2 1 7.5 V 3.2 Z" fill="#D1FAE5" stroke="#059669" stroke-width="1.35" stroke-linejoin="round"/>
+    <path d="M 4.5 7.8 L 6.3 9.6 L 9.8 5.8" fill="none" stroke="#059669" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="730" y="107" class="zone-label-tee">АППАРАТНЫЙ КОНТУР AMD SEV-SNP</text>
+
+  <!-- Card 3a: Attested Worker (Host) -->
+  <g filter="url(#card-shadow)">
+    <rect x="710" y="122" width="276" height="174" rx="10" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.6"/>
+    <rect x="713" y="132" width="3.5" height="154" rx="1.75" fill="#10B981"/>
+    <text x="728" y="148" class="card-title">Attested Worker (хост)</text>
+    <rect x="728" y="158" width="224" height="21" rx="10.5" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="840.0" y="172.5" text-anchor="middle" class="pill-os-txt">Открытый · Воспроизводимый UKI</text>
+    <line x1="728" y1="191" x2="972" y2="191" stroke="#EDF2F7" stroke-width="1"/>
+
+    <circle cx="734" cy="214" r="2.5" fill="#10B981"/>
+    <text x="744" y="218" class="card-body">Завершение туннеля Noise E2EE</text>
+
+    <circle cx="734" cy="242" r="2.5" fill="#10B981"/>
+    <text x="744" y="246" class="card-body">Изоляция учётных данных в памяти</text>
+
+    <circle cx="734" cy="270" r="2.5" fill="#10B981"/>
+    <text x="744" y="274" class="card-body">Учёт токенов и подпись квитанций</text>
+  </g>
+
+  <!-- Vertical Double Arrow: Host ABI (Card 3a <-> Card 3b) -->
+  <line x1="848" y1="300" x2="848" y2="338" stroke="#475569" stroke-width="1.75" marker-start="url(#arr-slate-start)" marker-end="url(#arr-slate-end)"/>
+  <rect x="860" y="309" width="74" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="897.0" y="323" text-anchor="middle" class="edge-label-slate">Host ABI</text>
+
+  <!-- Card 3b: WASM Compat Module -->
+  <g filter="url(#card-shadow)">
+    <rect x="710" y="342" width="276" height="110" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.35"/>
+    <rect x="713" y="352" width="3.5" height="90" rx="1.75" fill="#94A3B8"/>
+    <text x="728" y="366" class="card-title">Модуль WASM</text>
+    <rect x="728" y="375" width="154" height="20" rx="10" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="805.0" y="389" text-anchor="middle" class="pill-priv-txt">Закрытый · Песочница</text>
+
+    <circle cx="734" cy="414" r="2.5" fill="#94A3B8"/>
+    <text x="744" y="418" class="card-body">Формирование запросов и форматов</text>
+
+    <circle cx="734" cy="436" r="2.5" fill="#64748B"/>
+    <text x="744" y="440" class="card-body-strong">Без ключей · Без подписи квитанций</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- COLUMN 4: EXTERNAL (x=1056..1276, inner x=1068..1264)     -->
+  <!-- ========================================================= -->
+  <rect x="1056" y="144" width="220" height="206" rx="13" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <text x="1070" y="164" class="zone-label">ВНЕШНИЙ СЕРВИС</text>
+
+  <!-- Card 4: Model Providers -->
+  <g filter="url(#card-shadow)">
+    <rect x="1068" y="176" width="196" height="158" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.35"/>
+    <text x="1084" y="203" class="card-title">Поставщики моделей</text>
+    <rect x="1084" y="213" width="74" height="20" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="1121.0" y="227" text-anchor="middle" class="pill-ext-txt">Внешний</text>
+    <line x1="1084" y1="248" x2="1248" y2="248" stroke="#EDF2F7" stroke-width="1"/>
+    <text x="1084" y="275" class="card-body-strong">OpenAI · Anthropic и др.</text>
+    <text x="1084" y="299" class="card-body">Итоговый инференс</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- MAIN CONNECTORS (ZERO CROSSINGS, CLEAN ORTHOGONAL PATHS)  -->
+  <!-- ========================================================= -->
+
+  <!-- 1. User Client <-> Private Relay <-> Attested Worker (Thick Mint E2EE Spine at y=232) -->
+  <line x1="312" y1="232" x2="374" y2="232" stroke="#10B981" stroke-width="2.5" marker-start="url(#arr-mint-start)" marker-end="url(#arr-mint-end)"/>
+  <line x1="628" y1="232" x2="706" y2="232" stroke="#10B981" stroke-width="2.5" marker-start="url(#arr-mint-start)" marker-end="url(#arr-mint-end)"/>
+
+  <!-- 2. Partner Client -> Attested Worker (Underneath Private Relay, up corridor x=666) -->
+  <path d="M 308 402 H 656 Q 666 402 666 392 V 282 Q 666 272 676 272 H 706" fill="none" stroke="#0D9488" stroke-width="2" marker-end="url(#arr-teal-end)"/>
+  <rect x="351" y="389" width="282" height="25" rx="12.5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1" filter="url(#pill-shadow)"/>
+  <text x="492" y="405.5" text-anchor="middle" class="edge-label-mint">Зашифрованная передача учётных данных</text>
+
+  <!-- 3. Attested Worker -> Model Providers (TLS along main spine y=232) -->
+  <line x1="986" y1="232" x2="1064" y2="232" stroke="#475569" stroke-width="2.2" marker-end="url(#arr-slate-end)"/>
+  <rect x="1007" y="201" width="42" height="21" rx="10.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="1028" y="215.5" text-anchor="middle" class="edge-label-slate">TLS</text>
+
+  <!-- 4. Attested Worker -.-> User Client (Signed Usage Receipt along dedicated bottom gutter y=516) -->
+  <path d="M 986 272 H 1018 Q 1028 272 1028 282 V 506 Q 1028 516 1018 516 H 36 Q 26 516 26 506 V 270 Q 26 260 36 260 H 52" fill="none" stroke="#10B981" stroke-width="1.85" stroke-dasharray="6 4" marker-end="url(#arr-mint-end)"/>
+  <rect x="355" y="502" width="344" height="28" rx="14" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.2" filter="url(#pill-shadow)"/>
+  <!-- Verified Seal Check Icon -->
+  <g transform="translate(368, 509)">
+    <circle cx="7" cy="7" r="6" fill="#10B981"/>
+    <path d="M 4.4 7.2 L 6.2 9 L 9.8 5.2" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="536.0" y="520" text-anchor="middle" class="edge-label-mint">Подписанная квитанция · Локальная проверка</text>
+</svg>

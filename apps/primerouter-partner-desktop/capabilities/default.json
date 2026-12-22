@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "PrimeRouter Partner desktop core permissions",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

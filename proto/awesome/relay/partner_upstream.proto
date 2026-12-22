@@ -1,0 +1,223 @@
+syntax = "proto3";
+
+// PrimeRouter-owned v1 baseline; fields describe the complete current semantics.
+
+package primerouter.relay.partner;
+
+option java_multiple_files = true;
+option java_package = "com.awesome.backend.relay.partner.grpc";
+option java_outer_classname = "PartnerUpstreamProto";
+
+service PartnerUpstreamControlService {
+  rpc ConnectControl(stream PartnerUpstreamControlEvent) returns (stream PartnerUpstreamControlCommand);
+}
+
+service PartnerUpstreamPipeService {
+  rpc OpenPipe(stream PartnerUpstreamPipeFrame) returns (stream PartnerUpstreamPipeFrame);
+}
+
+service PartnerUpstreamAttestedWorkerService {
+  rpc Open(stream PartnerUpstreamAttestedWorkerFrame) returns (stream PartnerUpstreamAttestedWorkerFrame);
+}
+
+message PartnerUpstreamControlEvent {
+  string connection_id = 1;
+  uint64 generation = 2;
+  oneof event {
+    PartnerAgentHello hello = 3;
+    PartnerUpstreamHeartbeat heartbeat = 4;
+    PartnerAccountDeletionAck deletion_ack = 5;
+    PartnerProcessStopped stopped = 6;
+  }
+}
+
+message PartnerUpstreamControlCommand {
+  string connection_id = 1;
+  uint64 generation = 2;
+  oneof command {
+    PartnerUpstreamReadyCommand ready = 3;
+    PartnerUpstreamOpenPipeCommand open_pipe = 4;
+    PartnerUpstreamDrainCommand drain = 5;
+    PartnerAccountDeletionCommand delete_account = 6;
+    PartnerUpstreamHeartbeatAck heartbeat_ack = 7;
+    PartnerProcessStopped stopped_ack = 8;
+  }
+}
+
+message PartnerUpstreamReadyCommand {}
+
+message PartnerUpstreamHeartbeatAck {}
+
+message PartnerProcessStopped {}
+
+message PartnerAgentHello {
+  string partner_instance_id = 1;
+  PartnerEgressObservation egress = 2;
+  string operating_system = 3;
+  string architecture = 4;
+  string client_version = 5;
+  // One real process lifetime; unchanged by control transport reconnection.
+  string process_instance_id = 6;
+}
+
+message PartnerEgressObservation {
+  string observed_exit_ip = 1;
+  string observed_exit_country = 2;
+  string observed_exit_region = 3;
+  string observed_exit_timezone = 4;
+  uint64 verified_at_unix_millis = 5;
+}
+
+message PartnerUpstreamHeartbeat {
+  PartnerEgressObservation egress = 1;
+}
+
+message PartnerUpstreamOpenPipeCommand {
+  string pipe_id = 1;
+  string target_host = 2;
+  uint32 target_port = 3;
+  // Empty selects the normal upstream target; otherwise Partner validates the local proxy binding.
+  string proxy_id = 4;
+  // Required for proxy pipes; Partner validates the current local registration and configuration.
+  string credential_registration_id = 5;
+  uint64 runtime_config_revision = 6;
+}
+
+message PartnerUpstreamDrainCommand {
+  uint64 deadline_unix_millis = 1;
+  string reason = 2;
+  string error_code = 3;
+  int32 biz_code = 4;
+  uint32 http_code = 5;
+}
+
+message PartnerAccountDeletionCommand {
+  string operation_id = 1;
+  string credential_registration_id = 2;
+  uint64 runtime_config_revision = 3;
+  string runtime_config_revision_id = 4;
+}
+
+message PartnerAccountDeletionAck {
+  string operation_id = 1;
+  string credential_registration_id = 2;
+  uint64 runtime_config_revision = 3;
+  string runtime_config_revision_id = 4;
+  oneof result {
+    PartnerAccountDeletionCompleted completed = 5;
+    PartnerAccountDeletionRejected rejected = 6;
+  }
+}
+
+message PartnerAccountDeletionCompleted {}
+
+message PartnerAccountDeletionRejected {
+  string failure_json = 1; // Serialized FailureRecord.
+}
+
+message PartnerUpstreamPipeFrame {
+  string connection_id = 1;
+  uint64 generation = 2;
+  string pipe_id = 3;
+  oneof frame {
+    PartnerUpstreamPipeOpen open = 4;
+    PartnerUpstreamConnectResult connect_result = 5;
+    PartnerUpstreamData data = 6;
+    PartnerUpstreamClose close = 7;
+    PartnerUpstreamError error = 8;
+    PartnerUpstreamPing ping = 9;
+    PartnerUpstreamPong pong = 10;
+    PartnerUpstreamResume resume = 11;
+    PartnerUpstreamDeliveryAck delivery_ack = 12;
+  }
+  // Logical delivery survives replacement of the physical RPC. Zero is control-only.
+  uint64 sequence = 20;
+  uint64 received_sequence = 21;
+}
+
+message PartnerUpstreamResume {
+  // Filled by the authenticated Relay for Worker-side forwarding only.
+  string authenticated_worker_id = 1;
+}
+
+message PartnerUpstreamDeliveryAck {
+  uint64 recovery_window_millis = 1;
+  // Both endpoints have acknowledged this physical attachment.
+  bool attached = 2;
+  // Endpoint acknowledgement of the Relay's attachment offer.
+  bool ready = 3;
+}
+
+message PartnerUpstreamPipeOpen {}
+
+message PartnerUpstreamConnectResult {
+  string pipe_id = 1;
+  bool successful = 2;
+  string message = 3;
+  string error_code = 4;
+  int32 biz_code = 5;
+  uint32 http_code = 6;
+  // Filled by the Relay owning the pipe, never trusted from Partner.
+  string partner_connection_id = 7;
+  uint64 partner_generation = 8;
+}
+
+// Pipe control only: never written to the target TCP stream. Nonces contain 1-64 bytes.
+message PartnerUpstreamPing {
+  bytes nonce = 1;
+}
+
+message PartnerUpstreamPong {
+  bytes nonce = 1;
+}
+
+message PartnerUpstreamData {
+  string pipe_id = 1;
+  bytes payload = 2;
+}
+
+message PartnerUpstreamClose {
+  string pipe_id = 1;
+  string reason = 2;
+  string error_code = 3;
+  int32 biz_code = 4;
+  uint32 http_code = 5;
+}
+
+message PartnerUpstreamError {
+  string pipe_id = 1;
+  string message = 2;
+  string error_code = 3;
+  int32 biz_code = 4;
+  uint32 http_code = 5;
+}
+
+message PartnerUpstreamAttestedWorkerFrame {
+  string pipe_id = 1;
+  oneof frame {
+    PartnerUpstreamAttestedWorkerConnect connect = 2;
+    PartnerUpstreamConnectResult connect_result = 3;
+    PartnerUpstreamData data = 4;
+    PartnerUpstreamClose close = 5;
+    PartnerUpstreamError error = 6;
+    PartnerUpstreamPing ping = 7;
+    PartnerUpstreamPong pong = 8;
+    PartnerUpstreamResume resume = 9;
+    PartnerUpstreamDeliveryAck delivery_ack = 10;
+  }
+  uint64 sequence = 20;
+  uint64 received_sequence = 21;
+}
+
+message PartnerUpstreamAttestedWorkerConnect {
+  string owner_user_id = 1;
+  string target_host = 3;
+  uint32 target_port = 4;
+  string partner_instance_id = 5;
+  string proxy_id = 6;
+  // Non-secret Relay metadata fencing the Partner's persisted proxy binding.
+  string credential_registration_id = 7;
+  uint64 runtime_config_revision = 8;
+  // Filled by the authenticated public Relay, never supplied as an identity by Worker.
+  string authenticated_worker_id = 9;
+}

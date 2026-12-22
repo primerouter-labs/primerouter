@@ -1,0 +1,93 @@
+diff --git a/include/openssl/ssl.h b/include/openssl/ssl.h
+--- a/include/openssl/ssl.h
++++ b/include/openssl/ssl.h
+@@ -1138,6 +1138,9 @@
+ #define SSL_SIGN_RSA_PSS_RSAE_SHA256 0x0804
+ #define SSL_SIGN_RSA_PSS_RSAE_SHA384 0x0805
+ #define SSL_SIGN_RSA_PSS_RSAE_SHA512 0x0806
++#define SSL_SIGN_ML_DSA_44 0x0904
++#define SSL_SIGN_ML_DSA_65 0x0905
++#define SSL_SIGN_ML_DSA_87 0x0906
+ #define SSL_SIGN_ED25519 0x0807
+
+ // SSL_SIGN_RSA_PKCS1_SHA256_LEGACY is a backport of RSASSA-PKCS1-v1_5 with
+diff --git a/ssl/ssl_privkey.cc b/ssl/ssl_privkey.cc
+--- a/ssl/ssl_privkey.cc
++++ b/ssl/ssl_privkey.cc
+@@ -96,8 +96,17 @@
+      /*client_only=*/false},
+
+     {SSL_SIGN_ED25519, EVP_PKEY_ED25519, NID_undef, nullptr,
+      /*is_rsa_pss=*/false, /*tls12_ok=*/true, /*tls13_ok=*/true,
+      /*client_only=*/false},
++    {SSL_SIGN_ML_DSA_44, EVP_PKEY_ML_DSA_44, NID_undef, nullptr,
++     /*is_rsa_pss=*/false, /*tls12_ok=*/false, /*tls13_ok=*/true,
++     /*client_only=*/false},
++    {SSL_SIGN_ML_DSA_65, EVP_PKEY_ML_DSA_65, NID_undef, nullptr,
++     /*is_rsa_pss=*/false, /*tls12_ok=*/false, /*tls13_ok=*/true,
++     /*client_only=*/false},
++    {SSL_SIGN_ML_DSA_87, EVP_PKEY_ML_DSA_87, NID_undef, nullptr,
++     /*is_rsa_pss=*/false, /*tls12_ok=*/false, /*tls13_ok=*/true,
++     /*client_only=*/false},
+ };
+
+ static const SSL_SIGNATURE_ALGORITHM *get_signature_algorithm(uint16_t sigalg) {
+@@ -117,6 +126,7 @@
+   const EVP_PKEY_ALG *const algs[] = {
+       EVP_pkey_rsa(),     EVP_pkey_ec_p256(), EVP_pkey_ec_p384(),
+       EVP_pkey_ec_p521(), EVP_pkey_ed25519(),
++      EVP_pkey_ml_dsa_44(), EVP_pkey_ml_dsa_65(), EVP_pkey_ml_dsa_87(),
+   };
+   return bssl::UniquePtr<EVP_PKEY>(EVP_PKEY_from_subject_public_key_info(
+       spki.data(), spki.size(), algs, std::size(algs)));
+@@ -479,6 +489,9 @@
+     {SSL_SIGN_RSA_PSS_RSAE_SHA256, "rsa_pss_rsae_sha256"},
+     {SSL_SIGN_RSA_PSS_RSAE_SHA384, "rsa_pss_rsae_sha384"},
+     {SSL_SIGN_RSA_PSS_RSAE_SHA512, "rsa_pss_rsae_sha512"},
++    {SSL_SIGN_ML_DSA_44, "mldsa44"},
++    {SSL_SIGN_ML_DSA_65, "mldsa65"},
++    {SSL_SIGN_ML_DSA_87, "mldsa87"},
+     {SSL_SIGN_ED25519, "ed25519"},
+ };
+
+diff --git a/crypto/evp/internal.h b/crypto/evp/internal.h
+--- a/crypto/evp/internal.h
++++ b/crypto/evp/internal.h
+@@ -284,6 +284,9 @@
+       EVP_pkey_ec_p384(),
+       EVP_pkey_ec_p521(),
+       EVP_pkey_ed25519(),
++      EVP_pkey_ml_dsa_44(),
++      EVP_pkey_ml_dsa_65(),
++      EVP_pkey_ml_dsa_87(),
+       EVP_pkey_rsa(),
+       EVP_pkey_x25519(),
+       // TODO(crbug.com/438761503): Remove DSA from this set, after callers that
+diff --git a/crypto/x509/algorithm.cc b/crypto/x509/algorithm.cc
+--- a/crypto/x509/algorithm.cc
++++ b/crypto/x509/algorithm.cc
+@@ -90,7 +90,14 @@
+   // Convert the signature OID into digest and public key OIDs.
+   int sigalg_nid = OBJ_obj2nid(sigalg->algorithm);
+   int digest_nid, pkey_nid;
+-  if (!OBJ_find_sigid_algs(sigalg_nid, &digest_nid, &pkey_nid)) {
++  const bool ml_dsa = sigalg_nid == NID_ML_DSA_44 ||
++                      sigalg_nid == NID_ML_DSA_65 ||
++                      sigalg_nid == NID_ML_DSA_87;
++  if (ml_dsa) {
++    // RFC 9881 uses the same algorithm OID for the key and pure signature.
++    digest_nid = NID_undef;
++    pkey_nid = sigalg_nid;
++  } else if (!OBJ_find_sigid_algs(sigalg_nid, &digest_nid, &pkey_nid)) {
+     OPENSSL_PUT_ERROR(ASN1, ASN1_R_UNKNOWN_SIGNATURE_ALGORITHM);
+     return 0;
+   }
+@@ -118,7 +126,7 @@
+-    if (sigalg_nid == NID_ED25519) {
++    if (sigalg_nid == NID_ED25519 || ml_dsa) {
+       if (sigalg->parameter != nullptr) {
+         OPENSSL_PUT_ERROR(X509, X509_R_INVALID_PARAMETER);
+         return 0;
+       }
+       return EVP_DigestVerifyInit(ctx, nullptr, nullptr, nullptr, pkey);
+     }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-mihomo-probe-node"
+description = "Enables the desktop_mihomo_probe_node command without any pre-configured scope."
+commands.allow = ["desktop_mihomo_probe_node"]
+
+[[permission]]
+identifier = "deny-desktop-mihomo-probe-node"
+description = "Denies the desktop_mihomo_probe_node command without any pre-configured scope."
+commands.deny = ["desktop_mihomo_probe_node"]

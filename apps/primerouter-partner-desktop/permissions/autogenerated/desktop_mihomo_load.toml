@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-mihomo-load"
+description = "Enables the desktop_mihomo_load command without any pre-configured scope."
+commands.allow = ["desktop_mihomo_load"]
+
+[[permission]]
+identifier = "deny-desktop-mihomo-load"
+description = "Denies the desktop_mihomo_load command without any pre-configured scope."
+commands.deny = ["desktop_mihomo_load"]

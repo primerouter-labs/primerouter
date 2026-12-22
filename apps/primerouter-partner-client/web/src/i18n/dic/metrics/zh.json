@@ -1,0 +1,14 @@
+{
+  "localAccounts": "本地账号",
+  "uploadedDetail": "{{count}} 个已上传",
+  "attestedWorkerProvisioned": "已安全上传",
+  "remoteAccounts": "平台账号",
+  "activeRemoteDetail": "{{count}} 个可用",
+  "localOnlyDetail": "{{count}} 个仅本地",
+  "degraded": "降级账号",
+  "disabledDetail": "{{count}} 个已停用",
+  "refreshable": "可刷新",
+  "refreshableDetail": "{{count}} 个可刷新",
+  "oauthTokenMaterial": "OAuth token 材料",
+  "partnerKeyMissing": "缺少合作伙伴 Key"
+}

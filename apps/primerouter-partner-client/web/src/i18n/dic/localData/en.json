@@ -1,0 +1,12 @@
+{
+  "action": "Clear device data",
+  "title": "Clear data on this device?",
+  "description": "Delete this partner's data stored on this device and sign out.",
+  "irreversible": "Local account credentials cannot be recovered after deletion.",
+  "localRemoved": "Local credentials, OAuth sessions, background tasks, routing cache, and login sessions will be deleted.",
+  "platformPreserved": "Account records on PrimeRouter will not be deleted.",
+  "schedulingContinues": "Existing accounts on PrimeRouter and Attested Worker will continue participating in scheduling.",
+  "manageAgain": "To manage these accounts on this device again, re-import or reauthorize their credentials.",
+  "confirm": "Clear device data",
+  "clearing": "Clearing"
+}

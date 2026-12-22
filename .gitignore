@@ -1,0 +1,32 @@
+# Build outputs and frontend dependencies
+/target/
+**/node_modules/
+**/dist/
+**/gen/
+# Vendored generated assembly is required source, not a build artifact.
+!/vendor/btls-sys/deps/boringssl/gen/
+!/vendor/btls-sys/deps/boringssl/gen/**
+coverage/
+
+# Local runtime state and development artifacts
+.env
+.env.*
+!.env.example
+*.log
+*.pid
+.dev/
+tmp/
+output/
+responses-state/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+
+# Runtime identities, authentication and signing state
+/.runtime/
+
+# Python bytecode
+__pycache__/
+*.py[cod]

@@ -1,0 +1,343 @@
+use primerouter_operations::OperationHistory;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(crate) enum AccountCommandPhase {
+    Queued,
+    Running,
+    Waiting,
+    Succeeded,
+    Superseded,
+    Cancelled,
+    Terminal,
+}
+
+impl AccountCommandPhase {
+    pub(crate) fn database_value(self) -> &'static str {
+        match self {
+            Self::Queued => "QUEUED",
+            Self::Running => "RUNNING",
+            Self::Waiting => "WAITING",
+            Self::Succeeded => "SUCCEEDED",
+            Self::Superseded => "SUPERSEDED",
+            Self::Cancelled => "CANCELLED",
+            Self::Terminal => "TERMINAL",
+        }
+    }
+
+    pub(crate) fn from_database(value: &str) -> Option<Self> {
+        match value {
+            "QUEUED" => Some(Self::Queued),
+            "RUNNING" => Some(Self::Running),
+            "WAITING" => Some(Self::Waiting),
+            "SUCCEEDED" => Some(Self::Succeeded),
+            "SUPERSEDED" => Some(Self::Superseded),
+            "CANCELLED" => Some(Self::Cancelled),
+            "TERMINAL" => Some(Self::Terminal),
+            _ => None,
+        }
+    }
+
+    fn wire_value(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Waiting => "waiting",
+            Self::Succeeded => "succeeded",
+            Self::Superseded => "superseded",
+            Self::Cancelled => "cancelled",
+            Self::Terminal => "terminal",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum AccountRecovery {
+    None,
+    Timer,
+    WorkerOnline,
+    RuntimeSession,
+    RelayReconciliation,
+    PolicyChange,
+    PartnerAuthentication,
+    Reauthorize,
+    ReplaceCredential,
+    ClientUpdate,
+    OperatorIntervention,
+}
+
+impl AccountRecovery {
+    pub(crate) fn database_value(self) -> &'static str {
+        match self {
+            Self::None => "NONE",
+            Self::Timer => "TIMER",
+            Self::WorkerOnline => "WORKER_ONLINE",
+            Self::RuntimeSession => "RUNTIME_SESSION",
+            Self::RelayReconciliation => "RELAY_RECONCILIATION",
+            Self::PolicyChange => "POLICY_CHANGE",
+            Self::PartnerAuthentication => "PARTNER_AUTHENTICATION",
+            Self::Reauthorize => "REAUTHORIZE",
+            Self::ReplaceCredential => "REPLACE_CREDENTIAL",
+            Self::ClientUpdate => "CLIENT_UPDATE",
+            Self::OperatorIntervention => "OPERATOR_INTERVENTION",
+        }
+    }
+
+    pub(crate) fn from_database(value: &str) -> Option<Self> {
+        match value {
+            "NONE" => Some(Self::None),
+            "TIMER" => Some(Self::Timer),
+            "WORKER_ONLINE" => Some(Self::WorkerOnline),
+            "RUNTIME_SESSION" => Some(Self::RuntimeSession),
+            "RELAY_RECONCILIATION" => Some(Self::RelayReconciliation),
+            "POLICY_CHANGE" => Some(Self::PolicyChange),
+            "PARTNER_AUTHENTICATION" => Some(Self::PartnerAuthentication),
+            "REAUTHORIZE" => Some(Self::Reauthorize),
+            "REPLACE_CREDENTIAL" => Some(Self::ReplaceCredential),
+            "CLIENT_UPDATE" => Some(Self::ClientUpdate),
+            "OPERATOR_INTERVENTION" => Some(Self::OperatorIntervention),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn wire_value(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Timer => "timer",
+            Self::WorkerOnline => "workerOnline",
+            Self::RuntimeSession => "runtimeSession",
+            Self::RelayReconciliation => "relayReconciliation",
+            Self::PolicyChange => "policyChange",
+            Self::PartnerAuthentication => "partnerAuthentication",
+            Self::Reauthorize => "reauthorize",
+            Self::ReplaceCredential => "replaceCredential",
+            Self::ClientUpdate => "clientUpdate",
+            Self::OperatorIntervention => "operatorIntervention",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub(crate) struct AccountConfigurationFields {
+    pub routing: bool,
+    pub public_route: bool,
+    pub profile: bool,
+    pub private_spaces: bool,
+}
+
+impl AccountConfigurationFields {
+    // Persisted commands without a field selection represent the complete configuration.
+    pub(crate) fn all() -> Self {
+        Self {
+            routing: true,
+            public_route: true,
+            profile: true,
+            private_spaces: true,
+        }
+    }
+
+    pub(crate) fn include(&mut self, other: Self) {
+        self.routing |= other.routing;
+        self.public_route |= other.public_route;
+        self.profile |= other.profile;
+        self.private_spaces |= other.private_spaces;
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountRoutingResult {
+    pub routing_policy_enabled: bool,
+    pub public_route_enabled: bool,
+    pub routing_minimum_online_seconds: u64,
+    pub routing_disable_allowed_at: Option<String>,
+    pub routing_effective: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum AccountCommandPayload {
+    EnsureDeployed {
+        #[serde(default)]
+        refresh_token: bool,
+        local_account_id: String,
+        purpose_transition: bool,
+        expected_runtime_config_revision_id: String,
+        expected_runtime_config_revision: u64,
+        expected_token_revision: u64,
+        expected_secret_fingerprint: String,
+        expected_auth_mode: String,
+        #[serde(default)]
+        target_worker_name: Option<String>,
+    },
+    DeleteAccount {
+        local_account_id: Option<String>,
+        credential_registration_id: String,
+        account_purpose: String,
+        expected_runtime_config_revision_id: Option<String>,
+        expected_runtime_config_revision: Option<u64>,
+        expected_token_revision: Option<u64>,
+        expected_secret_fingerprint: Option<String>,
+    },
+    SyncConfiguration {
+        credential_registration_id: String,
+        account_purpose: String,
+        desired_revision: u64,
+        #[serde(default = "AccountConfigurationFields::all")]
+        fields: AccountConfigurationFields,
+        #[serde(default)]
+        routing_result: Option<AccountRoutingResult>,
+    },
+    TeeRollout {
+        local_account_id: String,
+        rollout_id: String,
+        placement_id: String,
+        credential_registration_id: String,
+        expected_runtime_config_revision_id: String,
+        expected_runtime_config_revision: u64,
+        expected_token_revision: u64,
+        expected_secret_fingerprint: String,
+        expected_auth_mode: String,
+        #[serde(default)]
+        target_attested_worker_id: Option<String>,
+        #[serde(default)]
+        target_worker_generation: Option<u64>,
+    },
+}
+
+impl AccountCommandPayload {
+    pub(crate) fn command_type(&self) -> &'static str {
+        match self {
+            Self::EnsureDeployed { .. } => "ENSURE_DEPLOYED",
+            Self::DeleteAccount { .. } => "DELETE_ACCOUNT",
+            Self::SyncConfiguration { .. } => "SYNC_CONFIGURATION",
+            Self::TeeRollout { .. } => "TEE_ROLLOUT",
+        }
+    }
+
+    pub(crate) fn priority(&self) -> u32 {
+        match self {
+            Self::DeleteAccount { .. } => 0,
+            Self::EnsureDeployed { .. } => 30,
+            Self::TeeRollout { .. } => 35,
+            Self::SyncConfiguration { .. } => 10,
+        }
+    }
+
+    pub(crate) fn account_purpose(&self) -> Option<&str> {
+        match self {
+            Self::DeleteAccount {
+                account_purpose, ..
+            }
+            | Self::SyncConfiguration {
+                account_purpose, ..
+            } => Some(account_purpose),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn local_account_id(&self) -> Option<&str> {
+        match self {
+            Self::EnsureDeployed {
+                local_account_id, ..
+            }
+            | Self::TeeRollout {
+                local_account_id, ..
+            } => Some(local_account_id),
+            Self::DeleteAccount {
+                local_account_id, ..
+            } => local_account_id.as_deref(),
+            Self::SyncConfiguration { .. } => None,
+        }
+    }
+
+    pub(crate) fn credential_registration_id(&self) -> Option<&str> {
+        match self {
+            Self::DeleteAccount {
+                credential_registration_id,
+                ..
+            }
+            | Self::SyncConfiguration {
+                credential_registration_id,
+                ..
+            }
+            | Self::TeeRollout {
+                credential_registration_id,
+                ..
+            } => Some(credential_registration_id),
+            Self::EnsureDeployed { .. } => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct AccountCommand {
+    pub command_id: String,
+    pub command_type: String,
+    pub aggregate_key: String,
+    pub account_key: Option<String>,
+    pub credential_registration_id: Option<String>,
+    pub runtime_config_revision: Option<u64>,
+    pub runtime_config_revision_id: Option<String>,
+    pub token_revision: Option<u64>,
+    pub target_worker_name: Option<String>,
+    pub payload: AccountCommandPayload,
+    pub phase: AccountCommandPhase,
+    pub recovery: AccountRecovery,
+    pub attempt_count: u32,
+    pub next_attempt_at: Option<u64>,
+    pub claim_id: Option<String>,
+    pub operation_history: OperationHistory,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountCommandView {
+    pub command_id: String,
+    pub command_type: String,
+    pub target_worker_name: Option<String>,
+    pub account_key: Option<String>,
+    pub credential_registration_id: Option<String>,
+    pub runtime_config_revision: Option<u64>,
+    pub runtime_config_revision_id: Option<String>,
+    pub token_revision: Option<u64>,
+    pub phase: String,
+    pub recovery: String,
+    pub attempt_count: u32,
+    pub next_attempt_at: Option<u64>,
+    pub operation_history: OperationHistory,
+    pub routing_result: Option<AccountRoutingResult>,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+impl From<&AccountCommand> for AccountCommandView {
+    fn from(command: &AccountCommand) -> Self {
+        Self {
+            command_id: command.command_id.clone(),
+            command_type: command.command_type.clone(),
+            target_worker_name: command.target_worker_name.clone(),
+            account_key: command.account_key.clone(),
+            credential_registration_id: command.credential_registration_id.clone(),
+            runtime_config_revision: command.runtime_config_revision,
+            runtime_config_revision_id: command.runtime_config_revision_id.clone(),
+            token_revision: command.token_revision,
+            phase: command.phase.wire_value().to_string(),
+            recovery: command.recovery.wire_value().to_string(),
+            attempt_count: command.attempt_count,
+            next_attempt_at: command.next_attempt_at,
+            operation_history: command.operation_history.clone(),
+            routing_result: match &command.payload {
+                AccountCommandPayload::SyncConfiguration { routing_result, .. } => {
+                    routing_result.clone()
+                }
+                _ => None,
+            },
+            created_at: command.created_at,
+            updated_at: command.updated_at,
+        }
+    }
+}

@@ -1,0 +1,74 @@
+#!/bin/sh
+set -eu
+
+PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
+export PATH
+
+mountpoint -q /proc 2>/dev/null || mount -t proc proc /proc
+mountpoint -q /sys 2>/dev/null || mount -t sysfs sysfs /sys
+mountpoint -q /dev 2>/dev/null || mount -t devtmpfs devtmpfs /dev
+
+mkdir -p /run/primerouter /var/lib/primerouter /tmp
+chmod 700 /run/primerouter
+chmod 1777 /tmp
+
+log() {
+  printf '[primerouter-snp-init] %s\n' "$*" >/dev/console 2>/dev/null || true
+  printf '[primerouter-snp-init] %s\n' "$*"
+}
+
+trim() {
+  value="$1"
+  value="${value#"${value%%[!	 ]*}"}"
+  value="${value%"${value##*[!	 ]}"}"
+  printf '%s' "$value"
+}
+
+export_allowed_env() {
+  key="$(trim "$1")"
+  value="$(trim "$2")"
+  case "$key" in
+    PRIMEROUTER_ATTESTED_WORKER_API_KEY \
+      | PRIMEROUTER_WORKER_BOOTSTRAP_TIMEOUT_MS \
+      | PRIMEROUTER_RELAY_GRPC_TARGET)
+      export "$key=$value"
+      ;;
+    '' | '#'*)
+      ;;
+    *)
+      log "ignoring non-allowlisted runtime env key: $key"
+      ;;
+  esac
+}
+
+load_env_file() {
+  file="$1"
+  [ -f "$file" ] || return 0
+  log "loading allowlisted runtime env from $file"
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | '#'*)
+        continue
+        ;;
+      *=*)
+        export_allowed_env "${line%%=*}" "${line#*=}"
+        ;;
+      *)
+        log "ignoring malformed runtime env line in $file"
+        ;;
+    esac
+  done < "$file"
+}
+
+load_env_file /etc/primerouter/runtime.env
+load_env_file /run/primerouter/runtime.env
+
+export PRIMEROUTER_SEV_SNP_VMPL="${PRIMEROUTER_SEV_SNP_VMPL:-0}"
+export SSL_CERT_FILE="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+
+if [ ! -e /dev/sev-guest ]; then
+  log "warning: /dev/sev-guest is missing; SEV-SNP attestation will fail"
+fi
+
+log "starting primerouter-attested-worker tee_profile=sev_snp vmpl=$PRIMEROUTER_SEV_SNP_VMPL"
+exec /usr/local/bin/primerouter-attested-worker

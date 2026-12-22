@@ -1,0 +1,14 @@
+{
+  "localAccounts": "Локальные аккаунты",
+  "uploadedDetail": "{{count}} загружено",
+  "attestedWorkerProvisioned": "Безопасно загружено",
+  "remoteAccounts": "Аккаунты платформы",
+  "activeRemoteDetail": "{{count}} доступны",
+  "localOnlyDetail": "{{count}} только локально",
+  "degraded": "С деградацией",
+  "disabledDetail": "{{count}} отключены",
+  "refreshable": "Обновляемые",
+  "refreshableDetail": "{{count}} обновляемых",
+  "oauthTokenMaterial": "Данные OAuth token",
+  "partnerKeyMissing": "нет ключа поставщика"
+}

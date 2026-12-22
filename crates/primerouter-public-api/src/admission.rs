@@ -1,0 +1,121 @@
+use crate::diagnostic::{
+    PublicRequestDiagnostic, PublicRequestValidationError, RequestValidationLayer,
+};
+use crate::schema::SUPPORTED_OPERATIONS;
+use serde_json::Value;
+
+/// Only fields consumed to select a route and response transport belong here.
+/// SDK-required nested fields and capability enums are not admission policy.
+pub(crate) fn validate_envelope(
+    operation: &str,
+    body: &Value,
+    schema_digest: &str,
+) -> Result<(), PublicRequestValidationError> {
+    let fail = |path: &str, rule: &str| {
+        PublicRequestValidationError::new(PublicRequestDiagnostic::new(
+            operation,
+            path,
+            rule,
+            "request-envelope-v1",
+            schema_digest,
+            RequestValidationLayer::Envelope,
+        ))
+    };
+    if !SUPPORTED_OPERATIONS.contains(&operation) {
+        return Err(fail("", "operation"));
+    }
+    let object = body.as_object().ok_or_else(|| fail("", "type"))?;
+    let websocket = operation == "openai.responses.websocket";
+    if websocket {
+        let event = object
+            .get("type")
+            .ok_or_else(|| fail("/type", "required"))?;
+        let event = event.as_str().ok_or_else(|| fail("/type", "type"))?;
+        if event.trim().is_empty() {
+            return Err(fail("/type", "minLength"));
+        }
+    }
+    // Both native response.create and the Client wrapper are parsed by the WS
+    // handlers. Session model inheritance is resolved before admitting a turn.
+    let (object, prefix) = if websocket {
+        object
+            .get("response")
+            .and_then(Value::as_object)
+            .map(|object| (object, "/response"))
+            .unwrap_or((object, ""))
+    } else {
+        (object, "")
+    };
+    let model_path = format!("{prefix}/model");
+    let model = object
+        .get("model")
+        .ok_or_else(|| fail(&model_path, "required"))?;
+    let model = model.as_str().ok_or_else(|| fail(&model_path, "type"))?;
+    if model.trim().is_empty() {
+        return Err(fail(&model_path, "minLength"));
+    }
+    // Null already means non-streaming at both consumers. Do not coerce strings
+    // or numbers into a transport choice, and never rewrite the admitted body.
+    if let Some(stream) = object.get("stream")
+        && !stream.is_boolean()
+        && !stream.is_null()
+    {
+        return Err(fail(&format!("{prefix}/stream"), "type"));
+    }
+    Ok(())
+}
+
+/// The same envelope policy over borrowed JSON. Opaque children remain raw JSON.
+pub(crate) fn validate_envelope_projection(
+    operation: &str,
+    body: &crate::RequestJson<'_>,
+    schema_digest: &str,
+) -> Result<(), PublicRequestValidationError> {
+    let fail = |path: &str, rule: &str| {
+        PublicRequestValidationError::new(PublicRequestDiagnostic::new(
+            operation,
+            path,
+            rule,
+            "request-envelope-v1",
+            schema_digest,
+            RequestValidationLayer::Envelope,
+        ))
+    };
+    if !SUPPORTED_OPERATIONS.contains(&operation) {
+        return Err(fail("", "operation"));
+    }
+    if !body.is_object() {
+        return Err(fail("", "type"));
+    }
+    let websocket = operation == "openai.responses.websocket";
+    if websocket {
+        let event = body.get("type").ok_or_else(|| fail("/type", "required"))?;
+        let event = event.as_str().ok_or_else(|| fail("/type", "type"))?;
+        if event.trim().is_empty() {
+            return Err(fail("/type", "minLength"));
+        }
+    }
+    let response = websocket
+        .then(|| body.get("response"))
+        .flatten()
+        .filter(|value| value.is_object());
+    let (body, prefix) = response
+        .as_ref()
+        .map(|body| (body, "/response"))
+        .unwrap_or((body, ""));
+    let model_path = format!("{prefix}/model");
+    let model = body
+        .get("model")
+        .ok_or_else(|| fail(&model_path, "required"))?;
+    let model = model.as_str().ok_or_else(|| fail(&model_path, "type"))?;
+    if model.trim().is_empty() {
+        return Err(fail(&model_path, "minLength"));
+    }
+    if let Some(stream) = body.get("stream")
+        && stream.as_bool().is_none()
+        && !stream.is_null()
+    {
+        return Err(fail(&format!("{prefix}/stream"), "type"));
+    }
+    Ok(())
+}

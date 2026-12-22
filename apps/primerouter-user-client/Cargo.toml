@@ -1,0 +1,58 @@
+[package]
+name = "primerouter-user-client"
+version = "1.0.1"
+edition.workspace = true
+license.workspace = true
+default-run = "primerouter-user-client"
+autobins = false
+
+[features]
+integration-test = []
+
+[[bin]]
+name = "primerouter-user-client"
+path = "src/main.rs"
+
+[dependencies]
+primerouter-maintenance.workspace = true
+primerouter-agent-context.workspace = true
+primerouter-compat-contract.workspace = true
+primerouter-error-contract.workspace = true
+whoami = "1.6"
+primerouter-core.workspace = true
+primerouter-public-api.workspace = true
+primerouter-proto.workspace = true
+primerouter-trust.workspace = true
+primerouter-transport.workspace = true
+primerouter-update.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+cookie = "0.18"
+chrono.workspace = true
+prost.workspace = true
+openssl.workspace = true
+mime_guess.workspace = true
+percent-encoding = "2"
+rand.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+sqlx = { workspace = true, features = ["macros", "migrate"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
+tokio-stream.workspace = true
+hyper = { workspace = true, features = ["client", "http2"] }
+tiktoken-rs.workspace = true
+tonic.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+url.workspace = true
+zstd.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Networking_WinSock"] }

@@ -1,0 +1,53 @@
+diff --git a/include/openssl/ssl.h b/include/openssl/ssl.h
+--- a/include/openssl/ssl.h
++++ b/include/openssl/ssl.h
+@@ -699,3 +699,6 @@
+ #define SSL_MODE_SEND_FALLBACK_SCSV 0x00000400L
+ 
++// Opt-in RFC 5746 empty renegotiation_info SCSV in initial ClientHello.
++#define SSL_MODE_SEND_RENEGOTIATION_SCSV 0x00001000L
++
+ // SSL_CTX_set_mode enables all modes set in |mode| (which should be one or more
+diff --git a/ssl/handshake_client.cc b/ssl/handshake_client.cc
+--- a/ssl/handshake_client.cc
++++ b/ssl/handshake_client.cc
+@@ -160,6 +160,11 @@
+       }
+     }
+ 
++    if ((ssl->mode & SSL_MODE_SEND_RENEGOTIATION_SCSV) &&
++        !CBB_add_u16(&child, SSL_CIPHER_EMPTY_RENEGOTIATION_INFO_SCSV)) {
++      return false;
++    }
++
+     // If all ciphers were disabled, return the error to the caller.
+     if (!any_enabled && hs->max_version < TLS1_3_VERSION) {
+       OPENSSL_PUT_ERROR(SSL, SSL_R_NO_CIPHERS_AVAILABLE);
+diff --git a/ssl/extensions.cc b/ssl/extensions.cc
+--- a/ssl/extensions.cc
++++ b/ssl/extensions.cc
+@@ -677,6 +677,11 @@
+     return true;
+   }
+ 
++  if ((ssl->mode & SSL_MODE_SEND_RENEGOTIATION_SCSV) &&
++      !ssl->s3->initial_handshake_complete) {
++    return true;
++  }
++
+   assert(ssl->s3->initial_handshake_complete ==
+          !ssl->s3->previous_client_finished.empty());
+ 
+@@ -4170,7 +4175,11 @@
+     static_assert(kNumExtensions <= sizeof(hs->extensions.sent) * 8,
+                   "too many bits");
+ 
+-    if (!(hs->extensions.sent & (1u << ext_index))) {
++    const bool signaled_scsv = (hs->ssl->mode & SSL_MODE_SEND_RENEGOTIATION_SCSV) &&
++        hs->min_version < TLS1_3_VERSION &&
++        !hs->ssl->s3->initial_handshake_complete &&
++        type == TLSEXT_TYPE_renegotiate;
++    if (!(hs->extensions.sent & (1u << ext_index)) && !signaled_scsv) {
+       // If the extension was never sent then it is illegal.
+       OPENSSL_PUT_ERROR(SSL, SSL_R_UNEXPECTED_EXTENSION);
+       ERR_add_error_dataf("extension %u", (unsigned)type);

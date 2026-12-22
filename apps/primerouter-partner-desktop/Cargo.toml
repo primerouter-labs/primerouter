@@ -1,0 +1,49 @@
+[package]
+name = "primerouter-partner-desktop"
+version = "1.0.1"
+edition.workspace = true
+license.workspace = true
+description = "PrimeRouter Partner desktop application"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+primerouter-maintenance.workspace = true
+uuid.workspace = true
+primerouter-operations.workspace = true
+primerouter-error-contract.workspace = true
+primerouter-desktop-shell.workspace = true
+primerouter-update.workspace = true
+primerouter-partner-client = { path = "../primerouter-partner-client" }
+primerouter-trust.workspace = true
+tauri = { workspace = true, features = ["tray-icon"] }
+tauri-plugin-dialog.workspace = true
+rfd = { version = "0.17", default-features = false, features = ["gtk3"] }
+tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance.workspace = true
+sys-locale.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "io-util", "net", "time"] }
+tracing.workspace = true
+rand.workspace = true
+serde.workspace = true
+async-trait.workspace = true
+reqwest = { workspace = true, features = ["json", "rustls-tls"] }
+serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
+sha2.workspace = true
+url.workspace = true
+regex = "1"
+ipnet = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Networking_WinSock"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSNotification", "NSOperation", "NSString", "block2"] }

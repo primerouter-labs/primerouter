@@ -1,0 +1,123 @@
+import { PartnerWebApiError, type PartnerLlmAccountLifecycleView } from "../api";
+import type { Translate } from "./llm-provider";
+import i18n from "../i18n";
+import { failureMessage, isFailureRecord, errorMessage, errorCodeMessage, matchesErrorIdentity, type ErrorParameters, type FailureRecord, type RemoteErrorIdentity } from "../i18n/generated/resolve-error";
+import { BizCodes } from "../i18n/generated/biz-codes";
+
+export function displayApiErrorMessage(error: unknown) {
+  if (error instanceof PartnerWebApiError) return failureChainMessage(error.failure, error.remoteError);
+  if (isFailureRecord(error)) return failureChainMessage(error);
+  console.error("Partner Client operation failed", error);
+  return failureMessage(i18n.resolvedLanguage, undefined);
+}
+
+const TRANSPARENT_WRAPPER_BIZ_CODES = new Set<number>([
+  BizCodes.PARTNER_CLIENT_RELAY_REMOTE_REQUEST_REJECTED,
+  BizCodes.PARTNER_CLIENT_API_KEY_UNAUTHORIZED
+]);
+
+function failureChainMessage(failure: FailureRecord, remoteError?: RemoteErrorIdentity) {
+  const concrete = new Set<string>();
+  const appendConcrete = (record: FailureRecord) => {
+    if (!TRANSPARENT_WRAPPER_BIZ_CODES.has(record.identity.bizCode)) {
+      concrete.add(failureMessage(i18n.resolvedLanguage, record));
+    }
+    record.causes?.forEach(appendConcrete);
+  };
+  appendConcrete(failure);
+  if (remoteError && !TRANSPARENT_WRAPPER_BIZ_CODES.has(remoteError.bizCode)) {
+    concrete.add(failureMessage(i18n.resolvedLanguage, { identity: remoteError }));
+  }
+  if (concrete.size > 0) return [...concrete].join("\n");
+  return failureMessage(i18n.resolvedLanguage, failure);
+}
+
+export function tryDisplayErrorIdentity(identity: { errorCode?: string | null; bizCode?: number | null; params?: ErrorParameters }): string | null {
+  if (identity.bizCode != null) {
+    if (identity.errorCode && !matchesErrorIdentity(identity.bizCode, identity.errorCode)) return null;
+    return errorMessage(i18n.resolvedLanguage, identity.bizCode, identity.params) ?? null;
+  }
+  return identity.errorCode ? tryDisplayErrorCode(identity.errorCode) : null;
+}
+
+export function tryDisplayErrorCode(errorCode: string): string | null {
+  const trimmed = errorCode.trim();
+  if (!trimmed) return null;
+  const translated = errorCodeMessage(i18n.resolvedLanguage, trimmed);
+  if (translated) return translated;
+  const key = PARTNER_SERVING_REASON_MESSAGE_KEYS[trimmed];
+  return key ? i18n.t(key) : null;
+}
+
+export function tryFailureMessage(record: FailureRecord | null | undefined): string | null {
+  if (!record?.identity) return null;
+  const { bizCode, errorCode } = record.identity;
+  if (errorCode && !matchesErrorIdentity(bizCode, errorCode)) return null;
+  return errorMessage(i18n.resolvedLanguage, bizCode, record.params) ?? null;
+}
+
+export function displayErrorIdentity(identity: { errorCode?: string | null; bizCode?: number | null; params?: ErrorParameters }) {
+  return tryDisplayErrorIdentity(identity) ?? failureMessage(i18n.resolvedLanguage, undefined);
+}
+
+export function displayErrorCode(errorCode: string) {
+  return tryDisplayErrorCode(errorCode) ?? failureMessage(i18n.resolvedLanguage, undefined);
+}
+
+export function isSessionAuthFailure(error: unknown) {
+  if (!(error instanceof PartnerWebApiError)) return false;
+  if (error.errorCode === "PARTNER_WEB_API_KEY_INVALID"
+    || SESSION_AUTH_BIZ_CODES.has(error.bizCode)) {
+    return true;
+  }
+  const remote = error.remoteError;
+  return remote != null && SESSION_AUTH_BIZ_CODES.has(remote.bizCode);
+}
+
+const SESSION_AUTH_BIZ_CODES = new Set<number>([
+  BizCodes.USER_ACCOUNT_DISABLED,
+  BizCodes.API_KEY_NOT_FOUND,
+  BizCodes.API_KEY_INACTIVE,
+  BizCodes.API_KEY_EXPIRED,
+  BizCodes.PARTNER_API_KEY_NOT_FOUND,
+  BizCodes.PARTNER_API_KEY_REVOKED,
+  BizCodes.PARTNER_CLIENT_API_KEY_MISSING,
+  BizCodes.PARTNER_CLIENT_API_KEY_UNAUTHORIZED,
+  BizCodes.PARTNER_CLIENT_API_KEY_NOT_FOUND,
+  BizCodes.PARTNER_CLIENT_API_KEY_DISABLED,
+  BizCodes.PARTNER_CLIENT_WEB_SESSION_MISSING,
+  BizCodes.PARTNER_CLIENT_WEB_SESSION_EXPIRED
+]);
+
+export function lifecycleReasonText(row: PartnerLlmAccountLifecycleView, t: Translate) {
+  if (!row.summary.message) return null;
+  const key = PARTNER_SERVING_REASON_MESSAGE_KEYS[row.summary.code];
+  return key ? t(key) : errorCodeMessage(i18n.resolvedLanguage, row.summary.code) ?? null;
+}
+
+const PARTNER_SERVING_REASON_MESSAGE_KEYS: Record<string, string> = {
+  PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE: "apiErrors:141385",
+  PARTNER_LLM_ACCOUNT_REGISTRATION_INACTIVE: "accounts:servingReasonRegistrationInactive",
+  PARTNER_LLM_ACCOUNT_AUTH_CHECK_PENDING: "accounts:servingReasonAuthPending",
+  PARTNER_LLM_ACCOUNT_ACCESS_TOKEN_REFRESHING: "accounts:errorReasonAccessTokenRefresh",
+  PARTNER_LLM_ACCOUNT_LOCAL_LOGIN_EXPIRED: "accounts:localLogin.states.expired",
+  PARTNER_LLM_ACCOUNT_AUTH_ERROR_IDENTITY_MISSING: "accounts:authorizationUnavailableDescription",
+  PARTNER_LLM_ACCOUNT_ACCESS_ERROR_IDENTITY_MISSING: "accounts:authorizationUnavailableDescription",
+  PARTNER_LLM_ACCOUNT_ROUTING_POLICY_DISABLED: "accounts:servingReasonRoutingDisabled",
+  PARTNER_LLM_ACCOUNT_CREDENTIAL_BINDING_PENDING: "accounts:servingReasonBindingPending",
+  PARTNER_LLM_ACCOUNT_CREDENTIAL_BINDING_MISSING: "accounts:servingReasonBindingUnavailable",
+  PARTNER_LLM_ACCOUNT_CREDENTIAL_BINDING_NOT_LOADED: "accounts:servingReasonBindingUnavailable",
+  PARTNER_LLM_ACCOUNT_PROBE_PENDING: "accounts:servingReasonProbePending",
+  PARTNER_LLM_ACCOUNT_PROBE_RUNNING: "accounts:servingReasonProbePending",
+  PARTNER_LLM_ACCOUNT_PROBE_ERROR_IDENTITY_MISSING: "accounts:errorReasonUpstreamIdentityMissing",
+  PARTNER_LLM_ACCOUNT_QUOTA_EXHAUSTED: "accounts:errorReasonQuota",
+  PARTNER_LLM_ACCOUNT_RATE_LIMITED: "accounts:errorReasonRateLimit",
+  PARTNER_LLM_ACCOUNT_CIRCUIT_OPEN: "accounts:servingReasonCircuitOpen",
+  PARTNER_LLM_ACCOUNT_QUOTA_ERROR_IDENTITY_MISSING: "accounts:errorReasonQuota",
+  PARTNER_LLM_ACCOUNT_RATE_LIMIT_ERROR_IDENTITY_MISSING: "accounts:errorReasonRateLimit",
+  PARTNER_LLM_ACCOUNT_CIRCUIT_ERROR_IDENTITY_MISSING: "accounts:errorReasonUpstreamIdentityMissing",
+  PARTNER_LLM_ACCOUNT_CIRCUIT_OBSERVING: "accounts:servingReasonCircuitObserving",
+  PARTNER_LLM_ACCOUNT_ROUTE_SCOPE_UNASSIGNED: "accounts:servingReasonRouteUnassigned",
+  PARTNER_CLIENT_ACCOUNT_COMMAND_SUPERSEDED: "primerouter:partnerClient.credentialOperationSuperseded",
+  ATTESTED_WORKER_CHATGPT_SUBSCRIPTION_ACCOUNT_ID_MISSING: "accounts:errorReasonAccountIdMissing",
+};

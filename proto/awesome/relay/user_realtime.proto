@@ -1,0 +1,317 @@
+syntax = "proto3";
+
+// PrimeRouter-owned v1 baseline; fields describe the complete current semantics.
+
+package primerouter.relay.user;
+
+option java_multiple_files = true;
+option java_package = "com.awesome.backend.relay.user.grpc";
+option java_outer_classname = "UserRealtimeProto";
+
+service UserRealtimeService {
+  rpc PrepareRealtimeRoute(PrepareRealtimeRouteRequest) returns (PreparedRealtimeRoute);
+  rpc GetTrustReleaseHistory(GetTrustReleaseHistoryRequest) returns (TrustReleaseHistoryResponse);
+  rpc GetTrustReleaseHistoryPage(GetTrustReleaseHistoryPageRequest) returns (TrustReleaseHistoryPageResponse);
+  rpc Complete(stream UserCompletionClientFrame) returns (stream UserCompletionRelayFrame);
+  rpc RecoverRealtime(stream UserCompletionClientFrame) returns (stream UserCompletionRelayFrame);
+  rpc Realtime(stream UserRealtimeClientFrame) returns (stream UserRealtimeRelayFrame);
+}
+
+message RealtimeRouteScope {
+  string scope_type = 1;
+  string provider_code = 2;
+  string channel_code = 3;
+  string plan_code = 9;
+  string private_space_id = 5;
+  string private_space_code = 6;
+  bool all_models_allowed = 7;
+  repeated string models = 8;
+  string org_byok_pool_id = 10;
+}
+
+message PrepareRealtimeRouteRequest {
+  string request_id = 1;
+  string provider_code = 2;
+  string model = 3;
+  string nonce_b64 = 4;
+  string cache_session_key = 5;
+  repeated RealtimeRouteScope route_scopes = 6;
+  string reasoning_effort = 7;
+  string inbound_operation = 8;
+  string route_selection_mode = 9;
+  string client_request_source = 10;
+  string client_operating_system = 11;
+  string user_client_json = 12;
+  string client_request_source_version = 13;
+  string codex_thread_json = 14;
+  // RequestReasoningIntent v1; scalar selectors only, never the request body.
+  string reasoning_intent_json = 15;
+  // Empty when the Client has no saved registry.
+  string cached_tee_registry_sha256 = 16;
+  // True when the caller explicitly pinned a provider (e.g. /providers/{code}/v1);
+  // false on unprefixed /v1 requests so Relay routes across all authorized channels.
+  bool provider_pinned = 17;
+  // Optional candidate provider codes from the Client's local scope when provider_pinned is false.
+  repeated string candidate_provider_codes = 18;
+  // Optional canonical requested service tier ("fast" or "ultrafast").
+  string service_tier = 19;
+  // Optional original model requested before explicit client-side Model Fallback.
+  string fallback_from_model = 20;
+}
+
+message PreparedRealtimeRoute {
+  string request_id = 1;
+  string provider_code = 2;
+  string model = 3;
+  string route_token = 4;
+  string attestation_document_json = 5;
+  string tee_profile = 6;
+  string attested_worker_version = 7;
+  string tee_registry_sha256 = 8;
+  // Omitted when the Client advertised the exact signed document.
+  string tee_registry_json = 9;
+  string worker_git_commit = 10;
+  string cpa_version = 11;
+  string cpa_git_commit = 12;
+  string cpa_binary_sha256 = 13;
+}
+
+message GetTrustReleaseHistoryRequest {
+  uint32 limit = 1;
+}
+
+message TeeReleaseHistoryItem {
+  string release_id = 1;
+  string release_version = 2;
+  uint64 release_sequence = 3;
+  string git_commit = 4;
+  string bundle_sha256 = 5;
+  string registry_sha256 = 6;
+  string status = 7;
+  uint64 issued_at_unix_millis = 8;
+  uint64 published_at_unix_millis = 9;
+}
+
+message CpaReleaseHistoryItem {
+  string release_id = 1;
+  string version = 2;
+  string git_commit = 3;
+  string binary_sha256 = 4;
+  string status = 5;
+  uint64 activated_at_unix_millis = 6;
+  uint64 created_at_unix_millis = 7;
+}
+
+message TrustReleaseHistoryResponse {
+  repeated TeeReleaseHistoryItem tee_releases = 1;
+  repeated CpaReleaseHistoryItem cpa_releases = 2;
+}
+
+message GetTrustReleaseHistoryPageRequest {
+  string kind = 1;
+  string status = 2;
+  uint32 page_no = 3;
+  uint32 page_size = 4;
+}
+
+message TrustReleaseHistoryPageItem {
+  string kind = 1;
+  string release_id = 2;
+  string version = 3;
+  uint64 release_sequence = 4;
+  string git_commit = 5;
+  string digest = 6;
+  string registry_sha256 = 7;
+  string status = 8;
+  uint64 timestamp_unix_millis = 9;
+  uint64 issued_at_unix_millis = 10;
+  uint64 published_at_unix_millis = 11;
+}
+
+message TrustReleaseHistoryPageResponse {
+  repeated TrustReleaseHistoryPageItem items = 1;
+  uint64 total = 2;
+  uint32 page_no = 3;
+  uint32 page_size = 4;
+  uint32 total_pages = 5;
+}
+
+message NoisePayload {
+  bytes message = 1;
+}
+
+message PrimeRouterError {
+  string error_code = 1;
+  int32 biz_code = 2;
+  uint32 http_code = 3;
+  string protocol_code = 4;
+  string message = 5;
+}
+
+message UserCompletionClientFrame {
+  string request_id = 1;
+  uint64 sequence = 2;
+  oneof frame {
+    UserCompletionSessionStart session_start = 3;
+    NoisePayload request_start = 4;
+    NoisePayload request_start_chunk = 5;
+    NoisePayload request_body_chunk = 6;
+    UserCompletionRequestBodyEnd request_body_end = 7;
+    UserCompletionResume resume = 8;
+    UserCompletionResponseAck response_ack = 9;
+    UserCompletionHeartbeat heartbeat = 10;
+    UserCompletionCancel cancel = 11;
+    UserRealtimeClientFrame realtime = 13;
+  }
+  // Fences late frames from an attachment that has been replaced.
+  uint64 connection_epoch = 12;
+}
+
+message UserCompletionSessionStart {
+  string provider_code = 4;
+  string model = 5;
+  string route_token = 6;
+  string noise_handshake_b64 = 7;
+  string cache_session_key = 9;
+  string user_id = 10;
+  string inbound_operation = 11;
+  string operation_path = 12;
+  repeated string request_characteristics = 13;
+  string request_type = 14;
+  string client_request_source = 15;
+  string user_client_json = 16;
+  string client_request_source_version = 17;
+  // Version 1 resumes only this Client/Relay transport; Worker and Noise stay unchanged.
+  uint32 recovery_version = 18;
+  bytes recovery_secret = 19;
+  string attachment_id = 20;
+  UserRealtimeClientFrame realtime_start = 21;
+}
+
+message UserCompletionRequestBodyEnd {}
+
+message UserCompletionResume {
+  bytes recovery_secret = 1;
+  string attachment_id = 2;
+  uint64 received_response_sequence = 3;
+  bool realtime = 4;
+}
+
+message UserCompletionResponseAck {
+  uint64 received_response_sequence = 1;
+  bool terminal_received = 2;
+}
+
+message UserCompletionHeartbeat {
+  uint64 nonce = 1;
+  bool reply = 2;
+}
+message UserCompletionCancel {}
+
+message UserCompletionReady {
+  uint64 accepted_upload_sequence = 1;
+  uint64 heartbeat_interval_millis = 2;
+  uint64 heartbeat_timeout_millis = 3;
+  uint64 recovery_window_millis = 4;
+  uint64 max_unacknowledged_upload_bytes = 5;
+  uint32 max_unacknowledged_response_frames = 6;
+  bool resumed = 7;
+}
+
+message UserCompletionUploadAck { uint64 accepted_upload_sequence = 1; }
+message UserCompletionEnd { uint64 final_response_sequence = 1; }
+message UserCompletionDetached { PrimeRouterError reason = 1; }
+
+message UserCompletionRelayFrame {
+  string request_id = 1;
+  uint64 sequence = 2;
+  oneof frame {
+    UserCompletionResponseHandshake response_handshake = 3;
+    UserCompletionResponseChunk response_chunk = 4;
+    PrimeRouterError error = 5;
+    UserCompletionReady ready = 8;
+    UserCompletionUploadAck upload_ack = 9;
+    UserCompletionHeartbeat heartbeat = 10;
+    UserCompletionEnd end = 11;
+    UserCompletionDetached detached = 12;
+    UserRealtimeRelayFrame realtime = 13;
+  }
+  // Delivery sequence is independent of Worker/Noise sequence; control frames do not advance it.
+  uint64 delivery_sequence = 6;
+  uint64 connection_epoch = 7;
+}
+
+message UserCompletionResponseHandshake {
+  string noise_handshake_b64 = 4;
+  NoisePayload payload = 5;
+}
+
+message UserCompletionResponseChunk {
+  NoisePayload payload = 1;
+  string usage_receipt_json = 6;
+}
+
+message UserRealtimeClientFrame {
+  string session_id = 1;
+  string request_id = 2;
+  uint64 sequence = 3;
+  oneof frame {
+    UserRealtimeSessionStart session_start = 4;
+    UserRealtimeClientMessage client_message = 5;
+    UserRealtimeClose close = 6;
+  }
+}
+
+message UserRealtimeSessionStart {
+  string provider_code = 5;
+  string model = 6;
+  string route_token = 7;
+  string noise_handshake_b64 = 12;
+  string cache_session_key = 16;
+  string inbound_operation = 27;
+  string client_request_source = 28;
+  string user_client_json = 29;
+  string client_request_source_version = 30;
+}
+
+message UserRealtimeClientMessage {
+  string turn_request_id = 1;
+  NoisePayload payload = 2;
+}
+
+message UserRealtimeClose {
+  uint32 code = 1;
+  string reason = 2;
+}
+
+message UserRealtimeRelayFrame {
+  string session_id = 1;
+  string request_id = 2;
+  uint64 sequence = 3;
+  oneof frame {
+    UserRealtimeSessionReady session_start = 4;
+    UserRealtimeAttestedWorkerMessage attested_worker_message = 5;
+    UserRealtimeClose close = 6;
+    PrimeRouterError error = 7;
+
+    UserRealtimeHttpBridgeRequired http_bridge_required = 9;
+  }
+}
+
+message UserRealtimeSessionReady {
+  string provider_code = 5;
+  string model = 6;
+  string route_token = 7;
+  string noise_handshake_b64 = 12;
+  NoisePayload payload = 13;
+}
+
+message UserRealtimeAttestedWorkerMessage {
+  string turn_request_id = 1;
+  NoisePayload payload = 2;
+  string usage_receipt_json = 3;
+  string codex_turn_state = 4;
+}
+
+
+message UserRealtimeHttpBridgeRequired {}

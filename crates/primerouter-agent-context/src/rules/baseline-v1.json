@@ -1,0 +1,726 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "source": "CLAUDE_CODE",
+      "displayName": "Claude Code CLI",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^claude-cli/(?P<version>[^\\s()]+)(?:[ \\t]+\\([^,()]*\\))?[ \\t]*$",
+        "^claude-cli/(?P<version>[^\\s()]+)[ \\t]+\\([^,()]+,[ \\t]*(?:cli|sdk-cli|mcp|bench|ssh-remote|claude-code-github-action)(?:[ \\t]*,|[ \\t]*\\))"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "A plan file exists from plan mode at: "
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nA plan file exists from plan mode at: ",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nThe following deferred tools are now available via ToolSearch.",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "Called the Read tool with the following input: "
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nCalled the Read tool with the following input: ",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\n# Environment\n",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "# Environment\nYou have been invoked in the following environment: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "CWD: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^CWD: (?P<cwd>[^\\r\\n]*)$"
+          }
+        ]
+      }
+    },
+    {
+      "source": "CODEX",
+      "displayName": "Codex CLI",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^codex-tui/(?P<version>[^\\s()]+)?",
+        "^codex_cli_rs/(?P<version>[^\\s()]+)?",
+        "^codex_exec/(?P<version>[^\\s()]+)?"
+      ],
+      "originatorRegexes": [
+        "^codex_cli_rs$",
+        "^codex_exec$",
+        "^codex-tui$"
+      ],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "XML",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content"
+            ],
+            "scope": {},
+            "xmlRoot": "environment_context",
+            "xmlValue": "cwd"
+          }
+        ]
+      }
+    },
+    {
+      "source": "PI",
+      "displayName": "Pi",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^pi \\(",
+        "^pi-coding-agent(?:/(?P<version>[^\\s()]+))?"
+      ],
+      "originatorRegexes": [
+        "^pi$"
+      ],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "block": {
+                "start": "<cwd>",
+                "end": "</cwd>"
+              }
+            },
+            "captureRegex": "(?s)\\A(?P<cwd>.*)\\z"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content"
+            ],
+            "scope": {
+              "startsWith": "Updated system prompt section \"cwd\":\n\n",
+              "block": {
+                "start": "<cwd>",
+                "end": "</cwd>"
+              }
+            },
+            "captureRegex": "(?s)\\A(?P<cwd>.*)\\z"
+          },
+          {
+            "action": "CLEAR",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "equals": "Removed system prompt section \"cwd\"."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "source": "WORKBUDDY",
+      "displayName": "WorkBuddy",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "(?:^|[ \\t])WorkBuddy/(?P<version>[^\\s()]+)?"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content"
+            ],
+            "scope": {
+              "block": {
+                "start": "<user_info>",
+                "end": "</user_info>"
+              },
+              "before": "<user_query>"
+            },
+            "captureRegex": "(?m)^Workspace Folder: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "CHECK",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content"
+            ],
+            "scope": {
+              "block": {
+                "start": "<project_layout>",
+                "end": "</project_layout>"
+              },
+              "before": "<user_query>"
+            },
+            "captureRegex": "\\ABelow is a snapshot of the current workspace's file structure\\.\\.\\.\\r?\\n(?P<cwd>[^\\r\\n]*)"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {},
+            "captureRegex": "(?ms)^<env>\\r?\\nWorking directory: (?P<cwd>[^\\r\\n]*)\\r?\\n.*?</env>"
+          }
+        ]
+      }
+    },
+    {
+      "source": "CODEX_DESKTOP",
+      "displayName": "Codex Desktop",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^Codex Desktop/(?P<version>[^\\s()]+)?"
+      ],
+      "originatorRegexes": [
+        "^Codex Desktop$"
+      ],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "XML",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content"
+            ],
+            "scope": {},
+            "xmlRoot": "environment_context",
+            "xmlValue": "cwd"
+          }
+        ]
+      }
+    },
+    {
+      "source": "CODEX_IDE",
+      "displayName": "Codex IDE",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^codex_vscode/(?P<version>[^\\s()]+)?"
+      ],
+      "originatorRegexes": [
+        "^codex_vscode$",
+        "^VS Code$",
+        "^Cursor$",
+        "^Windsurf$"
+      ],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "XML",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content"
+            ],
+            "scope": {},
+            "xmlRoot": "environment_context",
+            "xmlValue": "cwd"
+          }
+        ]
+      }
+    },
+    {
+      "source": "CLAUDE_DESKTOP",
+      "displayName": "Claude Desktop",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^claude-cli/(?P<version>[^\\s()]+)[ \\t]+\\(external,[ \\t]*local-agent,[ \\t]*agent-sdk/[0-9][0-9A-Za-z._+\\-]*\\)[ \\t]*$",
+        "^Mozilla/5\\.0 [^\\r\\n]*[ \\t]Claude/(?P<version>[0-9][0-9A-Za-z._+\\-]*)[ \\t][^\\r\\n]*\\bElectron/[0-9]",
+        "^claude-cli/(?P<version>[^\\s()]+)[ \\t]+\\([^,()]+,[ \\t]*(?:claude-desktop|claude-desktop-3p)(?:[ \\t]*,|[ \\t]*\\))"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "A plan file exists from plan mode at: "
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nA plan file exists from plan mode at: ",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nThe following deferred tools are now available via ToolSearch.",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "Called the Read tool with the following input: "
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nCalled the Read tool with the following input: ",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\n# Environment\n",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "# Environment\nYou have been invoked in the following environment: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "CWD: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^CWD: (?P<cwd>[^\\r\\n]*)$"
+          }
+        ]
+      }
+    },
+    {
+      "source": "CLAUDE_CODE_IDE",
+      "displayName": "Claude Code IDE",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^claude-cli/(?P<version>[^\\s()]+)[ \\t]+\\([^,()]+,[ \\t]*(?:claude-vscode)(?:[ \\t]*,|[ \\t]*\\))"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "A plan file exists from plan mode at: "
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nA plan file exists from plan mode at: ",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nThe following deferred tools are now available via ToolSearch.",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "Called the Read tool with the following input: "
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'system')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\nCalled the Read tool with the following input: ",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\n# Environment\n",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "# Environment\nYou have been invoked in the following environment: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "CWD: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^CWD: (?P<cwd>[^\\r\\n]*)$"
+          }
+        ]
+      }
+    },
+    {
+      "source": "CLAUDE_AGENT_SDK",
+      "displayName": "Claude Agent SDK",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^claude-cli/(?P<version>[^\\s()]+)[ \\t]+\\([^,()]+,[ \\t]*(?:sdk-ts|sdk-py)(?:[ \\t]*,|[ \\t]*\\))"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "<system-reminder>\n# Environment\n",
+              "endsWith": "</system-reminder>"
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.messages[?(@.role == 'user')].content",
+              "$.input[?(@.role == 'user')].content",
+              "$.response.input[?(@.role == 'user')].content",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "# Environment\nYou have been invoked in the following environment: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^ - Primary working directory: (?P<cwd>[^\\r\\n]*)$"
+          },
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "startsWith": "CWD: ",
+              "firstSectionOnly": true
+            },
+            "captureRegex": "(?m)^CWD: (?P<cwd>[^\\r\\n]*)$"
+          }
+        ]
+      }
+    },
+    {
+      "source": "OPENCODE",
+      "displayName": "OpenCode",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^opencode/(?P<version>[^\\s()]+)?"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.system",
+              "$.instructions",
+              "$.response.instructions",
+              "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+              "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+            ],
+            "scope": {
+              "block": {
+                "start": "<env>",
+                "end": "</env>"
+              }
+            },
+            "captureRegex": "(?m)^  Working directory: (?P<cwd>[^\\r\\n]*)$"
+          }
+        ]
+      }
+    },
+    {
+      "source": "ANTIGRAVITY",
+      "displayName": "Antigravity",
+      "enabled": true,
+      "codingAgent": true,
+      "userAgentRegexes": [
+        "^antigravity/(?P<version>[^\\s()]+)?"
+      ],
+      "originatorRegexes": [],
+      "cwd": {
+        "extractors": [
+          {
+            "action": "SET",
+            "format": "TEXT",
+            "selectors": [
+              "$.request.systemInstruction.parts[*].text",
+              "$.systemInstruction.parts[*].text"
+            ],
+            "scope": {
+              "block": {
+                "start": "<user_information>",
+                "end": "</user_information>"
+              }
+            },
+            "captureRegex": "(?m)^Command Working Directory: (?P<cwd>[^\\r\\n]*)$"
+          }
+        ]
+      }
+    }
+  ]
+}

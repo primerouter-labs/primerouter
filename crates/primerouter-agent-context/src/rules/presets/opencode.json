@@ -1,0 +1,28 @@
+{
+  "source": "OPENCODE",
+  "displayName": "OpenCode",
+  "enabled": true,
+  "codingAgent": true,
+  "userAgentRegexes": ["^opencode/(?P<version>[^\\s()]+)?"],
+  "originatorRegexes": [],
+  "cwd": {
+    "extractors": [
+      {
+        "action": "SET",
+        "format": "TEXT",
+        "selectors": [
+          "$.system",
+          "$.instructions",
+          "$.response.instructions",
+          "$.messages[?(@.role == 'system' || @.role == 'developer')].content",
+          "$.input[?(@.role == 'system' || @.role == 'developer')].content",
+          "$.response.input[?(@.role == 'system' || @.role == 'developer')].content"
+        ],
+        "scope": {
+          "block": {"start": "<env>", "end": "</env>"}
+        },
+        "captureRegex": "(?m)^  Working directory: (?P<cwd>[^\\r\\n]*)$"
+      }
+    ]
+  }
+}

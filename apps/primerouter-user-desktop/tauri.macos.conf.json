@@ -1,0 +1,25 @@
+{
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "macOS": {
+      "dmg": {
+        "background": "icons/dmg-background.png",
+        "windowSize": {
+          "width": 660,
+          "height": 460
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 192
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 192
+        }
+      }
+    }
+  }
+}

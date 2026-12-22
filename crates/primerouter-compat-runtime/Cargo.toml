@@ -1,0 +1,22 @@
+[package]
+name = "primerouter-compat-runtime"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+parallel-compilation = ["wasmtime/parallel-compilation"]
+compilation-cache = ["parallel-compilation", "wasmtime/cache"]
+
+[dependencies]
+primerouter-error-contract.workspace = true
+primerouter-compat-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rmp-serde.workspace = true
+sha2.workspace = true
+wasmtime = { version = "48.0.0", default-features = false, features = ["runtime", "cranelift", "std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

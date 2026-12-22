@@ -1,0 +1,199 @@
+[
+  {
+    "bizCode": 329001,
+    "errorCode": "PARTNER_WEB_API_REQUEST_FAILED",
+    "message": "Partner Client is unavailable",
+    "httpCode": 503,
+    "params": []
+  },
+  {
+    "bizCode": 329002,
+    "errorCode": "PARTNER_WEB_API_RESPONSE_JSON_INVALID",
+    "message": "Partner Client returned invalid JSON",
+    "httpCode": 502,
+    "params": []
+  },
+  {
+    "bizCode": 329003,
+    "errorCode": "PARTNER_WEB_API_RESPONSE_STATUS_INVALID",
+    "message": "Partner Client returned an unexpected HTTP status",
+    "httpCode": 502,
+    "params": []
+  },
+  {
+    "bizCode": 329004,
+    "errorCode": "PARTNER_WEB_API_RESPONSE_ENVELOPE_INVALID",
+    "message": "Partner Client returned an invalid response envelope",
+    "httpCode": 502,
+    "params": []
+  },
+  {
+    "bizCode": 329005,
+    "errorCode": "PARTNER_WEB_API_REQUEST_TIMEOUT",
+    "message": "Partner Client request timed out",
+    "httpCode": 504,
+    "params": []
+  },
+  {
+    "bizCode": 329006,
+    "errorCode": "PARTNER_WEB_CLIPBOARD_COPY_FAILED",
+    "httpCode": 500,
+    "message": "Could not copy to the clipboard",
+    "params": []
+  },
+  {
+    "bizCode": 329007,
+    "errorCode": "PARTNER_WEB_API_KEY_REQUIRED",
+    "httpCode": 400,
+    "message": "API key is required",
+    "params": []
+  },
+  {
+    "bizCode": 329008,
+    "errorCode": "PARTNER_WEB_CREDENTIAL_MISSING",
+    "httpCode": 400,
+    "message": "No account credential found",
+    "params": []
+  },
+  {
+    "bizCode": 329009,
+    "errorCode": "PARTNER_WEB_OAUTH_SESSION_REQUIRED",
+    "httpCode": 400,
+    "message": "Generate an OAuth authorization URL first",
+    "params": []
+  },
+  {
+    "bizCode": 329010,
+    "errorCode": "PARTNER_WEB_ACCOUNT_PURPOSE_MIXED",
+    "httpCode": 400,
+    "message": "Standard and content moderation accounts cannot be uploaded together. Select one account role and try again.",
+    "params": []
+  },
+  {
+    "bizCode": 329011,
+    "errorCode": "PARTNER_WEB_CREDENTIAL_CHANNEL_UNAVAILABLE",
+    "httpCode": 400,
+    "message": "Account {{index}} has no unique supported channel. Specify its channelId or channelCode, or select a channel when adding the API key.",
+    "params": [
+      {
+        "name": "index",
+        "type": "integer"
+      }
+    ]
+  },
+  {
+    "bizCode": 329012,
+    "errorCode": "PARTNER_WEB_CREDENTIAL_PROVIDER_UNRECOGNIZED",
+    "httpCode": 400,
+    "message": "Account {{index}} could not be identified as OpenAI or Claude. Check that the export contains provider information.",
+    "params": [
+      {
+        "name": "index",
+        "type": "integer"
+      }
+    ]
+  },
+  {
+    "bizCode": 329013,
+    "errorCode": "PARTNER_WEB_CREDENTIAL_RECORD_UNSUPPORTED",
+    "httpCode": 400,
+    "message": "The credential type in account {{index}} is not supported for import.",
+    "params": [
+      {
+        "name": "index",
+        "type": "integer"
+      }
+    ]
+  },
+  {
+    "bizCode": 329014,
+    "errorCode": "PARTNER_WEB_CREDENTIAL_JSON_INVALID",
+    "httpCode": 400,
+    "message": "Invalid JSON",
+    "params": []
+  },
+  {
+    "bizCode": 329015,
+    "errorCode": "PARTNER_WEB_API_KEY_INVALID",
+    "httpCode": 400,
+    "message": "API Key is invalid or has been revoked. Enter a new key.",
+    "params": []
+  },
+  {
+    "bizCode": 329016,
+    "errorCode": "PARTNER_WEB_SINGLE_API_KEY_REQUIRED",
+    "httpCode": 400,
+    "message": "Add one API key at a time. Use Sub2 batch import to add multiple accounts.",
+    "params": []
+  },
+  {
+    "bizCode": 329017,
+    "errorCode": "PARTNER_WEB_ACCOUNT_DISPLAY_NAME_REQUIRED",
+    "httpCode": 400,
+    "message": "Enter an account name",
+    "params": []
+  },
+  {
+    "bizCode": 329018,
+    "errorCode": "PARTNER_WEB_OAUTH_SOURCE_UNSUPPORTED",
+    "httpCode": 400,
+    "message": "This credential type does not support OAuth authorization.",
+    "params": []
+  },
+  {
+    "bizCode": 329019,
+    "errorCode": "PARTNER_WEB_PROXY_DATA_INVALID",
+    "httpCode": 400,
+    "message": "This is not a valid PrimeRouter proxy data file.",
+    "params": []
+  },
+  {
+    "bizCode": 329020,
+    "errorCode": "PARTNER_WEB_LLM_PROVIDER_CODE_INVALID",
+    "httpCode": 400,
+    "message": "Model provider code is invalid",
+    "params": []
+  },
+  {
+    "bizCode": 329021,
+    "errorCode": "PARTNER_WEB_CODEX_IMPORT_METHOD_INVALID",
+    "httpCode": 400,
+    "message": "Codex credential import method is invalid",
+    "params": []
+  },
+  {
+    "bizCode": 329022,
+    "errorCode": "PARTNER_WEB_RECHECK_RESULT_UNAVAILABLE",
+    "httpCode": 400,
+    "message": "The account check did not return a usable result",
+    "params": []
+  },
+  {
+    "bizCode": 329023,
+    "errorCode": "PARTNER_WEB_PROXY_READ_ONLY",
+    "httpCode": 400,
+    "message": "This proxy configuration is read-only",
+    "params": []
+  },
+  {
+    "bizCode": 329024,
+    "errorCode": "PARTNER_WEB_CONFIRMATION_STORAGE_UNAVAILABLE",
+    "httpCode": 400,
+    "message": "The confirmation could not be saved locally",
+    "params": []
+  },
+  {
+    "bizCode": 329026,
+    "errorCode": "PARTNER_WEB_I18N_DICTIONARY_MISSING",
+    "httpCode": 500,
+    "message": "Required language resources are missing",
+    "params": []
+  },
+  {
+    "bizCode": 329027,
+    "errorCode": "PARTNER_WEB_PROXY_VERIFICATION_FAILED",
+    "httpCode": 400,
+    "message": "Local proxy verification did not return a usable result",
+    "params": []
+  }
+]

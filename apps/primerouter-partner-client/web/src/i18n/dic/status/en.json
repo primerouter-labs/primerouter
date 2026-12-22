@@ -1,0 +1,10 @@
+{
+  "ready": "Ready",
+  "controlReconnecting": "Reconnecting",
+  "apiKeyRequired": "API key required",
+  "partnerReady": "Partner Ready",
+  "apiKeyMissing": "API Key Missing",
+  "stored": "Stored",
+  "missing": "Missing",
+  "productionLocked": "Production locked"
+}

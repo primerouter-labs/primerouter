@@ -1,0 +1,418 @@
+syntax = "proto3";
+
+// PrimeRouter-owned v1 baseline; fields describe the complete current semantics.
+
+package primerouter.attested_worker;
+
+option java_multiple_files = true;
+option java_package = "com.awesome.backend.attestedworker.grpc";
+option java_outer_classname = "AttestedWorkerServiceProto";
+
+import "awesome/attested_worker/upstream_failure.proto";
+
+service AttestedWorkerService {
+  rpc Attest(AttestationRequest) returns (AttestationResponse);
+  rpc AttestPartnerE2eeSession(PartnerE2eeSessionAttestationRequest) returns (PartnerE2eeSessionAttestationResponse);
+  rpc ImportCodexRefreshToken(EncryptedCodexRefreshTokenImportRequest) returns (EncryptedCodexRefreshTokenImportResponse);
+  rpc ImportOAuthCredential(EncryptedOAuthCredentialImportRequest) returns (EncryptedOAuthCredentialImportResponse);
+  rpc CompleteStream(stream EncryptedCompletionFrame) returns (stream EncryptedCompletionChunk);
+  rpc Realtime(stream EncryptedRealtimeFrame) returns (stream EncryptedRealtimeFrame);
+  rpc ProvisionPartnerCredential(EncryptedPartnerCredentialRequest) returns (EncryptedPartnerCredentialResponse);
+  rpc ActivatePartnerCredential(ActivatePartnerCredentialRequest) returns (ActivatePartnerCredentialResponse);
+  rpc RemovePartnerCredential(RemovePartnerCredentialRequest) returns (RemovePartnerCredentialResponse);
+}
+
+enum AttestedWorkerModerationExecutionMode {
+  ATTESTED_WORKER_MODERATION_EXECUTION_MODE_UNSPECIFIED = 0;
+  ATTESTED_WORKER_MODERATION_EXECUTION_MODE_DISABLED = 1;
+  ATTESTED_WORKER_MODERATION_EXECUTION_MODE_SYNC_MODEL = 2;
+  ATTESTED_WORKER_MODERATION_EXECUTION_MODE_ASYNC_MODEL = 3;
+}
+
+message AttestationRequest {
+  string nonce_b64 = 1;
+}
+
+message AttestationResponse {
+  string document_json = 1;
+}
+
+message PartnerE2eeSessionAttestationRequest {
+  uint32 protocol_version = 1;
+  string challenge = 2;
+  string session_id = 3;
+  string noise_pattern = 4;
+}
+
+message PartnerE2eeSessionAttestationResponse {
+  string document_json = 1;
+  string transcript_json = 2;
+  string attested_noise_public_key = 3;
+}
+
+
+
+
+
+
+
+
+
+message NoisePayload {
+  bytes message = 1;
+}
+
+// Identity discovery precedes account registration. Relay forwards ciphertext;
+// the attested Worker exchanges the token and encrypts the result for Client.
+message EncryptedCodexRefreshTokenImportRequest {
+  string operation_id = 1;
+  string session_id = 2;
+  string llm_provider_id = 3;
+  SealedAttestedWorkerPayload sealed_payload = 4;
+}
+
+message EncryptedCodexRefreshTokenImportResponse {
+  SealedPartnerClientPayload sealed_payload = 1;
+}
+
+message EncryptedOAuthCredentialImportRequest {
+  string operation_id = 1;
+  string session_id = 2;
+  string llm_provider_id = 3;
+  string llm_provider_code = 4;
+  SealedAttestedWorkerPayload sealed_payload = 5;
+  // Set by Relay from the authenticated owner of the attested session.
+  string partner_owner_user_id = 6;
+}
+
+message EncryptedOAuthCredentialImportResponse {
+  SealedPartnerClientPayload sealed_payload = 1;
+}
+
+message SealedAttestedWorkerPayload {
+  uint32 version = 1;
+  string algorithm = 2;
+  string ephemeral_public_key_b64 = 3;
+  string nonce_b64 = 4;
+  string ciphertext_b64 = 5;
+  string tag_b64 = 6;
+}
+
+message EncryptedCompletionFrame {
+  string request_id = 1;
+  uint64 sequence = 2;
+  oneof frame {
+    EncryptedCompletionSessionStart session_start = 3;
+    NoisePayload request_start = 4;
+    NoisePayload request_start_chunk = 5;
+    NoisePayload request_body_chunk = 6;
+    EncryptedCompletionRequestBodyEnd request_body_end = 7;
+    EncryptedCompletionError error = 8;
+    EncryptedCompletionAccountRetry account_retry = 9;
+    EncryptedCompletionResume resume = 10;
+    EncryptedCompletionDeliveryAck delivery_ack = 11;
+    EncryptedCompletionCancel cancel = 12;
+  }
+  uint64 attachment_input_sequence = 13;
+}
+
+// These control frames travel only on the authenticated Relay/Worker RPC.
+message EncryptedCompletionResume {
+  bytes attachment_secret = 1;
+  uint64 received_delivery_sequence = 2;
+}
+
+message EncryptedCompletionCancel {}
+
+message EncryptedCompletionDeliveryAck {
+  uint64 received_delivery_sequence = 1;
+  bool terminal_received = 2;
+  uint64 heartbeat_nonce = 3;
+}
+
+message EncryptedCompletionSessionStart {
+  string model = 3;
+  string noise_handshake_b64 = 4;
+  string selected_partner_llm_account_key = 7;
+  string selected_llm_provider_channel_code = 9;
+  string selected_partner_owner_user_id = 10;
+  AttestedWorkerUpstreamRouteMode upstream_route_mode = 11;
+  string llm_provider_code = 12;
+  uint64 selected_runtime_config_revision = 17;
+  string request_fingerprint_context_json = 18;
+  string selected_credential_registration_id = 19;
+  string selected_credential_binding_id = 20;
+  uint64 selected_attested_worker_generation = 21;
+  string reasoning_effort = 22;
+  string selected_partner_instance_id = 23;
+  optional uint64 selected_max_input_tokens = 24;
+  AttestedWorkerModerationExecutionMode selected_moderation_execution_mode = 25;
+  uint64 selected_moderation_policy_version = 26;
+  string moderation_session_key = 28;
+  string requested_reasoning_effort = 29;
+  string selected_moderation_decision_id = 30;
+  string selected_moderation_threshold_scheme_id = 31;
+  string reasoning_policy_json = 32;
+  bytes attachment_secret = 33;
+  string selected_reasoning_source_key = 34;
+}
+
+message EncryptedCompletionRequestBodyEnd {}
+
+message EncryptedCompletionError {
+  string error_code = 24;
+  int32 biz_code = 25;
+  uint32 http_code = 26;
+  string message = 27;
+}
+
+message EncryptedCompletionAccountRetry {
+  string selected_partner_llm_account_key = 1;
+  string selected_llm_provider_channel_code = 2;
+  string selected_partner_owner_user_id = 3;
+  AttestedWorkerUpstreamRouteMode upstream_route_mode = 4;
+  uint64 selected_runtime_config_revision = 5;
+  string selected_credential_registration_id = 6;
+  string selected_credential_binding_id = 7;
+  uint64 selected_attested_worker_generation = 8;
+  string selected_partner_instance_id = 9;
+  string error_code = 10;
+  int32 biz_code = 11;
+  uint32 http_code = 12;
+  string message = 13;
+  optional uint64 selected_max_input_tokens = 14;
+  AttestedWorkerModerationExecutionMode selected_moderation_execution_mode = 15;
+  uint64 selected_moderation_policy_version = 16;
+  string moderation_session_key = 18;
+  string requested_reasoning_effort = 19;
+  string selected_moderation_decision_id = 20;
+  string selected_moderation_threshold_scheme_id = 21;
+  string reasoning_policy_json = 22;
+  // Fresh trusted supplier context for this Relay-authorized binding retry.
+  string request_fingerprint_context_json = 23;
+  string selected_reasoning_source_key = 24;
+}
+
+message EncryptedPartnerCredentialRequest {
+  string provision_id = 1;
+  string llm_provider_id = 2;
+  string llm_provider_code = 3;
+  string user_id = 5;
+  string channel_id = 7;
+  string session_id = 8;
+  AttestedWorkerUpstreamRouteMode upstream_route_mode = 10;
+  SealedAttestedWorkerPayload sealed_payload = 11;
+  string channel_code = 12;
+  string credential_registration_id = 14;
+  uint64 runtime_config_revision = 15;
+  string binding_id = 16;
+  uint64 attested_worker_generation = 17;
+  string partner_llm_account_key = 18;
+  string partner_llm_account_key_type = 19;
+  string selected_partner_instance_id = 20;
+  uint64 token_revision = 21;
+  string sync_key_id = 22;
+  uint64 access_token_expires_at_unix = 23;
+  bool standby = 24;
+  bool retain_existing_bindings = 31;
+  bool moderation = 25;
+  string request_fingerprint_context_json = 26;
+  optional uint32 moderation_max_concurrency = 27;
+  string fingerprint_timezone = 28;
+  repeated string moderation_schedulable_profile_keys = 29;
+  string refresh_owner = 30;
+  string configured_egress_source = 32;
+  string account_purpose = 33;
+  string org_id = 34;
+}
+
+message EncryptedPartnerCredentialResponse {
+  reserved 10 to 16;
+  reserved "error_code", "biz_code", "http_code", "message", "upstream_error_code", "upstream_status_code", "upstream_body";
+  string credential_registration_id = 4;
+  string binding_id = 5;
+  uint64 runtime_config_revision = 6;
+  uint64 attested_worker_generation = 7;
+  BootstrapPartnerCredentialRefreshResult bootstrap_refresh_result = 8;
+  bool successful = 9;
+  // Present only when the uploaded credential's profile probe verified authorization.
+  // Uses the probe start time so activation does not supersede the observation.
+  optional uint64 authorization_verified_at_unix_millis = 17;
+  UpstreamFailureDecision failure = 18;
+}
+
+message BootstrapPartnerCredentialRefreshResult {
+  string operation_id = 1;
+  string credential_registration_id = 2;
+  string binding_id = 3;
+  uint64 runtime_config_revision = 4;
+  uint64 attested_worker_generation = 5;
+  uint64 previous_token_revision = 6;
+  uint64 token_revision = 7;
+  string sync_key_id = 8;
+  uint64 access_token_expires_at_unix = 9;
+  SealedPartnerClientPayload sealed_payload = 10;
+}
+
+message SealedPartnerClientPayload {
+  uint32 version = 1;
+  string algorithm = 2;
+  string ephemeral_public_key_b64 = 3;
+  string nonce_b64 = 4;
+  string ciphertext_b64 = 5;
+  string tag_b64 = 6;
+}
+
+message ActivatePartnerCredentialRequest {
+  string credential_registration_id = 1;
+  string binding_id = 2;
+  uint64 runtime_config_revision = 3;
+  uint64 attested_worker_generation = 4;
+  uint64 token_revision = 5;
+}
+
+message ActivatePartnerCredentialResponse {
+  bool activated = 1;
+}
+
+message RemovePartnerCredentialRequest {
+  string credential_registration_id = 5;
+  string binding_id = 6;
+  uint64 runtime_config_revision = 7;
+  uint64 attested_worker_generation = 8;
+  // If present, remove only when the loaded token revision matches. Omit for
+  // explicit removal of the whole binding, including any refreshed token.
+  optional uint64 expected_token_revision = 9;
+}
+
+enum PartnerCredentialRemovalOutcome {
+  PARTNER_CREDENTIAL_REMOVAL_OUTCOME_UNSPECIFIED = 0;
+  PARTNER_CREDENTIAL_REMOVAL_OUTCOME_REMOVED = 1;
+  PARTNER_CREDENTIAL_REMOVAL_OUTCOME_ABSENT = 2;
+  PARTNER_CREDENTIAL_REMOVAL_OUTCOME_FENCE_MISMATCH = 3;
+  PARTNER_CREDENTIAL_REMOVAL_OUTCOME_TOKEN_REVISION_MISMATCH = 4;
+}
+
+message RemovePartnerCredentialResponse {
+  // True only when a loaded credential was removed. An absent binding is still
+  // fenced against delayed provision; fence/token mismatches leave it unchanged.
+  bool removed = 3;
+  PartnerCredentialRemovalOutcome outcome = 4;
+}
+
+message EncryptedCompletionChunk {
+  reserved 7;
+  reserved "failure_evidence";
+  string request_id = 1;
+  uint64 sequence = 2;
+  string noise_handshake_b64 = 3;
+  NoisePayload payload = 4;
+  string usage_receipt_json = 5;
+  CompletionAccountFailure account_failure = 6;
+  // Transport delivery sequence is independent of the Noise frame sequence.
+  uint64 delivery_sequence = 8;
+  EncryptedCompletionAttachmentReady attachment_ready = 9;
+  bool execution_end = 10;
+  UpstreamFailureDecision terminal_failure = 11;
+}
+
+message EncryptedCompletionAttachmentReady {
+  uint64 accepted_input_sequence = 1;
+  uint64 heartbeat_nonce = 2;
+}
+
+message CompletionAccountFailure {
+  reserved 3 to 6, 10 to 15;
+  reserved "error_code", "biz_code", "http_code", "message", "provider_retry_at_unix_millis", "rate_limit_headers_json", "upstream_error_code", "upstream_status_code", "upstream_body", "diagnostic";
+  string partner_llm_account_key = 1;
+  uint64 runtime_config_revision = 2;
+  string credential_registration_id = 7;
+  string binding_id = 8;
+  uint64 attested_worker_generation = 9;
+  UpstreamFailureDecision failure = 16;
+  repeated QuotaWindowSnapshot quota_windows = 17;
+}
+
+message EncryptedRealtimeFrame {
+  string session_id = 1;
+  string request_id = 2;
+  uint64 sequence = 3;
+  oneof frame {
+    EncryptedRealtimeSessionStart session_start = 4;
+    EncryptedRealtimeClientMessage client_message = 5;
+    EncryptedRealtimeAttestedWorkerMessage attested_worker_message = 6;
+    EncryptedRealtimeClose close = 7;
+    EncryptedRealtimeError error = 8;
+    EncryptedRealtimeDeliveryAck delivery_ack = 9;
+  }
+}
+
+message EncryptedRealtimeSessionStart {
+  string model = 6;
+  string selected_partner_llm_account_key = 10;
+  string selected_llm_provider_channel_code = 11;
+  string noise_handshake_b64 = 12;
+  string selected_partner_owner_user_id = 17;
+  AttestedWorkerUpstreamRouteMode upstream_route_mode = 18;
+  string llm_provider_code = 19;
+  bool resume_session = 22;
+  bool resume_checkpoint_committed = 23;
+  uint64 session_epoch = 24;
+  uint64 selected_runtime_config_revision = 28;
+  string request_fingerprint_context_json = 29;
+  string selected_credential_registration_id = 30;
+  string selected_credential_binding_id = 31;
+  uint64 selected_attested_worker_generation = 32;
+  string selected_partner_instance_id = 35;
+  string inbound_operation = 34;
+  string reasoning_effort = 36;
+  AttestedWorkerModerationExecutionMode selected_moderation_execution_mode = 37;
+  uint64 selected_moderation_policy_version = 38;
+  string selected_moderation_decision_id = 40;
+  string selected_moderation_threshold_scheme_id = 41;
+  string reasoning_policy_json = 42;
+  // Highest Worker output accepted by Relay, not proof of Client consumption.
+  uint64 resume_after_sequence = 43;
+  string selected_reasoning_source_key = 44;
+}
+
+// Transport control only; never advances the original Client/Noise sequence.
+message EncryptedRealtimeDeliveryAck {
+  uint64 received_sequence = 1;
+  bool terminal_received = 2;
+}
+
+message EncryptedRealtimeClientMessage {
+  string turn_request_id = 1;
+  NoisePayload payload = 2;
+  AttestedWorkerModerationExecutionMode selected_moderation_execution_mode = 3;
+  uint64 selected_moderation_policy_version = 4;
+  string selected_moderation_decision_id = 6;
+  string selected_moderation_threshold_scheme_id = 7;
+}
+
+message EncryptedRealtimeAttestedWorkerMessage {
+  string turn_request_id = 1;
+  NoisePayload payload = 2;
+  string usage_receipt_json = 3;
+  string codex_turn_state = 4;
+  string downstream_event_id = 5;
+  optional UpstreamFailureDecision terminal_failure = 6;
+  repeated QuotaWindowSnapshot quota_windows = 7;
+}
+
+message EncryptedRealtimeClose {
+  string reason = 1;
+}
+
+message EncryptedRealtimeError {
+  reserved 1;
+  reserved "message";
+  UpstreamFailureDecision failure = 2;
+}
+
+enum AttestedWorkerUpstreamRouteMode {
+  ATTESTED_WORKER_UPSTREAM_ROUTE_MODE_UNSPECIFIED = 0;
+  ATTESTED_WORKER_UPSTREAM_ROUTE_MODE_ATTESTED_WORKER = 1;
+  ATTESTED_WORKER_UPSTREAM_ROUTE_MODE_PARTNER = 2;
+}

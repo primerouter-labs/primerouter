@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+package primerouter.attested_worker;
+
+option java_multiple_files = true;
+option java_package = "com.awesome.backend.attestedworker.grpc";
+option java_outer_classname = "UpstreamFailureProto";
+
+// Closed routing & account-lifecycle disposition decided ONCE at the Worker boundary.
+enum FailureDisposition {
+  FAILURE_DISPOSITION_UNSPECIFIED = 0;
+  // Retry the SAME account after optional retry_at_unix_millis backoff, OAuth token refresh,
+  // stale binding refresh, or single pre-output empty-EOF/connection retry.
+  FAILURE_DISPOSITION_RETRY_SAME_ACCOUNT = 1;
+  // Switch to another eligible account on this request without disabling this account
+  // (model unsupported/not-found on this account, upstream 5xx/overload, egress/proxy/region
+  // failure, retryable transport error, partner pipe failure).
+  FAILURE_DISPOSITION_SWITCH_ACCOUNT_TRANSIENT = 2;
+  // Apply timed cooldown (rate limit, concurrency limit, or transient model cooldown)
+  // scoped by `limit_targets` (default ACCOUNT) until `retry_at_unix_millis` (or Relay schedule).
+  FAILURE_DISPOSITION_COOLDOWN_ACCOUNT = 3;
+  // Block quota capacity (hard quota exhaustion, billing/payment required, or quota window >= 100%)
+  // scoped by `limit_targets` (default ACCOUNT) until `retry_at_unix_millis` (or Relay probe schedule).
+  FAILURE_DISPOSITION_BLOCK_QUOTA = 4;
+  // Permanently block account serving until partner/operator intervention
+  // (invalid/revoked/expired credential, workspace deactivated, org/subscription/API-key disabled,
+  // identity verification required).
+  FAILURE_DISPOSITION_DISABLE_ACCOUNT = 5;
+  // Caller/request 4xx error (malformed body, context length exceeded, content policy violation,
+  // invalid parameter/tool, input token limit exceeded, moderation blocked).
+  // Never retry/switch, never penalize account.
+  FAILURE_DISPOSITION_CLIENT_ERROR = 6;
+  // Non-retryable internal Worker/WASM/TEE/protocol/config/non-retryable-transport error.
+  // Never switch account, never penalize account health.
+  FAILURE_DISPOSITION_FATAL = 7;
+}
+
+// Exact Relay persistence, status, circuit-breaker, and recovery side-effect.
+// Eliminates all bizCode-set reverse engineering in Relay.
+enum AccountFailureEffect {
+  ACCOUNT_FAILURE_EFFECT_UNSPECIFIED = 0;
+  // No persistent account or model health mutation.
+  ACCOUNT_FAILURE_EFFECT_NONE = 1;
+  // Terminal auth failure: authStatus=AUTH_ERROR, problemKind=AUTH, recovery=REAUTHORIZE,
+  // trigger Relay credential invalidation and cleanup.
+  ACCOUNT_FAILURE_EFFECT_INVALIDATE_CREDENTIAL = 2;
+  // Terminal account access block: authStatus=ACCESS_BLOCKED, problemKind=ACCESS,
+  // recovery=REAUTHORIZE (retains credential record without token wipe).
+  ACCOUNT_FAILURE_EFFECT_BLOCK_ACCOUNT_ACCESS = 3;
+  // Claude identity verification required: authStatus unchanged, problemKind=IDENTITY_VERIFICATION,
+  // recovery=VERIFY_OPERATION.
+  ACCOUNT_FAILURE_EFFECT_REQUIRE_IDENTITY_VERIFICATION = 4;
+  // OAuth access token expired/needs refresh: authStatus=REFRESHING, problemKind=AUTH_REFRESH,
+  // recovery=REFRESH_TOKEN, enqueue OAuth refresh.
+  ACCOUNT_FAILURE_EFFECT_REFRESH_CREDENTIAL = 5;
+  // Loaded binding/runtime revision stale on Worker: mark binding MISSING and route fresh binding.
+  ACCOUNT_FAILURE_EFFECT_STALE_BINDING = 6;
+  // Hard quota exhaustion: quotaStatus=EXHAUSTED, problemKind=QUOTA (or MODEL if non-ACCOUNT target),
+  // recovery=VERIFY_QUOTA.
+  ACCOUNT_FAILURE_EFFECT_BLOCK_QUOTA = 7;
+  // Rate limit: rateLimitStatus=RATE_LIMITED, problemKind=RATE_LIMIT (or MODEL if non-ACCOUNT target),
+  // recovery=VERIFY_RATE_LIMIT.
+  ACCOUNT_FAILURE_EFFECT_COOLDOWN_RATE_LIMIT = 8;
+  // Concurrency limit: concurrencyStatus=LIMITED, problemKind=CONCURRENCY, recovery=VERIFY_CONCURRENCY.
+  ACCOUNT_FAILURE_EFFECT_COOLDOWN_CONCURRENCY = 9;
+  // Permanent model exclusion (unsupported / credits_required / access_denied):
+  // exclude model on this account and schedule immediate probe.
+  ACCOUNT_FAILURE_EFFECT_EXCLUDE_MODEL_UNSUPPORTED = 10;
+  // Permanent model exclusion (model not found): exclude model and schedule immediate probe.
+  ACCOUNT_FAILURE_EFFECT_EXCLUDE_MODEL_NOT_FOUND = 11;
+  // Timed model circuit breaker (upstream 5xx / server_overloaded):
+  // timed Redis model cooldown only; no account status or account score penalty.
+  ACCOUNT_FAILURE_EFFECT_COOLDOWN_MODEL_TRANSIENT = 12;
+  // Partner upstream pipe/agent failure: exclude accounts sharing (ownerUserId, partnerInstanceId)
+  // for the remainder of this request without mutating account health.
+  ACCOUNT_FAILURE_EFFECT_EXCLUDE_PARTNER_INSTANCE = 13;
+  // Upstream error did not match any configured channel rule:
+  // short Redis-only account cooldown (60s) + switch account retry + record event & alert;
+  // no persistent status block, no credential invalidation, no permanent score penalty.
+  ACCOUNT_FAILURE_EFFECT_COOLDOWN_ACCOUNT_UNCLASSIFIED = 14;
+}
+
+// Target granularity for rate-limit and quota blocks.
+enum LimitTargetKind {
+  LIMIT_TARGET_KIND_UNSPECIFIED = 0;
+  LIMIT_TARGET_KIND_ACCOUNT = 1;
+  LIMIT_TARGET_KIND_MODEL = 2;
+  LIMIT_TARGET_KIND_MODEL_FAMILY = 3;
+  LIMIT_TARGET_KIND_CAPABILITY = 4;
+  LIMIT_TARGET_KIND_MODEL_CAPABILITY = 5;
+  LIMIT_TARGET_KIND_MODEL_GROUP = 6;
+}
+
+message RateLimitTarget {
+  LimitTargetKind kind = 1;
+  // Empty for ACCOUNT; exact model name for MODEL; canonical family (e.g. "anthropic:claude-sonnet")
+  // for MODEL_FAMILY; canonical capability (e.g. "images.generations") for CAPABILITY/MODEL_CAPABILITY;
+  // raw upstream bucket ID for MODEL_GROUP.
+  string key = 2;
+  // Target-specific reset time in Unix epoch milliseconds (0 = unspecified / use Relay backoff).
+  uint64 retry_at_unix_millis = 3;
+}
+
+// Structured quota-window telemetry for Relay dashboard/capacity persistence (both success and failure).
+// Replaces raw rate-limit header string parsing in Relay account status handling.
+enum QuotaWindowStatus {
+  QUOTA_WINDOW_STATUS_UNSPECIFIED = 0;
+  QUOTA_WINDOW_STATUS_OK = 1;
+  QUOTA_WINDOW_STATUS_WARNING = 2;
+  QUOTA_WINDOW_STATUS_EXHAUSTED = 3;
+}
+
+message QuotaWindowSnapshot {
+  string window_code = 1;          // e.g. "5h", "7d", "primary", "secondary"
+  LimitTargetKind target_kind = 2; // ACCOUNT, MODEL, MODEL_FAMILY, CAPABILITY, MODEL_CAPABILITY, MODEL_GROUP
+  string target_key = 3;           // Empty for ACCOUNT; model/family/capability/group-bucket key otherwise
+  QuotaWindowStatus status = 4;
+  optional double used_percent = 5;
+  optional double remaining_percent = 6;
+  optional bool threshold_exceeded = 7;
+  uint64 reset_at_unix_millis = 8; // 0 = unknown
+  bool authoritative = 9;          // True when full authoritative usage snapshot (replaces prior windows)
+  optional string upstream_limit_group = 10; // Upstream limit group label (e.g. "Gemini", "Claude / GPT", "session")
+  optional string quota_detail_json = 11;    // Optional provider-specific quota detail JSON object (e.g. credits breakdown)
+  optional uint32 duration_minutes = 12;     // Window duration in minutes when known (e.g. 300 for 5h, 10080 for 7d)
+  optional string scope_model_name = 13;     // Optional model name scoped within a limit group or quota window
+}
+
+// Single authoritative failure decision computed ONCE at the Worker boundary.
+// Relay executes strictly on these typed fields and NEVER parses raw upstream error JSON bodies.
+message UpstreamFailureDecision {
+  FailureDisposition disposition = 1;
+  AccountFailureEffect account_effect = 2;
+
+  // Authoritative error-i18n catalog identity (canonical SCREAMING_SNAKE_CASE + bizCode + httpCode).
+  string canonical_error_code = 3;
+  int32 canonical_biz_code = 4;
+  uint32 canonical_http_code = 5;
+  string safe_message = 6;
+
+  // Primary retry-after / quota-reset timestamp in Unix epoch millis (0 = none / use Relay schedule).
+  uint64 retry_at_unix_millis = 7;
+
+  // True iff this failure mutates account-level or scoped model/capability health, status, or score.
+  bool affects_account_health = 8;
+
+  // True iff rate limit is transient (no hard quota window exhausted, no body reset, account-scoped),
+  // authorizing Relay's Codex sticky same-account backoff retry policy.
+  bool transient_rate_limit = 9;
+
+  // True iff Relay should persist an account error event record on route attempts.
+  bool record_account_error_event = 10;
+
+  // Scoped rate-limit / quota targets parsed ONCE by Worker. Empty defaults to [ACCOUNT].
+  repeated RateLimitTarget limit_targets = 11;
+
+  // Structured upstream provenance strictly for audit logging & operator UI display.
+  // Relay MUST NEVER branch routing, retry, cooldown, or health logic on fields 12-15.
+  uint32 upstream_status_code = 12;
+  string upstream_error_code = 13;
+  // Redacted (all credentials/API keys scrubbed) and truncated (<= 4096 bytes) for operator audit UI only.
+  string audit_upstream_body = 14;
+  // Backend-only internal diagnostic (never forwarded to User Client or signed UsageReceipts).
+  string diagnostic = 15;
+}

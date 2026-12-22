@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-save-json-export"
+description = "Enables the desktop_save_json_export command without any pre-configured scope."
+commands.allow = ["desktop_save_json_export"]
+
+[[permission]]
+identifier = "deny-desktop-save-json-export"
+description = "Denies the desktop_save_json_export command without any pre-configured scope."
+commands.deny = ["desktop_save_json_export"]

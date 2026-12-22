@@ -1,0 +1,57 @@
+[package]
+name = "primerouter-transport"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[features]
+transport-fingerprint = [
+    "dep:btls",
+    "dep:tokio-btls",
+    "rustls/aws_lc_rs",
+    "rustls/prefer-post-quantum",
+]
+
+[dependencies]
+tracing.workspace = true
+primerouter-error-contract.workspace = true
+primerouter-compat-contract.workspace = true
+fastcdc = "5"
+rmp-serde.workspace = true
+serde_bytes = "0.11"
+base64.workspace = true
+primerouter-core.workspace = true
+async-compression = { workspace = true, features = ["tokio", "gzip", "zlib", "brotli", "zstd"] }
+btls = { workspace = true, optional = true, features = ["prefix-symbols"] }
+bytes.workspace = true
+brotli = "8"
+flate2.workspace = true
+form_urlencoded.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http1", "http2"] }
+hyper-util = { workspace = true, features = ["tokio", "client-legacy"] }
+rand.workspace = true
+reqwest = { workspace = true, features = ["blocking", "http2", "json", "rustls-tls", "stream"] }
+rustls = { workspace = true, features = ["ring"] }
+rustls-pki-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+chrono.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "rt", "rt-multi-thread", "time"] }
+tokio-btls = { workspace = true, optional = true }
+tokio-rustls.workspace = true
+tokio-stream.workspace = true
+tokio-tungstenite = { workspace = true, default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio-util = { workspace = true, features = ["io"] }
+tonic.workspace = true
+tower-service = "0.3"
+tower-layer = "0.3"
+url.workspace = true
+uuid.workspace = true
+webpki-roots.workspace = true
+zstd = "0.13"
+
+[target.'cfg(target_os = "linux")'.dependencies]

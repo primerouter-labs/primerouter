@@ -1,0 +1,10 @@
+{
+  "ready": "就绪",
+  "controlReconnecting": "控制连接重连中",
+  "apiKeyRequired": "需要 API Key",
+  "partnerReady": "合作伙伴已就绪",
+  "apiKeyMissing": "缺少 API Key",
+  "stored": "已保存",
+  "missing": "缺失",
+  "productionLocked": "生产环境锁定"
+}
