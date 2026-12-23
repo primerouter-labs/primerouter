@@ -1,6 +1,6 @@
 services:
   user-client:
-    image: ${PRIMEROUTER_IMAGE:-primerouter/primerouter:1.0.2}
+    image: ${PRIMEROUTER_IMAGE:-primerouter/primerouter:1.0.3}
     container_name: primerouter-user-client
     restart: unless-stopped
     ports:
