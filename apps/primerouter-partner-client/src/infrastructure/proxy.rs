@@ -34,7 +34,6 @@ type Binding = (String, String, u64);
 pub(crate) struct BoundUpstreamAllowlist {
     pub(crate) domains: Vec<String>,
     pub(crate) exact_hosts: bool,
-    pub(crate) allow_private_target: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -158,7 +157,6 @@ impl PartnerDatabase {
             return Ok(Some(BoundUpstreamAllowlist {
                 domains: entry.allowed_upstream_domains.clone(),
                 exact_hosts: entry.allowed_upstream_domains_exact,
-                allow_private_target: entry.allowed_upstream_domains_exact,
             }));
         }
         let database = self.clone();
@@ -211,12 +209,10 @@ impl PartnerDatabase {
                 return Ok(Some(BoundUpstreamAllowlist {
                     domains,
                     exact_hosts: exact,
-                    allow_private_target: false,
                 }));
             }
             let byok_row = sqlx::query(
-                "SELECT CAST(k.allowed_upstream_domains_json AS CHAR) AS allowed_upstream_domains_json,
-                        k.custom_channel_id
+                "SELECT CAST(k.allowed_upstream_domains_json AS CHAR) AS allowed_upstream_domains_json
                  FROM local_byok_account k
                  WHERE k.user_id = ?
                    AND k.credential_registration_id = ?
@@ -235,16 +231,11 @@ impl PartnerDatabase {
                     "allowed_upstream_domains_json",
                     database.driver(),
                 )?;
-                let custom_channel_id =
-                    optional_text_named(&row, "custom_channel_id", database.driver())?;
                 let domains =
                     crate::domain::allowed_domains::parse_stored_domains_json(raw_json.as_deref());
                 return Ok(Some(BoundUpstreamAllowlist {
                     domains,
                     exact_hosts: true,
-                    allow_private_target: custom_channel_id
-                        .as_deref()
-                        .is_some_and(|value| !value.trim().is_empty()),
                 }));
             }
             Ok(None)

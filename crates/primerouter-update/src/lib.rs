@@ -1637,9 +1637,6 @@ impl UpdateManager {
                 if next.scheme() != "https" && !allow_debug_local {
                     return attempt.error("download redirect must use HTTPS");
                 }
-                if !allow_debug_local && is_blocked_download_host(next) {
-                    return attempt.error("download redirect targets blocked host");
-                }
                 attempt.follow()
             }))
             .connect_timeout(self.runtime.config.request_timeout)
@@ -2308,35 +2305,6 @@ fn is_allowed_debug_local_http(url: &Url) -> bool {
         }
 }
 
-fn is_blocked_download_host(url: &Url) -> bool {
-    match url.host() {
-        Some(url::Host::Ipv4(ip)) => {
-            primerouter_transport::ssrf::is_blocked_ip(std::net::IpAddr::V4(ip))
-        }
-        Some(url::Host::Ipv6(ip)) => {
-            primerouter_transport::ssrf::is_blocked_ip(std::net::IpAddr::V6(ip))
-        }
-        Some(url::Host::Domain(domain)) => {
-            let normalized = domain.trim_end_matches('.').to_ascii_lowercase();
-            if normalized.is_empty()
-                || normalized == "localhost"
-                || normalized.ends_with(".localhost")
-            {
-                return true;
-            }
-            let port = url.port_or_known_default().unwrap_or(443);
-            if let Ok(addrs) = std::net::ToSocketAddrs::to_socket_addrs(&(normalized.as_str(), port))
-            {
-                return addrs
-                    .into_iter()
-                    .any(|addr| primerouter_transport::ssrf::is_blocked_client_resolved_ip(addr.ip()));
-            }
-            false
-        }
-        None => true,
-    }
-}
-
 fn validate_download_url(value: &str) -> Result<(), UpdateError> {
     let url =
         Url::parse(value).map_err(|error| UpdateError::Protocol(ErrorCause::source(error)))?;
@@ -2350,12 +2318,6 @@ fn validate_download_url(value: &str) -> Result<(), UpdateError> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(UpdateError::Protocol(ErrorCause::message({
             let detail: String = "download source must not contain credentials".to_string();
-            detail
-        })));
-    }
-    if !allow_debug_local && is_blocked_download_host(&url) {
-        return Err(UpdateError::Protocol(ErrorCause::message({
-            let detail: String = "download source targets blocked host".to_string();
             detail
         })));
     }

@@ -43,28 +43,6 @@ pub fn is_blocked_ip(ip: IpAddr) -> bool {
     }
 }
 
-/// Returns `true` if `ip` is in RFC 2544 (`198.18.0.0/15`), commonly assigned as a virtual
-/// Fake-IP address by local TUN proxies (Clash / Mihomo / Surge / Sing-box) on client machines.
-pub fn is_tun_fake_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, _, _] = v4.octets();
-            a == 198 && (18..=19).contains(&b)
-        }
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| {
-            let [a, b, _, _] = v4.octets();
-            a == 198 && (18..=19).contains(&b)
-        }),
-    }
-}
-
-/// Client-side DNS resolution check: blocks loopback, private LAN, link-local/metadata, CGNAT,
-/// and reserved ranges while permitting RFC 2544 TUN Fake-IP (`198.18.0.0/15`) returned by
-/// local TUN proxies for allowlisted domain names.
-pub fn is_blocked_client_resolved_ip(ip: IpAddr) -> bool {
-    is_blocked_ip(ip) && !is_tun_fake_ip(ip)
-}
-
 fn is_blocked_ipv4(ip: Ipv4Addr) -> bool {
     if ip.is_loopback()
         || ip.is_private()
@@ -200,25 +178,6 @@ pub async fn resolve_and_validate_public_host_port(
     raw_host: &str,
     port: u16,
 ) -> TransportResult<Vec<SocketAddr>> {
-    resolve_and_validate_host_port(raw_host, port, is_blocked_ip).await
-}
-
-/// Client-side equivalent of `resolve_and_validate_public_host_port`.
-///
-/// Raw IP literals still enforce full `is_blocked_ip`, while DNS-resolved hostnames permit
-/// RFC 2544 TUN Fake-IP (`198.18.0.0/15`) returned by local TUN proxies on client machines.
-pub async fn resolve_and_validate_client_host_port(
-    raw_host: &str,
-    port: u16,
-) -> TransportResult<Vec<SocketAddr>> {
-    resolve_and_validate_host_port(raw_host, port, is_blocked_client_resolved_ip).await
-}
-
-async fn resolve_and_validate_host_port(
-    raw_host: &str,
-    port: u16,
-    is_blocked_resolved: fn(IpAddr) -> bool,
-) -> TransportResult<Vec<SocketAddr>> {
     let host = raw_host.trim().trim_start_matches('[').trim_end_matches(']');
     if host.is_empty() {
         return Err(TransportError::new(
@@ -260,7 +219,7 @@ async fn resolve_and_validate_host_port(
         ));
     }
     for addr in &resolved {
-        if is_blocked_resolved(addr.ip()) {
+        if is_blocked_ip(addr.ip()) {
             return Err(TransportError::new(
                 TransportErrorCode::UpstreamSsrfAddressBlocked,
                 format!(

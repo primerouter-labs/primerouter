@@ -9,7 +9,7 @@
     {
       "id": "primerouter",
       "revision": "0000000000000000000000000000000000000000",
-      "sha256": "f9c76e5431f86b11749ac176ae8b2bd0c6ddf3d4af64b310b597532f2024314a"
+      "sha256": "9966250e615eb4dfda4879b29a7601a1347cb15852a36599ae223e3879558278"
     }
   ],
   "errorCount": 2728,
@@ -113,7 +113,7 @@
       },
       {
         "path": "crates/primerouter-update/src/lib.rs",
-        "sha256": "7cbc2a0401685ec0925a3e99599a87a2749109d52929ebb4e5935521d9ae7f49"
+        "sha256": "66f5d18682c650ee97b4eeb067e548c58e8d22a020dce930b09af50003a0d2f9"
       }
     ],
     "root": "../../../../../.."

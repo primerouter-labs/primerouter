@@ -474,13 +474,7 @@ async fn run_partner_pipe(
             return Err(error);
         }
     };
-    let stream = match connect_partner_target(
-        &open,
-        validated.proxy.as_ref(),
-        validated.allow_private_target,
-    )
-    .await
-    {
+    let stream = match connect_partner_target(&open, validated.proxy.as_ref()).await {
         Ok(stream) => {
             sender
                 .send(connect_result_frame(&session, &open.pipe_id, None))
@@ -606,7 +600,6 @@ async fn send_terminal_pipe_frame(
 async fn connect_partner_target(
     open: &PartnerUpstreamOpenPipeCommand,
     proxy: Option<&PartnerProxyConfig>,
-    allow_private_target: bool,
 ) -> AgentResult<ProxyStream> {
     if let Some(proxy) = proxy {
         let endpoint = ProxyEndpoint {
@@ -648,44 +641,6 @@ async fn connect_partner_target(
                 )
                 .with_source(error)
             });
-    }
-    if !allow_private_target {
-        let target_port = u16::try_from(open.target_port).map_err(|_| {
-            PartnerClientError::new(
-                PartnerClientApiStatus::UpstreamTargetResolutionFailed,
-                "upstream target port is invalid",
-            )
-        })?;
-        let validated_addrs =
-            primerouter_transport::ssrf::resolve_and_validate_client_host_port(
-                &open.target_host,
-                target_port,
-            )
-            .await
-            .map_err(|error| {
-                let status = if error.code()
-                    == primerouter_transport::error::TransportErrorCode::UpstreamSsrfAddressBlocked
-                {
-                    PartnerClientApiStatus::UpstreamTargetResolutionFailed
-                } else {
-                    PartnerClientApiStatus::UpstreamTargetConnectionFailed
-                };
-                PartnerClientError::new(status, format!("resolve upstream target: {error}"))
-                    .with_local_error(error)
-            })?;
-        return primerouter_transport::ssrf::connect_validated_tcp(
-            &validated_addrs,
-            UPSTREAM_TARGET_CONNECT_TIMEOUT,
-        )
-        .await
-        .map(|stream| Box::new(stream) as ProxyStream)
-        .map_err(|error| {
-            PartnerClientError::new(
-                PartnerClientApiStatus::UpstreamTargetConnectionFailed,
-                format!("connect upstream target: {error}"),
-            )
-            .with_local_error(error)
-        });
     }
     let target = if open.target_host.contains(':') && !open.target_host.starts_with('[') {
         format!("[{}]:{}", open.target_host, open.target_port)
@@ -758,7 +713,6 @@ fn require_command_session(
 
 struct ValidatedOpenPipe {
     proxy: Option<PartnerProxyConfig>,
-    allow_private_target: bool,
 }
 
 async fn validate_open_pipe(
@@ -864,7 +818,6 @@ async fn validate_open_pipe(
         .to_ascii_lowercase();
     let is_egress_diagnostic =
         open.target_port == 443 && matches!(normalized_host.as_str(), "ipwho.is" | "api.ip.sb");
-    let mut allow_private_target = false;
     if !is_egress_diagnostic {
         let target_port = u16::try_from(open.target_port).map_err(|_| {
             PartnerClientError::new(
@@ -931,11 +884,9 @@ async fn validate_open_pipe(
                 format!("partner pipe target rejected by allowed upstream domains: {error}"),
             )
         })?;
-        allow_private_target = allowlist.allow_private_target;
     }
     Ok(ValidatedOpenPipe {
         proxy: authorized_proxy,
-        allow_private_target,
     })
 }
 
