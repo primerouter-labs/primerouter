@@ -41,7 +41,7 @@ use primerouter_transport::error::TransportErrorCode;
 use primerouter_transport::http::request::{HttpRequest, read_http_request};
 use primerouter_transport::http::response::{
     write_chunked_response_chunk, write_chunked_response_end, write_empty_response,
-    write_empty_response_without_cors, write_http_response_without_cors,
+    write_empty_response_without_cors,
 };
 use primerouter_transport::http::url::query_param;
 use primerouter_transport::http::websocket_server::is_websocket_upgrade;
@@ -260,36 +260,6 @@ pub(super) fn handle_connection(
         )
     })? {
         return Ok(());
-    }
-
-    if route.starts_with("/_primerouter/")
-        && let Err(reason) = validate_management_request(user_session_service.runtime, &request)
-    {
-        tracing::warn!(
-            method = %request.method,
-            route = %route,
-            reason,
-            "Rejected User Client management request"
-        );
-        return write_http_response_without_cors(
-            stream,
-            403,
-            "application/json",
-            br#"{"success":false,"error":"forbidden"}"#,
-        )
-        .map_err(|error| {
-            let disconnected = error.is_peer_disconnect();
-            GatewayConnectionError::from_error(
-                Some(request.method.as_str()),
-                Some(route.as_str()),
-                UserClientError::new(
-                    UserClientApiStatus::ErrorResponseWriteFailed,
-                    error.to_string(),
-                )
-                .with_response_write_failure(403, disconnected)
-                .with_source(error),
-            )
-        });
     }
 
     if route == "/health" {
@@ -1114,132 +1084,6 @@ fn native_session(service: &ClientUserSessionService<'_>, request: &HttpRequest)
                     constant_time_eq(provided.as_bytes(), expected.as_bytes())
                 })
             })
-}
-
-fn validate_management_request(
-    runtime: &crate::domain::client_config::ClientRuntimeConfig,
-    request: &HttpRequest,
-) -> Result<(), &'static str> {
-    let require_loopback_host = bind_addr_is_loopback(&runtime.bind_addr);
-    let host_header = request.headers.get("host").map(|value| value.trim());
-    if require_loopback_host && !host_header.is_some_and(is_loopback_host_header) {
-        return Err("management endpoint requires loopback Host header");
-    }
-    if matches!(
-        request.method.as_str(),
-        "POST" | "PUT" | "PATCH" | "DELETE"
-    ) {
-        if let Some(sec_fetch_site) = request.headers.get("sec-fetch-site") {
-            let normalized = sec_fetch_site.trim();
-            if !normalized.eq_ignore_ascii_case("same-origin")
-                && !normalized.eq_ignore_ascii_case("none")
-            {
-                return Err("cross-site Sec-Fetch-Site rejected");
-            }
-        }
-        if let Some(origin) = request.headers.get("origin") {
-            let valid = host_header.is_some_and(|host| {
-                origin_matches_host(origin, host, secure_request(request), require_loopback_host)
-            });
-            if !valid {
-                return Err("cross-origin Origin header rejected");
-            }
-        }
-    }
-    Ok(())
-}
-
-fn bind_addr_is_loopback(bind_addr: &str) -> bool {
-    let trimmed = bind_addr.trim();
-    if let Ok(addr) = trimmed.parse::<std::net::SocketAddr>() {
-        return addr.ip().is_loopback();
-    }
-    is_loopback_host_header(trimmed)
-}
-
-fn parse_host_and_port(raw: &str) -> Option<(&str, Option<u16>)> {
-    let value = raw.trim();
-    if value.is_empty()
-        || value.bytes().any(|byte| {
-            byte.is_ascii_whitespace()
-                || byte.is_ascii_control()
-                || matches!(byte, b'/' | b'\\' | b'@' | b'?' | b'#')
-        })
-    {
-        return None;
-    }
-    if let Some(rest) = value.strip_prefix('[') {
-        let end = rest.find(']')?;
-        let host = &rest[..end];
-        if host.is_empty() {
-            return None;
-        }
-        let remainder = &rest[end + 1..];
-        if remainder.is_empty() {
-            return Some((host, None));
-        }
-        let port = remainder.strip_prefix(':')?.parse::<u16>().ok()?;
-        if port == 0 {
-            return None;
-        }
-        return Some((host, Some(port)));
-    }
-    if let Some((host, port_raw)) = value.split_once(':') {
-        if host.is_empty() || port_raw.contains(':') {
-            return None;
-        }
-        let port = port_raw.parse::<u16>().ok()?;
-        if port == 0 {
-            return None;
-        }
-        return Some((host, Some(port)));
-    }
-    Some((value, None))
-}
-
-fn is_loopback_host_header(raw: &str) -> bool {
-    let Some((host, _)) = parse_host_and_port(raw) else {
-        return false;
-    };
-    let normalized = host.trim_end_matches('.');
-    normalized.eq_ignore_ascii_case("localhost")
-        || normalized
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
-}
-
-fn origin_matches_host(
-    origin: &str,
-    host_header: &str,
-    https: bool,
-    require_http_when_unforwarded: bool,
-) -> bool {
-    let Some((scheme, authority)) = origin.trim().split_once("://") else {
-        return false;
-    };
-    let default_port = if scheme.eq_ignore_ascii_case("https") {
-        if !https && require_http_when_unforwarded {
-            return false;
-        }
-        443
-    } else if scheme.eq_ignore_ascii_case("http") {
-        if https {
-            return false;
-        }
-        80
-    } else {
-        return false;
-    };
-    let Some((origin_host, origin_port)) = parse_host_and_port(authority) else {
-        return false;
-    };
-    let Some((req_host, req_port)) = parse_host_and_port(host_header) else {
-        return false;
-    };
-    origin_host
-        .trim_end_matches('.')
-        .eq_ignore_ascii_case(req_host.trim_end_matches('.'))
-        && origin_port.unwrap_or(default_port) == req_port.unwrap_or(default_port)
 }
 
 fn handle_session_request(
