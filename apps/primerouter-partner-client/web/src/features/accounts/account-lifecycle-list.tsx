@@ -630,7 +630,7 @@ function AccountLifecycleTableRow({
   onDeleteLocal: (account: OAuthAccountView) => void;
   onDeleteRemote: (row: PartnerLlmAccountLifecycleView) => void;
 }) {
-  const providerName = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, t);
+  const providerName = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, t, row.remote?.llmProviderName);
   const channelName = channelDisplayNameFromCatalog(row, providerChannels);
   const channelTypeLabel = channelTypeLabelFromCatalog(row, providerChannels, t);
   const localProxy = row.local?.proxy ? proxies.find((proxy) => proxy.proxyId === row.local?.proxy?.proxyId) : null;

@@ -651,8 +651,12 @@ export type PartnerLlmAccountRemoteView = {
   partnerInstanceId: string;
   partnerClientOnline: boolean;
   llmProviderCode: string;
+  llmProviderName?: string | null;
   channelId: string;
   channelCode: string;
+  channelName?: string | null;
+  channelTypeCode?: string | null;
+  channelTypeDisplayName?: string | null;
   upstreamAccountId: string;
   partnerLlmAccountKey: string;
   partnerLlmAccountKeyType: string;
@@ -1454,6 +1458,146 @@ export function testPartnerLlmAccountConnection(
     `/partner-llm-accounts/${encodeURIComponent(credentialRegistrationId)}/connection-test`,
     { model, apiMode }
   );
+}
+
+export type PartnerLlmAccountConnectionTestStreamStageEvent = {
+  stage: string;
+  elapsedMillis?: number;
+  pingLatencyMillis?: number;
+};
+
+export type PartnerLlmAccountConnectionTestStreamDeltaEvent = {
+  text: string;
+  elapsedMillis?: number;
+};
+
+export type PartnerLlmAccountConnectionTestStreamHandlers = {
+  onStage?: (event: PartnerLlmAccountConnectionTestStreamStageEvent) => void;
+  onDelta?: (event: PartnerLlmAccountConnectionTestStreamDeltaEvent) => void;
+  onResult?: (result: PartnerLlmAccountConnectionTestResult) => void;
+  signal?: AbortSignal;
+};
+
+export async function streamPartnerLlmAccountConnectionTest(
+  credentialRegistrationId: string,
+  model: string,
+  apiMode: string,
+  handlers: PartnerLlmAccountConnectionTestStreamHandlers = {}
+): Promise<PartnerLlmAccountConnectionTestResult> {
+  const path = `/partner-llm-accounts/${encodeURIComponent(credentialRegistrationId)}/connection-test/stream`;
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ model, apiMode }),
+      signal: handlers.signal,
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw localWebApiError("PARTNER_WEB_API_REQUEST_FAILED", 503, "transport", cause);
+  }
+  if (!response.ok) {
+    const payload = await readApiResponse<PartnerLlmAccountConnectionTestResult>(response);
+    if (!payload.success) {
+      throw new PartnerWebApiError(payload.failure, response.status, payload.remoteError);
+    }
+    return payload.data;
+  }
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("text/event-stream") || !response.body) {
+    const payload = await readApiResponse<PartnerLlmAccountConnectionTestResult>(response);
+    if (!payload.success) {
+      throw new PartnerWebApiError(payload.failure, response.status, payload.remoteError);
+    }
+    handlers.onResult?.(payload.data);
+    return payload.data;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResult: PartnerLlmAccountConnectionTestResult | null = null;
+  let streamError: PartnerWebApiError | null = null;
+
+  const dispatchBlock = (block: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const rawLine of block.split(/\r?\n/)) {
+      if (!rawLine || rawLine.startsWith(":")) continue;
+      if (rawLine.startsWith("event:")) {
+        eventName = rawLine.slice(6).trim() || "message";
+      } else if (rawLine.startsWith("data:")) {
+        dataLines.push(rawLine.slice(5).trimStart());
+      }
+    }
+    if (!dataLines.length) return;
+    const rawData = dataLines.join("\n");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawData);
+    } catch {
+      return;
+    }
+    if (eventName === "stage") {
+      const obj = asPlainObject(parsed);
+      if (obj && typeof obj.stage === "string") {
+        handlers.onStage?.({
+          stage: obj.stage,
+          elapsedMillis: typeof obj.elapsedMillis === "number" ? obj.elapsedMillis : undefined,
+          pingLatencyMillis: typeof obj.pingLatencyMillis === "number" ? obj.pingLatencyMillis : undefined,
+        });
+      }
+    } else if (eventName === "delta") {
+      const obj = asPlainObject(parsed);
+      if (obj && typeof obj.text === "string" && obj.text.length > 0) {
+        handlers.onDelta?.({
+          text: obj.text,
+          elapsedMillis: typeof obj.elapsedMillis === "number" ? obj.elapsedMillis : undefined,
+        });
+      }
+    } else if (eventName === "result") {
+      finalResult = parsed as PartnerLlmAccountConnectionTestResult;
+      handlers.onResult?.(finalResult);
+    } else if (eventName === "error") {
+      const obj = asPlainObject(parsed);
+      const httpCode = typeof obj?.httpCode === "number" ? obj.httpCode : 500;
+      const failure = coerceFailureRecord(null, obj, httpCode, "Connection test failed");
+      const remoteError = coerceRemoteErrorIdentity(obj, httpCode);
+      streamError = new PartnerWebApiError(failure, httpCode, remoteError);
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (value) {
+        buffer += decoder.decode(value, { stream: true });
+        let splitIdx: number;
+        while ((splitIdx = buffer.search(/\r?\n\r?\n/)) !== -1) {
+          const match = buffer.slice(splitIdx).match(/^\r?\n\r?\n/);
+          const sepLen = match ? match[0].length : 2;
+          const block = buffer.slice(0, splitIdx);
+          buffer = buffer.slice(splitIdx + sepLen);
+          dispatchBlock(block);
+        }
+      }
+      if (done) {
+        buffer += decoder.decode();
+        if (buffer.trim()) dispatchBlock(buffer);
+        break;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (streamError) throw streamError;
+  if (finalResult) return finalResult;
+  throw localWebApiError("PARTNER_WEB_API_REQUEST_FAILED", 502, "transport");
 }
 
 export type AccountBenefits = {

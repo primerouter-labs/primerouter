@@ -42,10 +42,13 @@ export function organizationAccountCatalog(catalog: LlmProviderChannelTreeView[]
 export function providerDisplayNameFromCatalog(
   llmProviderCode: string,
   catalog: LlmProviderChannelTreeView[],
-  t?: Translate
+  t?: Translate,
+  fallbackName?: string | null
 ) {
   if (llmProviderCode === ENTERPRISE_CUSTOM_PROVIDER_GROUP && t) return t("byok:sourceCustom");
-  return catalog.find((entry) => sameCode(entry.llmProviderCode, llmProviderCode))?.displayName || llmProviderCode;
+  return catalog.find((entry) => sameCode(entry.llmProviderCode, llmProviderCode))?.displayName
+    || fallbackName?.trim()
+    || llmProviderCode;
 }
 
 export function channelDisplayNameFromCatalog(
@@ -56,7 +59,7 @@ export function channelDisplayNameFromCatalog(
   if (channel) {
     return channel.displayName;
   }
-  return row.channelCode || row.local?.channelCode || "-";
+  return row.remote?.channelName?.trim() || row.channelCode || row.local?.channelCode || "-";
 }
 
 export function channelTypeLabelFromCatalog(
@@ -65,14 +68,14 @@ export function channelTypeLabelFromCatalog(
   t: Translate
 ) {
   const channel = findLifecycleChannel(row, catalog);
-  const channelTypeCode = channel?.channelTypeCode.trim().toUpperCase();
+  const channelTypeCode = (channel?.channelTypeCode || row.remote?.channelTypeCode || "").trim().toUpperCase();
   if (channelTypeCode === "SUBSCRIPTION") {
     return t("accounts:channelTypeSubscription");
   }
   if (channelTypeCode === "API_KEY") {
     return t("accounts:channelTypeApiKey");
   }
-  return channel?.channelTypeDisplayName || channel?.channelTypeCode || null;
+  return channel?.channelTypeDisplayName || row.remote?.channelTypeDisplayName || channel?.channelTypeCode || row.remote?.channelTypeCode || null;
 }
 
 function findLifecycleChannel(

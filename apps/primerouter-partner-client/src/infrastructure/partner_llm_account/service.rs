@@ -632,6 +632,126 @@ pub fn test_partner_llm_account_connection(
     decode_api_response(&body, "test Partner LLM account connection")
 }
 
+pub fn stream_partner_llm_account_connection_test<FOpen, FEvent>(
+    config: &PartnerClientContext,
+    credential_registration_id: &str,
+    account_purpose: &str,
+    request: &PartnerLlmAccountConnectionTestRequest,
+    on_open: FOpen,
+    mut on_event: FEvent,
+) -> PartnerClientResult<()>
+where
+    FOpen: FnOnce(),
+    FEvent: FnMut(&str, &str) -> bool,
+{
+    use std::io::{BufRead, BufReader};
+
+    let credential_registration_id = required_registration_id(credential_registration_id)?;
+    let path = purpose_scoped_account_path(
+        config,
+        credential_registration_id,
+        account_purpose,
+        "connection-test?stream=true",
+    )?;
+    let url = format!("{}{path}", config.relay_service_url.trim_end_matches('/'));
+    let body = serialize_relay_request(request)?;
+    let mut headers = crate::infrastructure::relay::relay_profile_headers(config);
+    headers.insert(
+        reqwest::header::ACCEPT,
+        reqwest::header::HeaderValue::from_static("text/event-stream, application/json"),
+    );
+    headers.insert(
+        reqwest::header::CONTENT_TYPE,
+        reqwest::header::HeaderValue::from_static("application/json"),
+    );
+    headers.insert(
+        reqwest::header::HeaderName::from_static("partner-api-key"),
+        reqwest::header::HeaderValue::from_str(config.partner_api_key.trim()).map_err(|error| {
+            PartnerClientError::new(
+                PartnerClientApiStatus::RelayAccountRequestSerializationFailed,
+                error.to_string(),
+            )
+        })?,
+    );
+    let client = reqwest::blocking::Client::builder()
+        .dns_resolver(primerouter_transport::dns::client_resolver())
+        .timeout(None)
+        .build()
+        .map_err(|error| {
+            PartnerClientError::new(
+                PartnerClientApiStatus::RelayHttpRequestFailed,
+                error.without_url().to_string(),
+            )
+        })?;
+    let response = client
+        .post(&url)
+        .headers(headers)
+        .body(body)
+        .send()
+        .map_err(|error| {
+            PartnerClientError::new(
+                PartnerClientApiStatus::RelayHttpRequestFailed,
+                error.without_url().to_string(),
+            )
+        })?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let err_body = response.bytes().map(|b| b.to_vec()).unwrap_or_default();
+        let _: serde_json::Value =
+            decode_api_response(&err_body, "test Partner LLM account connection")?;
+        return Err(PartnerClientError::new(
+            PartnerClientApiStatus::RelayHttpRequestFailed,
+            format!("Relay returned HTTP {}", status.as_u16()),
+        ));
+    }
+    on_open();
+    let reader = BufReader::new(response);
+    let mut event_name = String::new();
+    let mut data_lines: Vec<String> = Vec::new();
+    for line in reader.lines() {
+        let line = match line {
+            Ok(value) => value,
+            Err(_) => break,
+        };
+        if let Some(rest) = line.strip_prefix("event:") {
+            event_name = rest.trim().to_string();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("data:") {
+            data_lines.push(rest.trim_start().to_string());
+            continue;
+        }
+        if line.is_empty() {
+            if !data_lines.is_empty() {
+                let name = if event_name.is_empty() {
+                    "message"
+                } else {
+                    event_name.as_str()
+                };
+                let payload = data_lines.join("\n");
+                let keep_going = on_event(name, &payload);
+                event_name.clear();
+                data_lines.clear();
+                if !keep_going {
+                    return Ok(());
+                }
+            } else {
+                event_name.clear();
+            }
+        }
+    }
+    if !data_lines.is_empty() {
+        let name = if event_name.is_empty() {
+            "message"
+        } else {
+            event_name.as_str()
+        };
+        let payload = data_lines.join("\n");
+        let _ = on_event(name, &payload);
+    }
+    Ok(())
+}
+
 pub fn refresh_partner_llm_account_usage(
     config: &PartnerClientContext,
     credential_registration_id: &str,

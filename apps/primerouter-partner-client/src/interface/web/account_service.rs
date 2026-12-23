@@ -222,6 +222,17 @@ pub fn partner_llm_account_connection_test_options(
         .map_err(PartnerWebError::from)
 }
 
+pub fn prepare_partner_llm_account_connection_test(
+    use_cases: &PartnerAccountUseCases,
+    config: &PartnerClientContext,
+    account_id: &str,
+    request: PartnerLlmAccountConnectionTestRequest,
+) -> PartnerWebResult<(String, PartnerLlmAccountConnectionTestRequest)> {
+    use_cases
+        .prepare_partner_llm_account_connection_test(config, account_id, request)
+        .map_err(PartnerWebError::from)
+}
+
 pub fn test_partner_llm_account_connection(
     use_cases: &PartnerAccountUseCases,
     config: &PartnerClientContext,

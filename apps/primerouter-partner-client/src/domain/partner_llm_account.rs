@@ -561,8 +561,16 @@ pub struct PartnerLlmAccountResponse {
     pub partner_instance_id: String,
     pub partner_client_online: bool,
     pub llm_provider_code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llm_provider_name: Option<String>,
     pub channel_id: String,
     pub channel_code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_type_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_type_display_name: Option<String>,
     pub upstream_account_id: String,
     pub partner_llm_account_key: String,
     pub partner_llm_account_key_type: String,
@@ -1145,8 +1153,16 @@ impl From<PartnerLlmAccountWireResponse> for PartnerLlmAccountResponse {
             partner_instance_id: response.partner_instance_id,
             partner_client_online: response.partner_client_online,
             llm_provider_code: response.llm_provider.code,
+            llm_provider_name: (!response.llm_provider.name.trim().is_empty())
+                .then_some(response.llm_provider.name),
             channel_id: response.channel.id,
             channel_code,
+            channel_name: (!response.channel.name.trim().is_empty())
+                .then_some(response.channel.name),
+            channel_type_code: (!response.channel.channel_type.code.trim().is_empty())
+                .then_some(response.channel.channel_type.code),
+            channel_type_display_name: (!response.channel.channel_type.name.trim().is_empty())
+                .then_some(response.channel.channel_type.name),
             upstream_account_id: response.upstream_account_id,
             partner_llm_account_key: response.partner_llm_account_key,
             partner_llm_account_key_type: response.partner_llm_account_key_type,

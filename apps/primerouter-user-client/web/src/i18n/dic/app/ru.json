@@ -279,6 +279,8 @@
     "create": "Создать",
     "save": "Сохранить",
     "search": "Поиск",
+    "searchModelPlaceholder": "Поиск по названию или ID модели...",
+    "noMatchingModels": "Подходящих моделей нет",
     "configured": "Настроено",
     "notConfigured": "Не настроено",
     "loading": "Загрузка",

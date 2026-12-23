@@ -40,6 +40,7 @@ import { usageServiceTier, usageServiceTiers } from "./usage-tier";
 import { usageModelNames, usageProviderNames } from "./usage-model-display";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
+import { ModelPicker } from "../../components/ui/model-picker";
 import {
   Select,
   SelectContent,
@@ -492,15 +493,17 @@ export function UsageRecordsPage({
                     ...options.channels,
                   ]}
                 /></>}
-                <Picker
-                  label={t("model")}
-                  wide
+                <ModelPicker
+                  ariaLabel={t("model")}
                   value={query.model ?? "all"}
-                  onChange={(value) => filter("model", value)}
-                  items={[
-                    { id: "all", label: t("allModels") },
-                    ...options.models,
-                  ]}
+                  onValueChange={(value) => filter("model", value)}
+                  triggerClassName="h-9 w-[calc((100%_-_0.5rem)/2)] !min-w-0 text-xs sm:w-56"
+                  allOption={{ value: "all", label: t("allModels") }}
+                  options={options.models.map((item) => ({
+                    value: item.id,
+                    displayName: item.label,
+                    modelId: item.id,
+                  }))}
                 />
                 <Picker
                   label={t("serviceTier")}

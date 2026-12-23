@@ -197,6 +197,31 @@ impl CompletionUpstreamPort for AttestedWorkerCompletionUpstreamAdapter {
         )
     }
 
+    fn complete_internal_stream<'a>(
+        &'a self,
+        route: AttestedWorkerUpstreamRoute,
+        credential: &'a StoredPartnerCredential,
+        request: &'a InternalCompletionRequest,
+    ) -> CompletionUpstreamStreamFuture<'a> {
+        let completion = request.request().clone();
+        let purpose = request.purpose();
+        Box::pin(async move {
+            let (request, execution) =
+                self.prepare_execution(route, credential, completion, purpose)?;
+            let result = dispatch::complete_stream(
+                &self.config,
+                &self.relay_channel,
+                &execution.http_client,
+                credential,
+                request,
+            )
+            .await
+            .map_err(|error| transport::classify_error(&execution.http_client, error))?;
+            let result = transport::classify_stream_errors(&execution.http_client, result);
+            Ok(execution.retain_stream(result))
+        })
+    }
+
     fn complete_user_stream<'a>(
         &'a self,
         route: AttestedWorkerUpstreamRoute,

@@ -365,7 +365,7 @@ function accountChannelOptions(
     }
     const value = accountChannelFilterValue(row);
     const channel = channelDisplayNameFromCatalog(row, providerChannels);
-    const provider = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels);
+    const provider = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, undefined, row.remote?.llmProviderName);
     options.set(value, providerFilter === "all" ? `${provider} / ${channel}` : channel);
   });
   return Array.from(options, ([value, label]) => ({ value, label }))

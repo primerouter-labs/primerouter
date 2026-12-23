@@ -25,7 +25,7 @@ use std::time::Duration;
 
 pub(crate) const TEXT_STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
 pub(crate) const IMAGE_STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(900);
-pub(crate) const OPENAI_SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+pub(crate) const SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 pub(crate) fn normalize_service_tier(raw: Option<&str>) -> Option<String> {
     match raw?.trim().to_ascii_lowercase().as_str() {

@@ -279,6 +279,8 @@
     "create": "Create",
     "save": "Save",
     "search": "Search",
+    "searchModelPlaceholder": "Search by model name or ID...",
+    "noMatchingModels": "No matching models",
     "configured": "Configured",
     "notConfigured": "Not configured",
     "loading": "Loading",

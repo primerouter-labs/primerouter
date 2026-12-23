@@ -682,7 +682,7 @@ pub struct UpstreamErrorRulesRelayHeartbeat {
 pub struct WorkerControlEvent {
     #[prost(string, tag="1")]
     pub worker_incarnation_id: ::prost::alloc::string::String,
-    #[prost(oneof="worker_control_event::Event", tags="2, 3, 4, 5, 6, 7")]
+    #[prost(oneof="worker_control_event::Event", tags="2, 3, 4, 5, 6, 7, 8")]
     pub event: ::core::option::Option<worker_control_event::Event>,
 }
 /// Nested message and enum types in `WorkerControlEvent`.
@@ -701,7 +701,24 @@ pub mod worker_control_event {
         AccountProbeProgress(super::WorkerAccountProbeProgress),
         #[prost(message, tag="7")]
         LifecycleState(super::WorkerLifecycleState),
+        #[prost(message, tag="8")]
+        RouteMonitorEvent(super::WorkerRouteMonitorStreamEvent),
     }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct WorkerRouteMonitorStreamEvent {
+    #[prost(string, tag="1")]
+    pub request_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub event_type: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub stage: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub text: ::prost::alloc::string::String,
+    #[prost(uint64, tag="5")]
+    pub elapsed_millis: u64,
+    #[prost(uint64, tag="6")]
+    pub ping_latency_millis: u64,
 }
 #[derive(Clone, Copy, PartialEq, ::prost::Message)]
 pub struct WorkerControlHello {

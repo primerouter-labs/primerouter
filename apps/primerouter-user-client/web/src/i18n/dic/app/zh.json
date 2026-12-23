@@ -279,6 +279,8 @@
     "create": "创建",
     "save": "保存",
     "search": "搜索",
+    "searchModelPlaceholder": "搜索模型名称或 ID...",
+    "noMatchingModels": "没有匹配的模型",
     "configured": "已配置",
     "notConfigured": "未配置",
     "loading": "正在读取",

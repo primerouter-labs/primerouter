@@ -2105,12 +2105,12 @@ impl PartnerAccountUseCases {
         )
     }
 
-    pub fn test_partner_llm_account_connection(
+    pub fn prepare_partner_llm_account_connection_test(
         &self,
         config: &PartnerClientContext,
-        credential_registration_id: String,
+        credential_registration_id: &str,
         mut request: PartnerLlmAccountConnectionTestRequest,
-    ) -> PortResult<PartnerLlmAccountConnectionTestResult> {
+    ) -> PortResult<(String, PartnerLlmAccountConnectionTestRequest)> {
         request.model = request.model.trim().to_string();
         request.api_mode = request.api_mode.trim().to_ascii_lowercase();
         if request.model.is_empty() {
@@ -2139,6 +2139,21 @@ impl PartnerAccountUseCases {
             .expect("remote lifecycle row was matched")
             .account_purpose
             .clone();
+        Ok((account_purpose, request))
+    }
+
+    pub fn test_partner_llm_account_connection(
+        &self,
+        config: &PartnerClientContext,
+        credential_registration_id: String,
+        request: PartnerLlmAccountConnectionTestRequest,
+    ) -> PortResult<PartnerLlmAccountConnectionTestResult> {
+        let credential_registration_id = credential_registration_id.trim();
+        let (account_purpose, request) = self.prepare_partner_llm_account_connection_test(
+            config,
+            credential_registration_id,
+            request,
+        )?;
         self.relay.test_partner_llm_account_connection(
             config,
             credential_registration_id,

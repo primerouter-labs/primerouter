@@ -146,7 +146,7 @@ export function filterAccountRows({
       lifecycleSearchText(row),
       row.channelId,
       row.channelCode,
-      providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels),
+      providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, undefined, row.remote?.llmProviderName),
       channelDisplayNameFromCatalog(row, providerChannels)
     ]
       .join(" ")

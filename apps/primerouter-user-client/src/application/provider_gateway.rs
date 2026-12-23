@@ -20,11 +20,10 @@ use crate::ports::response_store::ResponseHistoryReader;
 use primerouter_trust::new_request_id;
 use std::time::Duration;
 
-// Keep the HTTP response uncommitted until Relay either produces model output or
-// explicitly asks the client to prepare a fresh route. AttestedWorker text streams use
-// a 180-second idle bound and Relay gets an additional window to finish its
-// same-worker account decision.
-const COMPLETION_PREOUTPUT_RETRY_WAIT: Duration = Duration::from_secs(200);
+// Keep the HTTP response uncommitted while Relay can still switch accounts or
+// return an accurate HTTP error status, without exceeding common reverse-proxy
+// TTFB limits (e.g. Nginx 60s / Cloudflare 100s).
+const COMPLETION_PREOUTPUT_RETRY_WAIT: Duration = Duration::from_secs(45);
 
 #[derive(Debug)]
 pub(crate) enum ProviderGatewayResponse {
@@ -53,7 +52,7 @@ pub(crate) struct RelayCompletionGatewaySseStream {
     pub(crate) inbound_operation: InboundOperation,
     pub(crate) content_type: &'static str,
     pub(crate) idle_timeout: Duration,
-    pub(crate) keepalive: Option<CompletionSseKeepalive>,
+    pub(crate) keepalive: CompletionSseKeepalive,
     pub(crate) history_capture: Option<ResponsesSseHistoryCapture>,
 }
 
@@ -77,8 +76,8 @@ impl ResponsesSseHistoryCapture {
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum CompletionSseKeepalive {
-    OpenAiComment,
-    ClaudeCodeNoop,
+    Comment,
+    AnthropicPing,
 }
 
 struct ResponseHistoryAccess<'a>(&'a dyn ResponseHistoryReader);
@@ -656,7 +655,7 @@ fn open_json_stream_endpoint(
         inbound_operation,
         content_type: "text/event-stream; charset=utf-8",
         idle_timeout,
-        keepalive: completion_sse_keepalive(inbound_operation_name, request),
+        keepalive: completion_sse_keepalive(inbound_operation_name),
         history_capture,
     })
 }
@@ -692,35 +691,12 @@ fn try_consume_http_semantic_retry(
     }
 }
 
-fn completion_sse_keepalive(
-    inbound_operation_name: &str,
-    request: &ProviderApiRequest<'_>,
-) -> Option<CompletionSseKeepalive> {
-    if inbound_operation_name.starts_with("openai.") {
-        return Some(CompletionSseKeepalive::OpenAiComment);
+fn completion_sse_keepalive(inbound_operation_name: &str) -> CompletionSseKeepalive {
+    if inbound_operation_name == primerouter_core::protocol::operation::CLAUDE_MESSAGES {
+        CompletionSseKeepalive::AnthropicPing
+    } else {
+        CompletionSseKeepalive::Comment
     }
-    (inbound_operation_name == primerouter_core::protocol::operation::CLAUDE_MESSAGES
-        && request
-            .header("user-agent")
-            .is_some_and(claude_code_supports_noop_delta_keepalive))
-    .then_some(CompletionSseKeepalive::ClaudeCodeNoop)
-}
-
-fn claude_code_supports_noop_delta_keepalive(user_agent: &str) -> bool {
-    let normalized = user_agent.trim().to_ascii_lowercase();
-    let Some(version) = normalized
-        .strip_prefix("claude-cli/")
-        .and_then(|value| value.split_whitespace().next())
-    else {
-        return false;
-    };
-    let mut parts = version.split('.').map(str::parse::<u64>);
-    let (Some(Ok(major)), Some(Ok(minor)), Some(Ok(patch))) =
-        (parts.next(), parts.next(), parts.next())
-    else {
-        return false;
-    };
-    (major, minor, patch) >= (2, 1, 193)
 }
 
 fn request_json_stream_flag(request: &ProviderApiRequest<'_>) -> bool {

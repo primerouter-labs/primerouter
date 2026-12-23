@@ -6,9 +6,7 @@ import { ArrowDown, ArrowUp, Building2, Eye, GripVertical, ListOrdered, LockKeyh
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import {
-  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue,
-} from "../../components/ui/select";
+import { ModelPicker, type ModelPickerGroup } from "../../components/ui/model-picker";
 import { cn } from "../../lib/utils";
 import { groupRouteModels, hasModelGroup, type Draft, type ModelGroup, type Route } from "./policy";
 
@@ -118,32 +116,40 @@ export function PlatformRoutingOrder({ selected, rules, routeLabel, onMove }: {
           <Eye className="size-3.5 shrink-0" aria-hidden="true" />
           {t("platformRouting.orderPreviewByModel")}
         </span>
-        <Select value={activePreviewModel} onValueChange={setPreviewModel}>
-          <SelectTrigger aria-label={t("platformRouting.orderPreviewByModel")} className="h-7 min-w-[11rem] px-2.5 py-1 text-xs sm:w-64">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value={ALL_ROUTES_VALUE} className="text-xs">{t("platformRouting.orderPreviewAllRoutes")}</SelectItem>
-            {contestedModels.length > 0 && <>
-              <SelectSeparator />
-              <SelectGroup>
-                <SelectLabel className="py-1 text-[11px] font-medium text-muted-foreground">{t("platformRouting.orderPreviewSharedModels")}</SelectLabel>
-                {contestedModels.map(item => <SelectItem key={item.model} value={item.model} className="text-xs">
-                  {item.displayName} ({item.routeCount})
-                </SelectItem>)}
-              </SelectGroup>
-            </>}
-            {singleRouteModels.length > 0 && <>
-              <SelectSeparator />
-              <SelectGroup>
-                <SelectLabel className="py-1 text-[11px] font-medium text-muted-foreground">{t("platformRouting.orderPreviewSingleModels")}</SelectLabel>
-                {singleRouteModels.map(item => <SelectItem key={item.model} value={item.model} className="text-xs">
-                  {item.displayName}
-                </SelectItem>)}
-              </SelectGroup>
-            </>}
-          </SelectContent>
-        </Select>
+        <ModelPicker
+          value={activePreviewModel}
+          onValueChange={setPreviewModel}
+          align="end"
+          ariaLabel={t("platformRouting.orderPreviewByModel")}
+          triggerClassName="h-7 min-w-[11rem] px-2.5 py-1 text-xs sm:w-64"
+          allOption={{
+            value: ALL_ROUTES_VALUE,
+            label: t("platformRouting.orderPreviewAllRoutes"),
+          }}
+          groups={[
+            ...(contestedModels.length > 0
+              ? [{
+                  heading: t("platformRouting.orderPreviewSharedModels"),
+                  options: contestedModels.map((item) => ({
+                    value: item.model,
+                    displayName: item.displayName,
+                    modelId: item.model,
+                    badge: String(item.routeCount),
+                  })),
+                }]
+              : []),
+            ...(singleRouteModels.length > 0
+              ? [{
+                  heading: t("platformRouting.orderPreviewSingleModels"),
+                  options: singleRouteModels.map((item) => ({
+                    value: item.model,
+                    displayName: item.displayName,
+                    modelId: item.model,
+                  })),
+                }]
+              : []),
+          ] satisfies ModelPickerGroup[]}
+        />
         {previewActive && <Button type="button" size="icon" variant="ghost" className="size-7 shrink-0"
           aria-label={t("platformRouting.orderPreviewClear")} title={t("platformRouting.orderPreviewClear")}
           onClick={() => setPreviewModel(ALL_ROUTES_VALUE)}>

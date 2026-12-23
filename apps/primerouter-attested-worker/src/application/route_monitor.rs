@@ -10,12 +10,30 @@ use crate::domain::request_fingerprint::RequestFingerprintContext;
 use crate::domain::upstream_route::AttestedWorkerUpstreamRoute;
 use crate::ports::completion::CompletionUpstreamPort;
 use crate::ports::credential::PartnerCredentialRepository;
+use futures_util::StreamExt;
 use primerouter_compat_contract::{
     ProviderId, ReasoningEffort,
     auxiliary::{AccountProbeKind, AuxObserve, ObserveOpInput, ObserveOpOutput},
 };
 use primerouter_error_contract::RemoteErrorIdentity;
+use std::future::Future;
+use std::pin::Pin;
 use std::time::{Duration, Instant};
+
+pub(crate) trait RouteMonitorStreamSink: Send + Sync {
+    fn emit_stage<'a>(
+        &'a self,
+        stage: &'a str,
+        elapsed_millis: u64,
+        ping_latency_millis: Option<u64>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+
+    fn emit_delta<'a>(
+        &'a self,
+        text: &'a str,
+        elapsed_millis: u64,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+}
 
 pub(crate) struct RouteMonitorCommand {
     pub(crate) request_id: String,
@@ -57,6 +75,7 @@ pub(crate) async fn run_route_monitor(
     partner_credentials: &dyn PartnerCredentialRepository,
     completion_upstream: &dyn CompletionUpstreamPort,
     command: RouteMonitorCommand,
+    stream_sink: Option<&dyn RouteMonitorStreamSink>,
 ) -> RouteMonitorResult {
     let runtime_policy = crate::domain::worker_runtime_policy::current()
         .expect("Worker runtime policy must be installed before route monitoring");
@@ -67,151 +86,537 @@ pub(crate) async fn run_route_monitor(
         Err(error) => return failed_result(started, &error, None),
     };
     let started = Instant::now();
+    let is_compact = command.api_mode.eq_ignore_ascii_case("compact");
+    let completion_request = monitor_request(&credential, &command);
+    let inbound_operation = completion_request.inbound_operation();
     let request = match InternalCompletionRequest::new(
-        monitor_request(&credential, &command),
+        completion_request,
         InternalCompletionPurpose::AccountProbe,
     ) {
         Ok(request) => request,
         Err(error) => return failed_result(started, &error, None),
     };
-    let completion = tokio::time::timeout(
-        Duration::from_millis(policy.monitor_timeout_ms),
-        completion_upstream.complete_internal(command.upstream_route, &credential, &request),
-    )
+    if let Some(sink) = stream_sink {
+        sink.emit_stage("connecting", 0, None).await;
+    }
+    let timeout = Duration::from_millis(policy.monitor_timeout_ms);
+    if is_compact {
+        let completion = tokio::time::timeout(
+            timeout,
+            completion_upstream.complete_internal(
+                command.upstream_route.clone(),
+                &credential,
+                &request,
+            ),
+        )
+        .await;
+        return match completion {
+            Err(_) => timeout_result(started),
+            Ok(Err(error)) => failed_result(started, &error, None),
+            Ok(Ok(completion)) => {
+                let ping_latency_millis = completion.latency.upstream_connect_millis;
+                if let Some(sink) = stream_sink {
+                    sink.emit_stage(
+                        "connected",
+                        started.elapsed().as_millis() as u64,
+                        ping_latency_millis,
+                    )
+                    .await;
+                }
+                finalize_buffered_completion(
+                    started,
+                    policy,
+                    &command,
+                    &request,
+                    completion.facts.snapshot(),
+                    completion.latency,
+                    completion.transport,
+                    &completion.content,
+                    None,
+                    stream_sink,
+                )
+                .await
+            }
+        };
+    }
+
+    let outcome = tokio::time::timeout(timeout, async {
+        let mut stream = completion_upstream
+            .complete_internal_stream(command.upstream_route.clone(), &credential, &request)
+            .await?;
+        let ping_latency_millis = stream.latency.upstream_connect_millis;
+        if let Some(sink) = stream_sink {
+            sink.emit_stage(
+                "connected",
+                started.elapsed().as_millis() as u64,
+                ping_latency_millis,
+            )
+            .await;
+        }
+        let mut raw_body = Vec::new();
+        let mut sse_buffer = Vec::new();
+        let mut streamed_text = String::new();
+        let mut first_content_latency_millis: Option<u64> = None;
+        let mut emitted_thinking = false;
+        let mut emitted_streaming = false;
+        let is_sse = stream
+            .content_type
+            .as_deref()
+            .is_some_and(|ct| ct.to_ascii_lowercase().contains("text/event-stream"));
+        while let Some(chunk_result) = stream.chunks.next().await {
+            let chunk = match chunk_result {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    return Ok(Err((
+                        error,
+                        ping_latency_millis,
+                        stream.facts.snapshot(),
+                        stream.latency,
+                        stream.transport,
+                    )));
+                }
+            };
+            raw_body.extend_from_slice(&chunk);
+            if !is_sse {
+                continue;
+            }
+            sse_buffer.extend_from_slice(&chunk);
+            while let Some((event, consumed)) = next_sse_event(&sse_buffer) {
+                sse_buffer.drain(..consumed);
+                let parsed = extract_sse_monitor_event(&event, inbound_operation);
+                if parsed.thinking && !emitted_thinking && !emitted_streaming {
+                    emitted_thinking = true;
+                    if let Some(sink) = stream_sink {
+                        sink.emit_stage(
+                            "thinking",
+                            started.elapsed().as_millis() as u64,
+                            ping_latency_millis,
+                        )
+                        .await;
+                    }
+                }
+                if !parsed.text.is_empty() {
+                    let elapsed = started.elapsed().as_millis() as u64;
+                    if first_content_latency_millis.is_none() {
+                        first_content_latency_millis = Some(elapsed);
+                    }
+                    if !emitted_streaming {
+                        emitted_streaming = true;
+                        if let Some(sink) = stream_sink {
+                            sink.emit_stage("streaming", elapsed, ping_latency_millis)
+                                .await;
+                        }
+                    }
+                    streamed_text.push_str(&parsed.text);
+                    if let Some(sink) = stream_sink {
+                        sink.emit_delta(&parsed.text, elapsed).await;
+                    }
+                }
+            }
+        }
+        if is_sse && !sse_buffer.is_empty() {
+            let parsed = extract_sse_monitor_event(&sse_buffer, inbound_operation);
+            if !parsed.text.is_empty() {
+                let elapsed = started.elapsed().as_millis() as u64;
+                if first_content_latency_millis.is_none() {
+                    first_content_latency_millis = Some(elapsed);
+                }
+                streamed_text.push_str(&parsed.text);
+                if let Some(sink) = stream_sink {
+                    sink.emit_delta(&parsed.text, elapsed).await;
+                }
+            }
+        }
+        let mut latency = stream.latency;
+        if latency
+            .attested_worker_upstream_first_chunk_latency_millis
+            .is_none()
+        {
+            latency.attested_worker_upstream_first_chunk_latency_millis =
+                first_content_latency_millis;
+        }
+        Ok(Ok((
+            stream.facts.snapshot(),
+            latency,
+            stream.transport,
+            raw_body,
+            streamed_text,
+            first_content_latency_millis,
+        )))
+    })
     .await;
-    match completion {
-        Err(_) => RouteMonitorResult {
-            usage: None,
-            latency: None,
-            transport: None,
-            service_tier: None,
-            upstream_response_model: None,
-            status: "error".to_string(),
-            latency_millis: started.elapsed().as_millis() as u64,
-            first_content_latency_millis: 0,
-            ping_latency_millis: None,
+
+    match outcome {
+        Err(_) => timeout_result(started),
+        Ok(Err(error)) => failed_result(started, &error, None),
+        Ok(Ok(Err((error, ping_latency_millis, facts, latency, transport)))) => {
+            let mut result = failed_result(started, &error, ping_latency_millis);
+            result.usage = Some(facts.usage());
+            result.latency = Some(latency);
+            result.transport = transport;
+            result.service_tier = facts.service_tier().map(str::to_string);
+            result.upstream_response_model = facts.response_model().map(str::to_string);
+            result
+        }
+        Ok(Ok(Ok((
+            facts,
+            latency,
+            transport,
+            raw_body,
+            streamed_text,
+            first_content_latency_millis,
+        )))) => {
+            if !streamed_text.is_empty() {
+                finalize_text_result(
+                    started,
+                    policy,
+                    &command,
+                    facts,
+                    latency,
+                    transport,
+                    streamed_text,
+                    first_content_latency_millis,
+                )
+            } else {
+                let raw_text = String::from_utf8_lossy(&raw_body).into_owned();
+                finalize_buffered_completion(
+                    started,
+                    policy,
+                    &command,
+                    &request,
+                    facts,
+                    latency,
+                    transport,
+                    &raw_text,
+                    first_content_latency_millis,
+                    stream_sink,
+                )
+                .await
+            }
+        }
+    }
+}
+
+fn timeout_result(started: Instant) -> RouteMonitorResult {
+    RouteMonitorResult {
+        usage: None,
+        latency: None,
+        transport: None,
+        service_tier: None,
+        upstream_response_model: None,
+        status: "error".to_string(),
+        latency_millis: started.elapsed().as_millis() as u64,
+        first_content_latency_millis: 0,
+        ping_latency_millis: None,
+        error_identity: Some(local_error_identity(
+            crate::domain::error::AttestedWorkerApiStatus::RouteMonitorTimedOut,
+        )),
+        failure: Some(ErrorClassifier::classify_status(
+            crate::domain::error::AttestedWorkerApiStatus::RouteMonitorTimedOut,
+            String::new(),
+        )),
+        upstream_error_code: None,
+        response_excerpt: String::new(),
+        upstream_status_code: None,
+        upstream_body: String::new(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn finalize_buffered_completion(
+    started: Instant,
+    policy: &crate::domain::worker_runtime_policy::ProbePolicy,
+    command: &RouteMonitorCommand,
+    request: &InternalCompletionRequest,
+    facts: crate::domain::upstream_facts::UpstreamFactsSnapshot,
+    latency: primerouter_trust::UsageReceiptLatencyMetrics,
+    transport: Option<primerouter_trust::UsageReceiptTransport>,
+    raw_body: &str,
+    observed_first_content_ms: Option<u64>,
+    stream_sink: Option<&dyn RouteMonitorStreamSink>,
+) -> RouteMonitorResult {
+    let latency_millis = started.elapsed().as_millis() as u64;
+    let ping_latency_millis = latency.upstream_connect_millis;
+    let first_content_latency_millis = observed_first_content_ms
+        .or(latency.attested_worker_upstream_first_chunk_latency_millis)
+        .or(latency.attested_worker_upstream_headers_latency_millis)
+        .unwrap_or(latency_millis);
+    let provider =
+        crate::infrastructure::provider::endpoints::provider_id_for_code(&command.llm_provider_code)
+            .unwrap_or(ProviderId::Compatible);
+    let response_text: Option<String> = match crate::infrastructure::compatibility::invoke_typed_owned::<
+        AuxObserve,
+    >(
+        request.request(),
+        ObserveOpInput::AccountProbe {
+            provider,
+            kind: AccountProbeKind::ResponseText {
+                body: raw_body.to_string(),
+            },
+        },
+    ) {
+        Ok(ObserveOpOutput::AccountText { text }) => text,
+        Ok(_) => None,
+        Err(error) => {
+            let mut result = failed_result(started, &error, ping_latency_millis);
+            result.usage = Some(facts.usage());
+            result.latency = Some(latency);
+            result.transport = transport;
+            result.service_tier = facts.service_tier().map(str::to_string);
+            result.upstream_response_model = facts.response_model().map(str::to_string);
+            return result;
+        }
+    };
+    let Some(response_text) = response_text else {
+        let excerpt = truncate(raw_body, policy.response_excerpt_chars);
+        return RouteMonitorResult {
+            usage: Some(facts.usage()),
+            latency: Some(latency),
+            transport,
+            service_tier: facts.service_tier().map(str::to_string),
+            upstream_response_model: facts.response_model().map(str::to_string),
+            status: "failed".to_string(),
+            latency_millis,
+            first_content_latency_millis,
+            ping_latency_millis,
             error_identity: Some(local_error_identity(
-                crate::domain::error::AttestedWorkerApiStatus::RouteMonitorTimedOut,
+                crate::domain::error::AttestedWorkerApiStatus::RouteMonitorResponseTextMissing,
             )),
             failure: Some(ErrorClassifier::classify_status(
-                crate::domain::error::AttestedWorkerApiStatus::RouteMonitorTimedOut,
+                crate::domain::error::AttestedWorkerApiStatus::RouteMonitorResponseTextMissing,
                 String::new(),
             )),
             upstream_error_code: None,
-            response_excerpt: String::new(),
+            response_excerpt: excerpt,
             upstream_status_code: None,
             upstream_body: String::new(),
-        },
-        Ok(Err(error)) => failed_result(started, &error, None),
-        Ok(Ok(completion)) => {
-            let facts = completion.facts.snapshot();
-            let latency_millis = started.elapsed().as_millis() as u64;
-            let ping_latency_millis = completion.latency.upstream_connect_millis;
-            let first_content_latency_millis = completion
-                .latency
-                .attested_worker_upstream_first_chunk_latency_millis
-                .or(completion
-                    .latency
-                    .attested_worker_upstream_headers_latency_millis)
-                .unwrap_or(latency_millis);
-            let provider = crate::infrastructure::provider::endpoints::provider_id_for_code(
-                &command.llm_provider_code,
-            )
-            .unwrap_or(ProviderId::Compatible);
-            let response_text: Option<String> = match crate::infrastructure::compatibility::invoke_typed_owned::<
-                AuxObserve,
-            >(
-                request.request(),
-                ObserveOpInput::AccountProbe {
-                    provider,
-                    kind: AccountProbeKind::ResponseText {
-                        body: completion.content.clone(),
-                    },
-                },
-            ) {
-                Ok(ObserveOpOutput::AccountText { text }) => text,
-                Ok(_) => None,
-                Err(error) => {
-                    let mut result = failed_result(started, &error, None);
-                    result.usage = Some(facts.usage());
-                    result.latency = Some(completion.latency);
-                    result.transport = completion.transport;
-                    result.service_tier = facts.service_tier().map(str::to_string);
-                    result.upstream_response_model = facts.response_model().map(str::to_string);
-                    return result;
+        };
+    };
+    if let Some(sink) = stream_sink
+        && !response_text.is_empty()
+    {
+        sink.emit_stage("streaming", latency_millis, ping_latency_millis)
+            .await;
+        sink.emit_delta(&response_text, latency_millis).await;
+    }
+    finalize_text_result(
+        started,
+        policy,
+        command,
+        facts,
+        latency,
+        transport,
+        response_text,
+        Some(first_content_latency_millis),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finalize_text_result(
+    started: Instant,
+    policy: &crate::domain::worker_runtime_policy::ProbePolicy,
+    command: &RouteMonitorCommand,
+    facts: crate::domain::upstream_facts::UpstreamFactsSnapshot,
+    latency: primerouter_trust::UsageReceiptLatencyMetrics,
+    transport: Option<primerouter_trust::UsageReceiptTransport>,
+    response_text: String,
+    observed_first_content_ms: Option<u64>,
+) -> RouteMonitorResult {
+    let latency_millis = started.elapsed().as_millis() as u64;
+    let ping_latency_millis = latency.upstream_connect_millis;
+    let first_content_latency_millis = observed_first_content_ms
+        .or(latency.attested_worker_upstream_first_chunk_latency_millis)
+        .or(latency.attested_worker_upstream_headers_latency_millis)
+        .unwrap_or(latency_millis);
+    let excerpt = truncate(&response_text, policy.response_excerpt_chars);
+    if !contains_expected_answer(&response_text, &command.expected) {
+        return RouteMonitorResult {
+            usage: Some(facts.usage()),
+            latency: Some(latency),
+            transport,
+            service_tier: facts.service_tier().map(str::to_string),
+            upstream_response_model: facts.response_model().map(str::to_string),
+            status: "failed".to_string(),
+            latency_millis,
+            first_content_latency_millis,
+            ping_latency_millis,
+            error_identity: Some(local_error_identity(
+                crate::domain::error::AttestedWorkerApiStatus::RouteMonitorChallengeMismatch,
+            )),
+            failure: Some(ErrorClassifier::classify_status(
+                crate::domain::error::AttestedWorkerApiStatus::RouteMonitorChallengeMismatch,
+                String::new(),
+            )),
+            upstream_error_code: None,
+            response_excerpt: excerpt,
+            upstream_status_code: None,
+            upstream_body: String::new(),
+        };
+    }
+    RouteMonitorResult {
+        usage: Some(facts.usage()),
+        latency: Some(latency),
+        transport,
+        service_tier: facts.service_tier().map(str::to_string),
+        upstream_response_model: facts.response_model().map(str::to_string),
+        status: if ping_latency_millis
+            .is_some_and(|connect| connect >= policy.degraded_threshold_ms)
+        {
+            "degraded"
+        } else {
+            "operational"
+        }
+        .to_string(),
+        latency_millis,
+        first_content_latency_millis,
+        ping_latency_millis,
+        error_identity: None,
+        failure: None,
+        upstream_error_code: None,
+        response_excerpt: excerpt,
+        upstream_status_code: None,
+        upstream_body: String::new(),
+    }
+}
+
+struct ParsedSseMonitorEvent {
+    text: String,
+    thinking: bool,
+}
+
+fn next_sse_event(buffer: &[u8]) -> Option<(Vec<u8>, usize)> {
+    let lf = buffer
+        .windows(2)
+        .position(|part| part == b"\n\n")
+        .map(|index| (index, 2_usize));
+    let crlf = buffer
+        .windows(4)
+        .position(|part| part == b"\r\n\r\n")
+        .map(|index| (index, 4_usize));
+    let (index, delimiter_len) = match (lf, crlf) {
+        (Some(a), Some(b)) => if a.0 <= b.0 { a } else { b },
+        (Some(a), None) => a,
+        (None, Some(b)) => b,
+        (None, None) => return None,
+    };
+    Some((buffer[..index].to_vec(), index + delimiter_len))
+}
+
+fn extract_sse_monitor_event(
+    event: &[u8],
+    inbound_operation: AttestedWorkerProviderEndpoint,
+) -> ParsedSseMonitorEvent {
+    let text = String::from_utf8_lossy(event);
+    let data = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("data:").map(str::trim_start))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let trimmed = data.trim();
+    if trimmed.is_empty() || trimmed == "[DONE]" {
+        return ParsedSseMonitorEvent {
+            text: String::new(),
+            thinking: false,
+        };
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return ParsedSseMonitorEvent {
+            text: String::new(),
+            thinking: false,
+        };
+    };
+    match inbound_operation {
+        AttestedWorkerProviderEndpoint::ClaudeMessages => {
+            let event_type = value.get("type").and_then(serde_json::Value::as_str);
+            if event_type == Some("content_block_delta") {
+                let delta_type = value
+                    .pointer("/delta/type")
+                    .and_then(serde_json::Value::as_str);
+                if delta_type == Some("text_delta") {
+                    let piece = value
+                        .pointer("/delta/text")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    return ParsedSseMonitorEvent {
+                        text: piece,
+                        thinking: false,
+                    };
                 }
-            };
-            let excerpt = response_text
-                .as_deref()
-                .map(|text| truncate(text, policy.response_excerpt_chars))
-                .unwrap_or_else(|| truncate(&completion.content, policy.response_excerpt_chars));
-            let Some(response_text) = response_text else {
-                return RouteMonitorResult {
-                    usage: Some(facts.usage()), latency: Some(completion.latency), transport: completion.transport,
-                    service_tier: facts.service_tier().map(str::to_string), upstream_response_model: facts.response_model().map(str::to_string),
-                    status: "failed".to_string(),
-                    latency_millis,
-                    first_content_latency_millis,
-                    ping_latency_millis,
-                    error_identity: Some(local_error_identity(
-                        crate::domain::error::AttestedWorkerApiStatus::RouteMonitorResponseTextMissing,
-                    )),
-                    failure: Some(ErrorClassifier::classify_status(
-                        crate::domain::error::AttestedWorkerApiStatus::RouteMonitorResponseTextMissing,
-                        String::new(),
-                    )),
-                    upstream_error_code: None,
-                    response_excerpt: excerpt,
-                    upstream_status_code: None,
-                    upstream_body: String::new(),
-                };
-            };
-            if !contains_expected_answer(&response_text, &command.expected) {
-                return RouteMonitorResult {
-                    usage: Some(facts.usage()), latency: Some(completion.latency), transport: completion.transport,
-                    service_tier: facts.service_tier().map(str::to_string), upstream_response_model: facts.response_model().map(str::to_string),
-                    status: "failed".to_string(),
-                    latency_millis,
-                    first_content_latency_millis,
-                    ping_latency_millis,
-                    error_identity: Some(local_error_identity(
-                        crate::domain::error::AttestedWorkerApiStatus::RouteMonitorChallengeMismatch,
-                    )),
-                    failure: Some(ErrorClassifier::classify_status(
-                        crate::domain::error::AttestedWorkerApiStatus::RouteMonitorChallengeMismatch,
-                        String::new(),
-                    )),
-                    upstream_error_code: None,
-                    response_excerpt: excerpt,
-                    upstream_status_code: None,
-                    upstream_body: String::new(),
-                };
-            }
-            RouteMonitorResult {
-                usage: Some(facts.usage()),
-                latency: Some(completion.latency),
-                transport: completion.transport,
-                service_tier: facts.service_tier().map(str::to_string),
-                upstream_response_model: facts.response_model().map(str::to_string),
-                status: if ping_latency_millis
-                    .is_some_and(|connect| connect >= policy.degraded_threshold_ms)
-                {
-                    "degraded"
-                } else {
-                    "operational"
+                if delta_type == Some("thinking_delta") {
+                    return ParsedSseMonitorEvent {
+                        text: String::new(),
+                        thinking: true,
+                    };
                 }
-                .to_string(),
-                latency_millis,
-                first_content_latency_millis,
-                ping_latency_millis,
-                error_identity: None,
-                failure: None,
-                upstream_error_code: None,
-                response_excerpt: excerpt,
-                upstream_status_code: None,
-                upstream_body: String::new(),
+            } else if event_type == Some("content_block_start")
+                && value
+                    .pointer("/content_block/type")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("thinking")
+            {
+                return ParsedSseMonitorEvent {
+                    text: String::new(),
+                    thinking: true,
+                };
             }
         }
+        AttestedWorkerProviderEndpoint::OpenAiChatCompletions => {
+            let mut piece = String::new();
+            let mut thinking = false;
+            if let Some(choices) = value.get("choices").and_then(serde_json::Value::as_array) {
+                for choice in choices {
+                    if let Some(content) = choice
+                        .pointer("/delta/content")
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        piece.push_str(content);
+                    }
+                    if choice
+                        .pointer("/delta/reasoning_content")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|s| !s.is_empty())
+                        || choice
+                            .pointer("/delta/reasoning")
+                            .and_then(serde_json::Value::as_str)
+                            .is_some_and(|s| !s.is_empty())
+                    {
+                        thinking = true;
+                    }
+                }
+            }
+            return ParsedSseMonitorEvent {
+                text: piece,
+                thinking,
+            };
+        }
+        _ => {
+            let event_type = value.get("type").and_then(serde_json::Value::as_str);
+            if event_type == Some("response.output_text.delta") {
+                let piece = value
+                    .get("delta")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                return ParsedSseMonitorEvent {
+                    text: piece,
+                    thinking: false,
+                };
+            }
+            if matches!(
+                event_type,
+                Some("response.reasoning_summary_text.delta" | "response.reasoning_text.delta")
+            ) {
+                return ParsedSseMonitorEvent {
+                    text: String::new(),
+                    thinking: true,
+                };
+            }
+        }
+    }
+    ParsedSseMonitorEvent {
+        text: String::new(),
+        thinking: false,
     }
 }
 
@@ -279,7 +684,7 @@ fn monitor_request(
             let mut body = serde_json::json!({
                 "model": command.model,
                 "max_tokens": 256,
-                "stream": false,
+                "stream": true,
                 "messages": [{
                     "role": "user",
                     "content": command.prompt,
@@ -293,7 +698,7 @@ fn monitor_request(
         AttestedWorkerProviderEndpoint::OpenAiChatCompletions => {
             let mut body = serde_json::json!({
                 "model": command.model,
-                "stream": false,
+                "stream": true,
                 "messages": [{
                     "role": "user",
                     "content": command.prompt,
@@ -317,7 +722,7 @@ fn monitor_request(
                 }],
             });
             if !is_compact {
-                body["stream"] = serde_json::json!(false);
+                body["stream"] = serde_json::json!(true);
                 if let Some(effort) = effort {
                     body["reasoning"] = serde_json::json!({ "effort": effort.as_str() });
                 }
@@ -363,7 +768,7 @@ fn monitor_request(
         request.reasoning_policy_json = String::new();
         request.public_contract = primerouter_public_api::baseline_public_contract();
         request.admitted_public_request = None;
-        request.client_response_stream = false;
+        request.client_response_stream = !is_compact;
         request.server_completion_policy = Some(ServerCompletionPolicy {
             instructions,
             max_output_tokens: Some(256),

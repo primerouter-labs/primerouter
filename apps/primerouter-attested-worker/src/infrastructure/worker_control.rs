@@ -7,7 +7,9 @@ use crate::application::oauth_refresh::{
     RefreshPartnerOAuthCredentialCommand, RefreshPartnerOAuthCredentialOutcome,
     refresh_partner_oauth_credential,
 };
-use crate::application::route_monitor::{RouteMonitorCommand, run_route_monitor};
+use crate::application::route_monitor::{
+    RouteMonitorCommand, RouteMonitorStreamSink, run_route_monitor,
+};
 use crate::domain::credential::PartnerCredentialFence;
 use crate::domain::error::{
     AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
@@ -44,6 +46,59 @@ struct WorkerProbeProgress {
     sender: mpsc::Sender<WorkerControlEvent>,
     config: AttestedWorkerConfig,
     request_id: String,
+}
+
+impl RouteMonitorStreamSink for WorkerProbeProgress {
+    fn emit_stage<'a>(
+        &'a self,
+        stage: &'a str,
+        elapsed_millis: u64,
+        ping_latency_millis: Option<u64>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let event =
+                primerouter_proto::attested_worker_coordinator::WorkerRouteMonitorStreamEvent {
+                    request_id: self.request_id.clone(),
+                    event_type: "stage".to_string(),
+                    stage: stage.to_string(),
+                    text: String::new(),
+                    elapsed_millis,
+                    ping_latency_millis: ping_latency_millis.unwrap_or_default(),
+                };
+            let _ = self
+                .sender
+                .send(worker_event(
+                    &self.config,
+                    ControlEvent::RouteMonitorEvent(event),
+                ))
+                .await;
+        })
+    }
+
+    fn emit_delta<'a>(
+        &'a self,
+        text: &'a str,
+        elapsed_millis: u64,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            let event =
+                primerouter_proto::attested_worker_coordinator::WorkerRouteMonitorStreamEvent {
+                    request_id: self.request_id.clone(),
+                    event_type: "delta".to_string(),
+                    stage: String::new(),
+                    text: text.to_string(),
+                    elapsed_millis,
+                    ping_latency_millis: 0,
+                };
+            let _ = self
+                .sender
+                .send(worker_event(
+                    &self.config,
+                    ControlEvent::RouteMonitorEvent(event),
+                ))
+                .await;
+        })
+    }
 }
 impl crate::ports::probe_progress::ProbeProgress for WorkerProbeProgress {
     fn report<'a>(
@@ -374,7 +429,7 @@ async fn execute_maintenance(
     account_probe: SharedPartnerLlmAccountProbePort,
     status_reporter: SharedPartnerLlmAccountStatusReporter,
     completion_upstream: SharedCompletionUpstreamPort,
-    progress: &dyn crate::ports::probe_progress::ProbeProgress,
+    progress: &WorkerProbeProgress,
     enclave_attested_worker: &crate::domain::enclave_attested_worker::EnclaveAttestedWorker,
 ) -> WorkerPartnerLlmAccountMaintenanceResult {
     let started = std::time::Instant::now();
@@ -508,6 +563,7 @@ async fn execute_maintenance(
                     expected: request.monitor_expected.clone(),
                     api_mode: request.monitor_api_mode.clone(),
                 },
+                Some(progress),
             )
             .await;
             let receipt = enclave_attested_worker.sign_connection_test_receipt_json(serde_json::json!({

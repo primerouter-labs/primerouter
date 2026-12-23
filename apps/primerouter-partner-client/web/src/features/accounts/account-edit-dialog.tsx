@@ -125,7 +125,7 @@ function AccountEditDialogContent({
   const [proxyTestingIds, setProxyTestingIds] = useState<Set<string>>(new Set());
   const [proxyTestResults, setProxyTestResults] = useState<Record<string, PartnerProxyProbeResult>>({});
   const [proxyBatchTesting, setProxyBatchTesting] = useState(false);
-  const providerName = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, t);
+  const providerName = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, t, row.remote?.llmProviderName);
   const channelName = channelDisplayNameFromCatalog(row, providerChannels);
   const configuredProxy = proxies.find((proxy) => proxy.proxyId === proxyId) ?? null;
   const effectiveProxy = resolveEffectiveProxy(proxyId === "direct" ? null : proxyId, proxies);

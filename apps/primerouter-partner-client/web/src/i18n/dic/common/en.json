@@ -42,5 +42,7 @@
   "operationRecentFailure": "Most recent failure",
   "copy": "Copy",
   "copyModelId": "Copy model ID",
-  "copied": "Copied"
+  "copied": "Copied",
+  "searchModelPlaceholder": "Search by model name or ID...",
+  "noMatchingModels": "No matching models"
 }

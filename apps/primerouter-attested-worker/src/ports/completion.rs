@@ -249,6 +249,13 @@ pub(crate) trait CompletionUpstreamPort: Send + Sync + 'static {
         credential: &'a StoredPartnerCredential,
         request: &'a InternalCompletionRequest,
     ) -> CompletionUpstreamFuture<'a>;
+
+    fn complete_internal_stream<'a>(
+        &'a self,
+        route: AttestedWorkerUpstreamRoute,
+        credential: &'a StoredPartnerCredential,
+        request: &'a InternalCompletionRequest,
+    ) -> CompletionUpstreamStreamFuture<'a>;
 }
 
 pub(crate) type SharedCompletionUpstreamPort = Arc<dyn CompletionUpstreamPort>;

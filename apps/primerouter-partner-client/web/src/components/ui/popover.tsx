@@ -160,6 +160,7 @@ type PopoverContentProps = React.HTMLAttributes<HTMLDivElement> & {
   align?: PopoverAlign;
   sideOffset?: number;
   collisionPadding?: number;
+  container?: HTMLElement | null;
 };
 
 function computePopoverPosition(
@@ -245,6 +246,7 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
       align = "start",
       sideOffset = 6,
       collisionPadding = 12,
+      container,
       style,
       onClick,
       children,
@@ -256,16 +258,18 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
     const [position, setPosition] = React.useState<{
       left: number;
       top: number;
+      triggerWidth: number;
       resolvedSide: PopoverSide;
       ready: boolean;
-    }>({ left: 0, top: 0, resolvedSide: side, ready: false });
+    }>({ left: 0, top: 0, triggerWidth: 0, resolvedSide: side, ready: false });
 
     const updatePosition = React.useCallback(() => {
       const triggerEl = triggerRef.current;
       const contentEl = contentRef.current;
       if (!triggerEl || !contentEl) return;
+      const triggerRect = triggerEl.getBoundingClientRect();
       const next = computePopoverPosition(
-        triggerEl.getBoundingClientRect(),
+        triggerRect,
         contentEl.getBoundingClientRect(),
         side,
         align,
@@ -276,9 +280,10 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
         current.ready
         && current.left === next.left
         && current.top === next.top
+        && current.triggerWidth === triggerRect.width
         && current.resolvedSide === next.resolvedSide
           ? current
-          : { ...next, ready: true }
+          : { ...next, triggerWidth: triggerRect.width, ready: true }
       );
     }, [align, collisionPadding, contentRef, side, sideOffset, triggerRef]);
 
@@ -329,7 +334,8 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
       };
 
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.isComposing) {
+          event.preventDefault();
           event.stopPropagation();
           setOpen(false);
           triggerRef.current?.focus();
@@ -337,10 +343,10 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
       };
 
       document.addEventListener("pointerdown", handlePointerDown, true);
-      document.addEventListener("keydown", handleKeyDown);
+      window.addEventListener("keydown", handleKeyDown, true);
       return () => {
         document.removeEventListener("pointerdown", handlePointerDown, true);
-        document.removeEventListener("keydown", handleKeyDown);
+        window.removeEventListener("keydown", handleKeyDown, true);
       };
     }, [open, setOpen, contentRef, triggerRef]);
 
@@ -365,8 +371,9 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
           left: position.left,
           top: position.top,
           visibility: position.ready ? "visible" : "hidden",
+          "--popover-trigger-width": `${position.triggerWidth}px`,
           ...style
-        }}
+        } as React.CSSProperties}
         className={cn(
           "z-[110] max-w-[calc(100vw-1.5rem)] select-text rounded-md border bg-popover text-xs leading-5 text-popover-foreground shadow-lg outline-none",
           className
@@ -375,7 +382,7 @@ export const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentPro
       >
         {children}
       </div>,
-      document.body
+      container ?? document.body
     );
   }
 );

@@ -42,5 +42,7 @@
   "operationRecentFailure": "Последняя ошибка",
   "copy": "Копировать",
   "copyModelId": "Копировать ID модели",
-  "copied": "Скопировано"
+  "copied": "Скопировано",
+  "searchModelPlaceholder": "Поиск по названию или ID модели...",
+  "noMatchingModels": "Подходящих моделей нет"
 }

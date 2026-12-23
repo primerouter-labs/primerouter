@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Play, Server, XCircle } from "lucide-react";
 import {
   PartnerWebApiError,
   partnerLlmAccountConnectionTestOptions,
-  testPartnerLlmAccountConnection,
+  streamPartnerLlmAccountConnectionTest,
   type PartnerLlmAccountConnectionTestOptions,
   type PartnerLlmAccountConnectionTestResult,
   type PartnerLlmAccountLifecycleView
@@ -13,6 +13,7 @@ import { Button } from "../../components/ui/button";
 import { CopyTextButton } from "../../components/ui/copy-text-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../../components/ui/dialog";
 import { ModelIdCopy } from "../../components/ui/model-id-copy";
+import { ModelPicker } from "../../components/ui/model-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import {
   accountStatusValueLabel,
@@ -57,16 +58,26 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
   const [loading, setLoading] = useState(false);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<PartnerLlmAccountConnectionTestResult | null>(null);
+  const [streamStage, setStreamStage] = useState<string | null>(null);
+  const [streamedText, setStreamedText] = useState("");
+  const [livePingLatencyMillis, setLivePingLatencyMillis] = useState<number | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const outputRef = useRef<HTMLPreElement | null>(null);
 
   useEffect(() => {
     if (!registrationId) return;
     let active = true;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     setLoading(true);
     setOptions(null);
     setResult(null);
+    setStreamStage(null);
+    setStreamedText("");
+    setLivePingLatencyMillis(null);
     setOptionsError(null);
     setError(null);
     setRefreshError(null);
@@ -92,8 +103,16 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
     };
   }, [registrationId]);
+
+  useEffect(() => {
+    if (outputRef.current) {
+      outputRef.current.scrollTop = outputRef.current.scrollHeight;
+    }
+  }, [streamedText]);
 
   const modelGroups = useMemo(
     () => groupModelsByEffortVariant(options?.models ?? []),
@@ -108,15 +127,46 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
 
   async function runTest() {
     if (!model || !apiMode || testing) return;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setTesting(true);
     setResult(null);
+    setStreamStage("queued");
+    setStreamedText("");
+    setLivePingLatencyMillis(null);
     setError(null);
     setRefreshError(null);
     try {
-      setResult(await testPartnerLlmAccountConnection(registrationId, model, apiMode));
+      const nextResult = await streamPartnerLlmAccountConnectionTest(
+        registrationId,
+        model,
+        apiMode,
+        {
+          signal: controller.signal,
+          onStage: (event) => {
+            setStreamStage(event.stage);
+            if (event.pingLatencyMillis != null) {
+              setLivePingLatencyMillis(event.pingLatencyMillis);
+            }
+          },
+          onDelta: (event) => {
+            setStreamStage("streaming");
+            setStreamedText((current) => current + event.text);
+          },
+          onResult: (finalResult) => {
+            setResult(finalResult);
+          },
+        }
+      );
+      setResult(nextResult);
     } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
       setError(displayApiErrorMessage(cause));
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       try {
         await onUpdated();
       } catch (cause) {
@@ -126,20 +176,32 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
     }
   }
 
-  const provider = llmProviderLabel(requireLlmProviderCode(row.llmProviderCode), t, providerChannels);
+  const provider = row.remote.llmProviderName?.trim()
+    || llmProviderLabel(requireLlmProviderCode(row.llmProviderCode), t, providerChannels);
   const authStatus = effectiveAuthStatus(row);
   const workerLoad = workerCredentialLoadStatus(row, t);
   const workerStatus = workerRuntimeStatus(row, t);
   const failure = optionsError
     ? t("accounts:connectionTestOptionsFailedOutput", { reason: optionsError })
     : error;
+  const stageStatusLabel = streamStage === "streaming"
+    ? t("accounts:connectionTestStageStreaming")
+    : streamStage === "thinking"
+      ? t("accounts:connectionTestStageThinking")
+      : streamStage === "connected"
+        ? t("accounts:connectionTestStageConnected")
+        : streamStage === "connecting"
+          ? t("accounts:connectionTestStageConnecting")
+          : streamStage === "queued"
+            ? t("accounts:connectionTestStageQueued")
+            : t("accounts:connectionTestRunning");
   const statusLabel = loading ? t("accounts:connectionTestOptionsLoading")
     : optionsError ? t("accounts:connectionTestOptionsFailed")
-    : testing ? t("accounts:connectionTestRunning")
+    : testing ? stageStatusLabel
     : result ? t(result.successful ? "accounts:connectionTestSucceeded" : "accounts:connectionTestFailed")
     : error ? t("accounts:connectionTestRequestFailed")
     : t("accounts:connectionTestReady");
-  const excerpt = result?.responseExcerpt?.trim();
+  const excerpt = result?.responseExcerpt?.trim() || streamedText.trim();
   const failedResult = result && !result.successful ? result : null;
   const failedErrorCode = cleanText(failedResult?.errorCode);
   const failedBizCode = failedResult?.bizCode ?? null;
@@ -197,9 +259,11 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
       || failedUnclassified
     )
   );
+  const displayStreamText = testing && streamedText ? streamedText : null;
   const output = failedResult
     ? [failedHeadline, excerpt].filter(Boolean).join("\n\n")
-    : excerpt || (testing ? t("accounts:connectionTestRunningOutput") : t("accounts:connectionTestReadyOutput"));
+    : displayStreamText ?? (excerpt || (testing ? t("accounts:connectionTestRunningOutput") : t("accounts:connectionTestReadyOutput")));
+  const displayedPingLatencyMillis = result?.pingLatencyMillis ?? livePingLatencyMillis;
 
   return (
     <Dialog open onOpenChange={(open) => !open && !testing && onClose()}>
@@ -244,37 +308,27 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid min-w-0 gap-1.5 text-xs font-medium">
               <span>{t("accounts:connectionTestModel")}</span>
-              <Select
+              <ModelPicker
                 value={selectedGroup?.key ?? ""}
                 onValueChange={(groupKey) => {
                   const nextGroup = modelGroups.find((group) => group.key === groupKey);
                   if (nextGroup) setModel(nextGroup.defaultVariant.model);
                 }}
+                options={modelGroups.map((group) => ({
+                  value: group.key,
+                  displayName: group.displayName,
+                  modelId: group.modelId,
+                  subtitle: group.aggregated
+                    ? group.variants.map((variant) => effortLevelLabel(variant.effortVariant?.effort ?? "")).join(" · ")
+                    : undefined,
+                  keywords: group.variants.map((variant) => variant.model).join(" "),
+                }))}
+                placeholder={t("accounts:connectionTestSelectModel")}
+                searchPlaceholder={t("common:searchModelPlaceholder")}
+                emptyLabel={t("common:noMatchingModels")}
+                ariaLabel={t("accounts:connectionTestModel")}
                 disabled={loading || testing || !options}
-              >
-                <SelectTrigger aria-label={t("accounts:connectionTestModel")}>
-                  <SelectValue placeholder={t("accounts:connectionTestSelectModel")}>
-                    {selectedGroup ? selectedGroup.displayName : undefined}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {modelGroups.map((group) => (
-                    <SelectItem key={group.key} value={group.key}>
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate font-medium">{group.displayName}</span>
-                        <span className="flex flex-wrap items-center gap-1 text-[11px] font-normal text-muted-foreground">
-                          <code className="font-mono">{group.modelId}</code>
-                          {group.aggregated ? (
-                            <span>
-                              · {group.variants.map((variant) => effortLevelLabel(variant.effortVariant?.effort ?? "")).join(" · ")}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
               {selectedGroup ? (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
                   <ModelIdCopy
@@ -344,7 +398,12 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
             {failure ? (
               <div className="flex gap-2 text-red-300"><AlertCircle className="mt-1 size-4 shrink-0" /><span className="whitespace-pre-line break-words">{failure}</span></div>
             ) : (
-              <pre className="whitespace-pre-wrap break-words font-mono">{output}</pre>
+              <pre ref={outputRef} className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono">
+                {output}
+                {testing && streamedText ? (
+                  <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-400 align-middle" />
+                ) : null}
+              </pre>
             )}
           </div>
 
@@ -442,7 +501,7 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><Server className="size-3.5" />{t("accounts:connectionTestPrompt")}: "hi"</span>
             {result ? <span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5" />{t("accounts:connectionTestTotalLatency")}: {result.latencyMillis} ms</span> : null}
-            {result?.pingLatencyMillis != null ? <span>{t("accounts:connectionTestPingLatency")}: {result.pingLatencyMillis} ms</span> : null}
+            {displayedPingLatencyMillis != null ? <span>{t("accounts:connectionTestPingLatency")}: {displayedPingLatencyMillis} ms</span> : null}
             {result ? <span>{t("accounts:connectionTestFirstContentLatency")}: {result.firstContentLatencyMillis} ms</span> : null}
           </div>
         </div>

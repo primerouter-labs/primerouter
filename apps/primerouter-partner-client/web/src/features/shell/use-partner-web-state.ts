@@ -100,6 +100,7 @@ type RefreshOptions = {
 
 type RemotePartnerState = {
   generation: number;
+  metadataEpoch: number;
   nextLifecycleRows: PartnerLlmAccountLifecycleSnapshot | null;
   nextEvents: PartnerLlmAccountEventView[];
   nextLlmProviderChannelTree: LlmProviderChannelTreeView[];
@@ -225,12 +226,14 @@ export function usePartnerWebState({
 
   async function readRemotePartnerState(session = partnerSessionRef.current): Promise<RemotePartnerState> {
     const generation = ++lifecycleGeneration.current;
+    const epoch = metadataEpoch.current;
     if (session?.isOrgPartnerKey) {
       const [snapshot, events, channels, customChannels] = await Promise.all([
         readLifecycleSnapshot(), readPartnerLlmAccountEvents(), providerChannelTree(), listOrgCustomChannels(),
       ]);
       return {
         generation,
+        metadataEpoch: epoch,
         nextLifecycleRows: snapshot,
         nextEvents: events,
         nextLlmProviderChannelTree: organizationAccountCatalog(channels, customChannels, _t("byok:sourceCustom")),
@@ -248,6 +251,7 @@ export function usePartnerWebState({
     ]);
     return {
       generation,
+      metadataEpoch: epoch,
       nextLifecycleRows,
       nextEvents,
       nextLlmProviderChannelTree: metadata.channels,
@@ -257,6 +261,10 @@ export function usePartnerWebState({
   }
 
   function applyRemotePartnerState(remoteState: RemotePartnerState) {
+    if (remoteState.metadataEpoch !== metadataEpoch.current) return;
+    setPartnerLlmAccountEvents(remoteState.nextEvents.slice(0, MAX_PARTNER_LLM_ACCOUNT_EVENTS));
+    setLlmProviderChannels(remoteState.nextLlmProviderChannelTree);
+    setPrivateSpaces(remoteState.nextPrivateSpaces);
     if (remoteState.generation !== lifecycleGeneration.current) return;
     if (remoteState.nextLifecycleRows) {
       applyLifecycleRows(remoteState.nextLifecycleRows);
@@ -264,9 +272,6 @@ export function usePartnerWebState({
       lifecycleProjection.current = emptyAccountLifecycleProjection();
       setLifecycleRows([]);
     }
-    setPartnerLlmAccountEvents(remoteState.nextEvents.slice(0, MAX_PARTNER_LLM_ACCOUNT_EVENTS));
-    setLlmProviderChannels(remoteState.nextLlmProviderChannelTree);
-    setPrivateSpaces(remoteState.nextPrivateSpaces);
     setLifecycleError(remoteState.nextLifecycleError);
   }
 

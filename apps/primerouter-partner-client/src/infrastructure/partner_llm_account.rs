@@ -13,7 +13,8 @@ pub(crate) use service::{
     list_partner_private_spaces, load_partner_account_inventory,
     partner_llm_account_connection_test_options, query_account_deletions,
     recheck_partner_llm_account, refresh_partner_llm_account_token,
-    refresh_partner_llm_account_usage, reset_account_benefits, test_partner_llm_account_connection,
+    refresh_partner_llm_account_usage, reset_account_benefits,
+    stream_partner_llm_account_connection_test, test_partner_llm_account_connection,
     update_partner_llm_account_private_spaces, update_partner_llm_account_profile,
     set_worker_deployment, update_partner_llm_account_routing,
 };

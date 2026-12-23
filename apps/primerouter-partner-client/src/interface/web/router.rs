@@ -238,6 +238,10 @@ pub fn router(state: PartnerWebState) -> Router {
             post(test_partner_llm_account_connection),
         )
         .route(
+            "/api/partner-llm-accounts/:account_id/connection-test/stream",
+            post(stream_partner_llm_account_connection_test),
+        )
+        .route(
             "/api/partner-llm-accounts/:account_id/usage/refresh",
             post(refresh_remote_partner_llm_account_usage),
         )
@@ -1715,6 +1719,82 @@ async fn test_partner_llm_account_connection(
         )
     })
     .await
+}
+
+async fn stream_partner_llm_account_connection_test(
+    Extension(PartnerRequestContext {
+        config,
+        account_use_cases,
+        ..
+    }): Extension<PartnerRequestContext>,
+    Path(account_id): Path<String>,
+    Json(request): Json<PartnerLlmAccountConnectionTestRequest>,
+) -> Result<Sse<impl futures_util::Stream<Item = Result<Event, std::convert::Infallible>>>, ApiError>
+{
+    let prep_config = config.clone();
+    let prep_account_id = account_id.clone();
+    let (account_purpose, normalized_request) = task::spawn_blocking(move || {
+        account_service::prepare_partner_llm_account_connection_test(
+            &account_use_cases,
+            &prep_config,
+            &prep_account_id,
+            request,
+        )
+    })
+    .await
+    .map_err(ApiError::task_join_failed)?
+    .map_err(ApiError::from)?;
+
+    let (open_tx, open_rx) =
+        tokio::sync::oneshot::channel::<Result<(), super::error::PartnerWebError>>();
+    let (event_tx, event_rx) = tokio::sync::mpsc::channel::<Result<Event, std::convert::Infallible>>(64);
+    task::spawn_blocking(move || {
+        let mut open_tx = Some(open_tx);
+        let outcome = crate::infrastructure::partner_llm_account::stream_partner_llm_account_connection_test(
+            &config,
+            account_id.trim(),
+            &account_purpose,
+            &normalized_request,
+            || {
+                if let Some(tx) = open_tx.take() {
+                    let _ = tx.send(Ok(()));
+                }
+            },
+            |name, data| {
+                let event = Event::default().event(name).data(data);
+                event_tx.blocking_send(Ok(event)).is_ok()
+            },
+        );
+        if let Err(error) = outcome {
+            if let Some(tx) = open_tx.take() {
+                let _ = tx.send(Err(super::error::PartnerWebError::from(error)));
+            } else {
+                let payload = serde_json::json!({
+                    "errorCode": error.error_code(),
+                    "bizCode": error.biz_code(),
+                    "httpCode": error.http_code(),
+                    "message": error.to_string(),
+                });
+                let _ = event_tx.blocking_send(Ok(Event::default()
+                    .event("error")
+                    .data(payload.to_string())));
+            }
+        }
+    });
+
+    match open_rx.await {
+        Ok(Ok(())) => {
+            let stream = tokio_stream::wrappers::ReceiverStream::new(event_rx);
+            Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+        }
+        Ok(Err(error)) => Err(ApiError::from(error)),
+        Err(_) => Err(ApiError::from(super::error::PartnerWebError::from(
+            crate::domain::error::PartnerClientError::new(
+                crate::domain::error::PartnerClientApiStatus::RelayHttpRequestFailed,
+                "connection test stream closed before starting",
+            ),
+        ))),
+    }
 }
 
 async fn export_accounts(

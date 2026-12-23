@@ -81,10 +81,17 @@ impl AttestedWorkerCompletionUpstreamAdapter {
                 },
             ));
         }
-        let request =
+        let mut request =
             crate::application::observation::observe_sync("request.configuration_bind", || {
                 crate::infrastructure::compatibility::bind_request(completion)
             })?;
+        if request.selected_account().is_none() {
+            let upstream_operation =
+                crate::infrastructure::provider::dispatch::resolve_upstream_operation(
+                    credential, &request,
+                )?;
+            request.bind_account(credential, upstream_operation);
+        }
         let http_client = prepare_client(
             &self.config,
             self.relay_channel.clone(),

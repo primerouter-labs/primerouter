@@ -1416,7 +1416,7 @@ fn write_completion_sse_stream_body(
     opened: &mut crate::application::provider_api::RelayCompletionOpenedStream,
     inbound_operation: InboundOperation,
     idle_timeout: Duration,
-    keepalive: Option<CompletionSseKeepalive>,
+    keepalive: CompletionSseKeepalive,
     client_disconnected: &mut bool,
     mut history_body: Option<&mut Vec<u8>>,
 ) -> UserClientResult<CompletionSseTerminal> {
@@ -1430,14 +1430,16 @@ fn write_completion_sse_stream_body(
                     .with_request_id(&opened.request_id)
                     .with_anthropic(inbound_operation == InboundOperation::ClaudeMessages)
             });
-    let mut claude_keepalive_state = ClaudeKeepaliveState::default();
+    let mut keepalive_state = SseKeepaliveState::default();
     let mut last_relay_frame_at = Instant::now();
+    let mut wrote_any_body_chunk = false;
     for bytes in std::mem::take(&mut opened.prefetched_body_chunks) {
         if let Some(history_body) = history_body.as_deref_mut() {
             history_body.extend_from_slice(&bytes);
         }
-        if keepalive == Some(CompletionSseKeepalive::ClaudeCodeNoop) {
-            claude_keepalive_state.observe(&bytes);
+        keepalive_state.observe(&bytes);
+        if !bytes.is_empty() {
+            wrote_any_body_chunk = true;
         }
         write_chunked_response_chunk_if_connected(stream, &bytes, client_disconnected);
     }
@@ -1477,8 +1479,9 @@ fn write_completion_sse_stream_body(
             if let Some(history_body) = history_body.as_deref_mut() {
                 history_body.extend_from_slice(&bytes);
             }
-            if keepalive == Some(CompletionSseKeepalive::ClaudeCodeNoop) {
-                claude_keepalive_state.observe(&bytes);
+            keepalive_state.observe(&bytes);
+            if !bytes.is_empty() {
+                wrote_any_body_chunk = true;
             }
             write_chunked_response_chunk_if_connected(stream, &bytes, client_disconnected);
         }
@@ -1493,6 +1496,11 @@ fn write_completion_sse_stream_body(
                 receipt_json,
             );
         }
+    }
+    if !wrote_any_body_chunk
+        && let Some(bytes) = keepalive_state.keepalive_event(keepalive)
+    {
+        write_chunked_response_chunk_if_connected(stream, &bytes, client_disconnected);
     }
     loop {
         if *client_disconnected {
@@ -1519,9 +1527,7 @@ fn write_completion_sse_stream_body(
             )
             .with_response_write_failure(200, true));
         }
-        let wait_timeout = keepalive
-            .map(|_| crate::application::provider_api::OPENAI_SSE_KEEPALIVE_INTERVAL)
-            .unwrap_or(idle_timeout);
+        let wait_timeout = crate::application::provider_api::SSE_KEEPALIVE_INTERVAL;
         match opened.relay_stream.recv_frame_or_timeout(wait_timeout)? {
             RelayCompletionFrameRead::Frame(frame) => {
                 last_relay_frame_at = Instant::now();
@@ -1542,9 +1548,7 @@ fn write_completion_sse_stream_body(
                             if let Some(history_body) = history_body.as_deref_mut() {
                                 history_body.extend_from_slice(&bytes);
                             }
-                            if keepalive == Some(CompletionSseKeepalive::ClaudeCodeNoop) {
-                                claude_keepalive_state.observe(&bytes);
-                            }
+                            keepalive_state.observe(&bytes);
                             write_chunked_response_chunk_if_connected(
                                 stream,
                                 &bytes,
@@ -1613,12 +1617,7 @@ fn write_completion_sse_stream_body(
                         ),
                     ));
                 }
-                if let Some(bytes) = keepalive.and_then(|mode| match mode {
-                    CompletionSseKeepalive::OpenAiComment => Some(b":\n\n".to_vec()),
-                    CompletionSseKeepalive::ClaudeCodeNoop => {
-                        claude_keepalive_state.keepalive_event()
-                    }
-                }) {
+                if let Some(bytes) = keepalive_state.keepalive_event(keepalive) {
                     write_chunked_response_chunk_if_connected(stream, &bytes, client_disconnected);
                 }
             }
@@ -1726,12 +1725,12 @@ fn flush_directory_response_tail(
 }
 
 #[derive(Default)]
-struct ClaudeKeepaliveState {
+struct SseKeepaliveState {
     buffer: Vec<u8>,
-    active_block: Option<(u64, &'static str, &'static str)>,
+    seen_message_start: bool,
 }
 
-impl ClaudeKeepaliveState {
+impl SseKeepaliveState {
     fn observe(&mut self, bytes: &[u8]) {
         self.buffer.extend_from_slice(bytes);
         while let Some((event, consumed)) =
@@ -1742,22 +1741,26 @@ impl ClaudeKeepaliveState {
         }
     }
 
-    fn keepalive_event(&self) -> Option<Vec<u8>> {
+    fn keepalive_event(&self, mode: CompletionSseKeepalive) -> Option<Vec<u8>> {
         if !self.buffer.is_empty() {
             return None;
         }
-        if let Some((index, delta_type, field)) = self.active_block {
-            return Some(
-                format!(
-                    "event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":{index},\"delta\":{{\"type\":\"{delta_type}\",\"{field}\":\"\"}}}}\n\n"
-                )
-                .into_bytes(),
-            );
+        match mode {
+            CompletionSseKeepalive::Comment => Some(b":\n\n".to_vec()),
+            CompletionSseKeepalive::AnthropicPing => {
+                if self.seen_message_start {
+                    Some(b"event: ping\ndata: {\"type\":\"ping\"}\n\n".to_vec())
+                } else {
+                    Some(b":\n\n".to_vec())
+                }
+            }
         }
-        Some(b"event: ping\ndata: {\"type\":\"ping\"}\n\n".to_vec())
     }
 
     fn observe_event(&mut self, event: &[u8]) {
+        if self.seen_message_start {
+            return;
+        }
         let text = String::from_utf8_lossy(event);
         let data = text
             .lines()
@@ -1767,43 +1770,8 @@ impl ClaudeKeepaliveState {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&data) else {
             return;
         };
-        let event_type = value.get("type").and_then(serde_json::Value::as_str);
-        let index = value
-            .get("index")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0);
-        match event_type {
-            Some("content_block_start") => {
-                self.active_block = match value
-                    .pointer("/content_block/type")
-                    .and_then(serde_json::Value::as_str)
-                {
-                    Some("text") => Some((index, "text_delta", "text")),
-                    Some("tool_use") => Some((index, "input_json_delta", "partial_json")),
-                    Some("thinking") => Some((index, "thinking_delta", "thinking")),
-                    _ => None,
-                };
-            }
-            Some("content_block_delta") => {
-                self.active_block = match value
-                    .pointer("/delta/type")
-                    .and_then(serde_json::Value::as_str)
-                {
-                    Some("text_delta") => Some((index, "text_delta", "text")),
-                    Some("input_json_delta") => Some((index, "input_json_delta", "partial_json")),
-                    Some("thinking_delta") => Some((index, "thinking_delta", "thinking")),
-                    _ => self.active_block,
-                };
-            }
-            Some("content_block_stop")
-                if self
-                    .active_block
-                    .is_some_and(|(active, _, _)| active == index) =>
-            {
-                self.active_block = None;
-            }
-            Some("message_stop" | "error") => self.active_block = None,
-            _ => {}
+        if value.get("type").and_then(serde_json::Value::as_str) == Some("message_start") {
+            self.seen_message_start = true;
         }
     }
 }
