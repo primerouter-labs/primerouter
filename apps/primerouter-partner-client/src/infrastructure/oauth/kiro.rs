@@ -276,13 +276,22 @@ pub fn poll_kiro_device_auth(
     let expires_in = token.expires_in.max(60);
     let expires_at = now_unix().saturating_add(expires_in);
     let expires_rfc3339 = rfc3339_from_unix(expires_at);
-    let usage_identity =
-        fetch_kiro_usage_identity(&http, &token.access_token, &session.api_region, None);
     let kiro_provider = if session.start_url.contains("view.awsapps.com") {
         "BuilderId"
     } else {
         "Enterprise"
     };
+    let discovered_profile_arn = if kiro_provider == "Enterprise" {
+        discover_kiro_enterprise_profile_arn(&http, &token.access_token, &session.region)
+    } else {
+        None
+    };
+    let usage_identity = fetch_kiro_usage_identity(
+        &http,
+        &token.access_token,
+        &session.api_region,
+        discovered_profile_arn.as_deref(),
+    );
 
     let auth_json_value = json!({
         "type": "kiro",
@@ -375,8 +384,6 @@ pub fn import_kiro_credential(
                 let refresh_token = non_empty_string(token.refresh_token).unwrap_or(content);
                 let expires_in = token.expires_in.max(60);
                 let expires_at = now_unix().saturating_add(expires_in);
-                let usage_identity =
-                    fetch_kiro_usage_identity(&http, &token.access_token, &api_region, None);
                 let start_url = request
                     .start_url
                     .as_deref()
@@ -388,6 +395,17 @@ pub fn import_kiro_credential(
                 } else {
                     "Enterprise"
                 };
+                let discovered_profile_arn = if kiro_provider == "Enterprise" {
+                    discover_kiro_enterprise_profile_arn(&http, &token.access_token, &region)
+                } else {
+                    None
+                };
+                let usage_identity = fetch_kiro_usage_identity(
+                    &http,
+                    &token.access_token,
+                    &api_region,
+                    discovered_profile_arn.as_deref(),
+                );
                 let auth_json_value = json!({
                     "type": "kiro",
                     "accessToken": token.access_token,
@@ -823,6 +841,24 @@ fn resolve_kiro_auth_object(
         }
     }
 
+    let is_enterprise_idc = {
+        let auth_method = json_str(object, &["authMethod", "auth_method"]);
+        let kiro_provider = json_str(object, &["kiroProvider", "provider"]);
+        let start_url = json_str(object, &["startUrl", "start_url"]);
+        let idc = auth_method.as_deref().is_some_and(is_idc_auth_method)
+            || (json_str(object, &["clientId", "client_id"]).is_some()
+                && json_str(object, &["clientSecret", "client_secret"]).is_some());
+        idc && (kiro_provider
+            .as_deref()
+            .is_some_and(|p| p.eq_ignore_ascii_case("Enterprise"))
+            || start_url
+                .as_deref()
+                .is_some_and(|u| !u.contains("view.awsapps.com")))
+    };
+    if !access_token.is_empty() && profile_arn.is_none() && is_enterprise_idc {
+        profile_arn = discover_kiro_enterprise_profile_arn(http, &access_token, &region);
+    }
+
     let usage_identity = if !access_token.is_empty() && (email.is_none() || user_id.is_none()) {
         fetch_kiro_usage_identity(http, &access_token, &api_region, profile_arn.as_deref())
     } else {
@@ -931,52 +967,171 @@ struct KiroUsageIdentity {
     profile_arn: Option<String>,
 }
 
+fn kiro_management_regions(preferred_region: &str) -> [&'static str; 2] {
+    if preferred_region.trim().starts_with("eu-") {
+        ["eu-central-1", "us-east-1"]
+    } else {
+        ["us-east-1", "eu-central-1"]
+    }
+}
+
+fn kiro_arn_region(arn: &str) -> Option<&str> {
+    let region = arn.split(':').nth(3)?.trim();
+    if matches!(region, "us-east-1" | "eu-central-1") {
+        Some(region)
+    } else {
+        None
+    }
+}
+
+fn discover_kiro_enterprise_profile_arn(
+    http: &Client,
+    access_token: &str,
+    auth_region: &str,
+) -> Option<String> {
+    let mut selected: Option<String> = None;
+    for region in kiro_management_regions(auth_region) {
+        let mut aws_json = false;
+        let mut next_token = String::new();
+        for _ in 0..10 {
+            let (url, content_type, amz_target, payload) = if aws_json {
+                let mut body = json!({ "maxResults": 10 });
+                if !next_token.is_empty() {
+                    body["nextToken"] = json!(next_token);
+                }
+                (
+                    format!("https://management.{region}.kiro.dev/"),
+                    "application/x-amz-json-1.0",
+                    Some("AmazonCodeWhispererService.ListAvailableProfiles"),
+                    body,
+                )
+            } else {
+                let body = if next_token.is_empty() {
+                    json!({})
+                } else {
+                    json!({ "nextToken": next_token })
+                };
+                (
+                    format!("https://management.{region}.kiro.dev/listAvailableProfiles"),
+                    "application/json",
+                    None,
+                    body,
+                )
+            };
+            let mut req = http
+                .post(&url)
+                .bearer_auth(access_token)
+                .header("Content-Type", content_type)
+                .json(&payload);
+            if let Some(target) = amz_target {
+                req = req.header("x-amz-target", target);
+            }
+            let Ok(resp) = req.send() else {
+                break;
+            };
+            if !aws_json
+                && next_token.is_empty()
+                && matches!(resp.status().as_u16(), 404 | 405)
+            {
+                aws_json = true;
+                continue;
+            }
+            if !resp.status().is_success() {
+                break;
+            }
+            let Ok(body) = resp.json::<Value>() else {
+                break;
+            };
+            if let Some(profiles) = body.get("profiles").and_then(Value::as_array) {
+                for profile in profiles {
+                    let Some(arn) = profile
+                        .get("arn")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
+                    else {
+                        continue;
+                    };
+                    if kiro_arn_region(arn) != Some(region) {
+                        continue;
+                    }
+                    if let Some(existing) = selected.as_deref()
+                        && existing != arn
+                    {
+                        return None;
+                    }
+                    selected = Some(arn.to_string());
+                }
+            }
+            match body
+                .get("nextToken")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+            {
+                Some(next) if next != next_token => next_token = next.to_string(),
+                _ => break,
+            }
+        }
+    }
+    selected
+}
+
 fn fetch_kiro_usage_identity(
     http: &Client,
     access_token: &str,
     api_region: &str,
     profile_arn: Option<&str>,
 ) -> KiroUsageIdentity {
-    let mut url = format!(
-        "https://q.{api_region}.amazonaws.com/getUsageLimits?origin=AI_EDITOR&resourceType=AGENTIC_REQUEST"
-    );
-    if let Some(arn) = profile_arn.map(str::trim).filter(|v| !v.is_empty()) {
-        url.push_str("&profileArn=");
-        url.push_str(&super::util::encode_query(&[("", arn)]).trim_start_matches('='));
+    let trimmed_arn = profile_arn.map(str::trim).filter(|v| !v.is_empty());
+    let region = trimmed_arn
+        .and_then(kiro_arn_region)
+        .unwrap_or_else(|| if api_region.trim().starts_with("eu-") { "eu-central-1" } else { "us-east-1" });
+    let mut query = String::from("origin=AI_EDITOR&resourceType=AGENTIC_REQUEST&isEmailRequired=true");
+    if let Some(arn) = trimmed_arn {
+        query.push_str("&profileArn=");
+        query.push_str(&super::util::encode_query(&[("", arn)]).trim_start_matches('='));
     }
-    let Ok(resp) = http.get(&url).bearer_auth(access_token).send() else {
-        return KiroUsageIdentity {
-            profile_arn: profile_arn.map(str::to_string),
-            ..Default::default()
+    let urls = [
+        format!("https://management.{region}.kiro.dev/getUsageLimits?{query}"),
+        format!("https://q.{region}.amazonaws.com/getUsageLimits?{query}"),
+    ];
+    for url in urls {
+        let Ok(resp) = http.get(&url).bearer_auth(access_token).send() else {
+            continue;
         };
-    };
-    let Ok(body) = resp.json::<Value>() else {
-        return KiroUsageIdentity {
-            profile_arn: profile_arn.map(str::to_string),
-            ..Default::default()
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(body) = resp.json::<Value>() else {
+            continue;
         };
-    };
-    let user_info = body.get("userInfo");
+        let user_info = body.get("userInfo");
+        return KiroUsageIdentity {
+            email: user_info
+                .and_then(|v| v.get("email"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string),
+            user_id: user_info
+                .and_then(|v| v.get("userId"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string),
+            profile_arn: body
+                .get("profileArn")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(str::to_string)
+                .or_else(|| trimmed_arn.map(str::to_string)),
+        };
+    }
     KiroUsageIdentity {
-        email: user_info
-            .and_then(|v| v.get("email"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string),
-        user_id: user_info
-            .and_then(|v| v.get("userId"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string),
-        profile_arn: body
-            .get("profileArn")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string)
-            .or_else(|| profile_arn.map(str::to_string)),
+        profile_arn: trimmed_arn.map(str::to_string),
+        ..Default::default()
     }
 }
 

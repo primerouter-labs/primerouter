@@ -2329,7 +2329,7 @@ fn is_blocked_download_host(url: &Url) -> bool {
             {
                 return addrs
                     .into_iter()
-                    .any(|addr| primerouter_transport::ssrf::is_blocked_ip(addr.ip()));
+                    .any(|addr| primerouter_transport::ssrf::is_blocked_client_resolved_ip(addr.ip()));
             }
             false
         }

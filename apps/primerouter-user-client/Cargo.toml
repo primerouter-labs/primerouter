@@ -1,6 +1,6 @@
 [package]
 name = "primerouter-user-client"
-version = "1.0.1"
+version = "1.0.2"
 edition.workspace = true
 license.workspace = true
 default-run = "primerouter-user-client"

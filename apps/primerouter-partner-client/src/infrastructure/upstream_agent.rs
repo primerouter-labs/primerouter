@@ -657,7 +657,7 @@ async fn connect_partner_target(
             )
         })?;
         let validated_addrs =
-            primerouter_transport::ssrf::resolve_and_validate_public_host_port(
+            primerouter_transport::ssrf::resolve_and_validate_client_host_port(
                 &open.target_host,
                 target_port,
             )
@@ -666,7 +666,7 @@ async fn connect_partner_target(
                 let status = if error.code()
                     == primerouter_transport::error::TransportErrorCode::UpstreamSsrfAddressBlocked
                 {
-                    PartnerClientApiStatus::TeeTrustPolicyDenied
+                    PartnerClientApiStatus::UpstreamTargetResolutionFailed
                 } else {
                     PartnerClientApiStatus::UpstreamTargetConnectionFailed
                 };
