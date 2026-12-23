@@ -81,7 +81,7 @@ PrimeRouter разделяет **маршрутизацию** и **работу 
 
 ### Использование моделей (User Client)
 
-1. Скачайте **User Client** на [primerouter.com/ru/primerouter/downloads](https://primerouter.com/ru/primerouter/downloads) (настольное приложение, автономный CLI `primerouter-cli serve` или Docker Compose).
+1. Скачайте **User Client** на [primerouter.com/ru/primerouter/downloads](https://primerouter.com/ru/primerouter/downloads) (настольное приложение, автономный CLI `primerouter-cli serve` или [Docker / Docker Compose](deploy/docker-compose/README.md)).
 2. Создайте **Platform User Key** на сайте, войдите с ним в User Client и сохраните политику маршрутизации (адрес по умолчанию: `http://127.0.0.1:18000`). Клиент не перехватывает системный трафик — он обслуживает только запросы к этому локальному адресу.
 3. Откройте раздел **Локальные агенты** в User Client и подключите **Codex**, **Claude Code** или **Claude Desktop** в один клик (клиент автоматически запишет внутренний локальный токен или запустит изолированный экземпляр Codex App / Claude Code, не затрагивая официальный вход), либо укажите локальный шлюз вручную в любом совместимом инструменте или SDK со своим Platform User Key:
    - OpenAI SDK / Codex: `http://127.0.0.1:18000/v1` (Chat Completions, Responses, Responses WebSocket, Models, Images)
@@ -96,7 +96,7 @@ curl http://127.0.0.1:18000/v1/responses \
 
 ### Подключение аккаунтов (Partner Client)
 
-1. Установите **Partner Client** (настольное приложение, автономный CLI `primerouter-partner-cli` на `http://127.0.0.1:18090` или Docker Compose) и войдите с Partner API Key.
+1. Установите **Partner Client** (настольное приложение, автономный CLI `primerouter-partner-cli` на `http://127.0.0.1:18090` или [Docker / Docker Compose](deploy/docker-compose/README.md)) и войдите с Partner API Key.
 2. Импортируйте аккаунты или синхронизируйте локальный вход официального CLI — после локальной проверки учётные данные шифруются напрямую для аттестованных Worker.
 3. Настройте ценовые множители, лимиты и область поставки (общий рынок или приватные комнаты), затем включите планирование.
 

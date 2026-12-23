@@ -81,7 +81,7 @@ PrimeRouter 的做法是把**业务调度**和**明文执行**彻底拆开：
 
 ### 使用模型（User Client）
 
-1. 前往 [primerouter.com/zh/primerouter/downloads](https://primerouter.com/zh/primerouter/downloads) 下载 **User Client**（桌面托盘版、独立命令行 `primerouter-cli serve` 或 Docker Compose）。
+1. 前往 [primerouter.com/zh/primerouter/downloads](https://primerouter.com/zh/primerouter/downloads) 下载 **User Client**（桌面托盘版、独立命令行 `primerouter-cli serve` 或 [Docker / Docker Compose](deploy/docker-compose/README.md)）。
 2. 在网站创建 **Platform User Key**，登录 User Client 并保存路由策略（默认监听 `http://127.0.0.1:18000`）。客户端不会接管系统全局流量，只处理主动发往这个本地地址的请求。
 3. 在 User Client 打开 **本机 Agent**，一键连接 **Codex**、**Claude Code** 或 **Claude Desktop**（自动写入仅供本机使用的内部连接凭据，也支持独立启动隔离版 Codex App / Claude Code，不影响原有官方登录），也可以用 Platform User Key 将任意兼容工具 / SDK 手动指向本地地址：
    - OpenAI SDK / Codex：`http://127.0.0.1:18000/v1`（支持 Chat Completions、Responses、Responses WebSocket、Models、图像接口）
@@ -96,7 +96,7 @@ curl http://127.0.0.1:18000/v1/responses \
 
 ### 供号接入（Partner Client）
 
-1. 安装 **Partner Client**（桌面版、独立命令行 `primerouter-partner-cli`，默认监听 `http://127.0.0.1:18090`，或 Docker Compose），使用 Partner API Key 登录。
+1. 安装 **Partner Client**（桌面版、独立命令行 `primerouter-partner-cli`，默认监听 `http://127.0.0.1:18090`，或 [Docker / Docker Compose](deploy/docker-compose/README.md)），使用 Partner API Key 登录。
 2. 导入托管账号或同步本机官方 CLI 登录态；客户端在本地验证 Worker 身份后，将凭据端到端加密送入 Worker 内存。
 3. 配好报价倍率、并发与风控保护、以及供应范围（公开市场或私有房间），开启调度即可。
 

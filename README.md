@@ -81,7 +81,7 @@ To keep the trust boundary explicit, here are the real trade-offs and the pieces
 
 ### Using Models (User Client)
 
-1. Download **User Client** from [primerouter.com/en/primerouter/downloads](https://primerouter.com/en/primerouter/downloads) (Desktop tray app, standalone CLI `primerouter-cli serve`, or Docker Compose).
+1. Download **User Client** from [primerouter.com/en/primerouter/downloads](https://primerouter.com/en/primerouter/downloads) (Desktop tray app, standalone CLI `primerouter-cli serve`, or [Docker / Docker Compose](deploy/docker-compose/README.md)).
 2. Create a **Platform User Key** on the website, sign in to User Client with it, and save a routing policy (default local endpoint: `http://127.0.0.1:18000`). Clients never hijack system traffic; they only serve requests sent to this local address.
 3. Open **Local Agents** in User Client to connect **Codex**, **Claude Code**, or **Claude Desktop** in one click (automatically writes an internal local-only credential, or launches an isolated Codex App / Claude Code instance without touching your official login), or point any compatible tool/SDK at your local gateway using your Platform User Key:
    - OpenAI SDKs / Codex: `http://127.0.0.1:18000/v1` (Chat Completions, Responses, Responses WebSocket, Models, Images)
@@ -96,7 +96,7 @@ curl http://127.0.0.1:18000/v1/responses \
 
 ### Supplying Accounts (Partner Client)
 
-1. Install **Partner Client** (Desktop app, standalone CLI `primerouter-partner-cli` on `http://127.0.0.1:18090`, or Docker Compose) and sign in with your Partner API Key.
+1. Install **Partner Client** (Desktop app, standalone CLI `primerouter-partner-cli` on `http://127.0.0.1:18090`, or [Docker / Docker Compose](deploy/docker-compose/README.md)) and sign in with your Partner API Key.
 2. Import hosted accounts or sync an official local CLI login. Credentials are encrypted directly to attested Workers after local verification.
 3. Set pricing multipliers, concurrency/rate limits, and supply scope (public market or private rooms), then enable scheduling.
 

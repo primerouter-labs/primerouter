@@ -1,27 +1,12 @@
-name: primerouter-user-client
-
 services:
   user-client:
-    image: ${PRIMEROUTER_IMAGE:?Set PRIMEROUTER_IMAGE to the published Client image}
-    init: true
+    image: ${PRIMEROUTER_IMAGE:-primerouter/primerouter:1.0.1}
+    container_name: primerouter-user-client
     restart: unless-stopped
-    user: "10001:10001"
-    read_only: true
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     ports:
       - "127.0.0.1:${PRIMEROUTER_PORT:-18000}:18000"
     volumes:
-      - type: bind
-        source: /var/lib/primerouter/user-client/data
-        target: /var/lib/primerouter/user-client/data
-    tmpfs:
-      - /tmp:mode=1777,size=64m
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18000/health"]
-      interval: 30s
-      timeout: 3s
-      start_period: 15s
-      retries: 3
+      - primerouter-user-data:/var/lib/primerouter/user-client/data
+
+volumes:
+  primerouter-user-data:
