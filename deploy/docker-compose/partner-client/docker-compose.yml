@@ -1,6 +1,6 @@
 services:
   partner-client:
-    image: ${PRIMEROUTER_IMAGE:-primerouter/primerouter-partner:1.0.3}
+    image: ${PRIMEROUTER_IMAGE:-primerouter/primerouter-partner:1.0.4}
     container_name: primerouter-partner-client
     restart: unless-stopped
     ports:
