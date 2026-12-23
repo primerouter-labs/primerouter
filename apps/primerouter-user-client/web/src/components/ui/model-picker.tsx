@@ -370,6 +370,7 @@ export function ModelPicker({
                       const isSelected = value === option.value;
                       const isActive = activeIndex === idx;
                       const showModelId = Boolean(option.modelId && option.modelId !== option.displayName);
+                      const isRawIdOnly = Boolean(option.modelId && !showModelId);
                       const showSubline = showModelId || Boolean(option.subtitle);
                       return (
                         <button
@@ -390,7 +391,12 @@ export function ModelPicker({
                           )}
                         >
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="truncate text-[13px] font-medium leading-tight">
+                            <span
+                              className={cn(
+                                "truncate font-medium leading-tight",
+                                isRawIdOnly ? "font-mono text-[12px] text-muted-foreground" : "text-[13px]"
+                              )}
+                            >
                               {option.displayName}
                             </span>
                             {showSubline ? (

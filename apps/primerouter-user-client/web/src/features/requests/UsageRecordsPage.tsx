@@ -37,7 +37,7 @@ import type {
   UsageSyncStatus,
 } from "../../shared/api/types";
 import { usageServiceTier, usageServiceTiers } from "./usage-tier";
-import { usageModelNames, usageProviderNames } from "./usage-model-display";
+import { usageModelNames, usageModelOptionNames, usageProviderNames } from "./usage-model-display";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { ModelPicker } from "../../components/ui/model-picker";
@@ -110,6 +110,7 @@ export function UsageRecordsPage({
   const locale = i18n.resolvedLanguage ?? "zh";
   const providerNames = useMemo(() => usageProviderNames(routeOptions), [routeOptions]);
   const modelNames = useMemo(() => usageModelNames(routeOptions), [routeOptions]);
+  const modelOptionNames = useMemo(() => usageModelOptionNames(routeOptions), [routeOptions]);
   const [tab, setTab] = useState("usage");
   const [page, setPage] = useState<UsagePage | null>(null);
   const [query, setQuery] = useState<UsageQuery>({
@@ -499,11 +500,28 @@ export function UsageRecordsPage({
                   onValueChange={(value) => filter("model", value)}
                   triggerClassName="h-9 w-[calc((100%_-_0.5rem)/2)] !min-w-0 text-xs sm:w-56"
                   allOption={{ value: "all", label: t("allModels") }}
-                  options={options.models.map((item) => ({
-                    value: item.id,
-                    displayName: item.label,
-                    modelId: item.id,
-                  }))}
+                  options={options.models
+                    .map((item) => {
+                      const catalogName = modelOptionNames.get(item.id);
+                      const storedName = item.label.trim();
+                      const displayName =
+                        catalogName ||
+                        (storedName && storedName !== item.id ? storedName : item.id);
+                      return {
+                        value: item.id,
+                        displayName,
+                        modelId: item.id,
+                      };
+                    })
+                    .sort((left, right) => {
+                      const leftNamed = left.displayName !== left.modelId ? 0 : 1;
+                      const rightNamed = right.displayName !== right.modelId ? 0 : 1;
+                      if (leftNamed !== rightNamed) return leftNamed - rightNamed;
+                      return left.displayName.localeCompare(right.displayName, undefined, {
+                        sensitivity: "base",
+                        numeric: true,
+                      });
+                    })}
                 />
                 <Picker
                   label={t("serviceTier")}

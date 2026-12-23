@@ -208,6 +208,70 @@ impl ClientApiKeyAccessibleCatalog {
         })
     }
 
+    pub(crate) fn catalog_model_display_names(&self) -> std::collections::BTreeMap<String, String> {
+        let mut names = std::collections::BTreeMap::new();
+        let mut record = |id: &str, display_name: &str, fallback: Option<&str>| {
+            let id = id.trim();
+            if id.is_empty() {
+                return;
+            }
+            let name = display_name.trim();
+            let chosen = if !name.is_empty() && name != id {
+                Some(name)
+            } else {
+                fallback
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty() && *value != id)
+            };
+            if let Some(chosen) = chosen {
+                names.entry(id.to_owned()).or_insert_with(|| chosen.to_owned());
+            }
+        };
+        let record_catalog_model =
+            |record: &mut dyn FnMut(&str, &str, Option<&str>), model: &ClientApiKeyCatalogModel| {
+                let fallback = model
+                    .effort_variant
+                    .as_ref()
+                    .and_then(ClientModelEffortVariant::normalized_display_name);
+                record(&model.model, &model.display_name, fallback);
+                if let Some(variant) = model.effort_variant.as_ref()
+                    && let Some(base_model) = variant.normalized_base_model()
+                    && let Some(base_name) = variant.normalized_display_name()
+                {
+                    record(base_model, base_name, None);
+                }
+            };
+        for provider in &self.providers {
+            for model in &provider.models {
+                record_catalog_model(&mut record, model);
+            }
+            for channel in &provider.channels {
+                for model in &channel.models {
+                    record_catalog_model(&mut record, model);
+                }
+                for plan in &channel.plans {
+                    for model in &plan.models {
+                        record_catalog_model(&mut record, model);
+                    }
+                }
+            }
+        }
+        for model in &self.byok_models {
+            record(
+                &model.model,
+                model.display_name.as_deref().unwrap_or_default(),
+                None,
+            );
+            for agent_model in &model.agent_models {
+                record_catalog_model(&mut record, agent_model);
+            }
+        }
+        for spec in &self.image_model_prices {
+            record(&spec.model, &spec.display_name, None);
+        }
+        names
+    }
+
     // Relay applies workspace permissions before publishing this catalog. Managed providers
     // deliberately omit channels, including for models available only in a private space.
     fn workspace_models(&self) -> Vec<ClientWorkspaceModel> {

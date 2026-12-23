@@ -58,13 +58,21 @@ fn record_usage_option(
     let Some(id) = id.filter(|value| !value.is_empty()) else {
         return;
     };
-    let label = label.unwrap_or_else(|| id.clone());
+    let label = label
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| id.clone());
     match target.entry(id) {
         std::collections::btree_map::Entry::Vacant(slot) => {
             slot.insert(label);
         }
         std::collections::btree_map::Entry::Occupied(mut slot) => {
-            if label >= *slot.get() {
+            let key = slot.key();
+            let current_is_raw = slot.get() == key;
+            let incoming_is_raw = &label == key;
+            if (current_is_raw && !incoming_is_raw)
+                || (current_is_raw == incoming_is_raw && label < *slot.get())
+            {
                 *slot.get_mut() = label;
             }
         }

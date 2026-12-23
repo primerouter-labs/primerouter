@@ -24,17 +24,22 @@ impl ClientUsageService<'_> {
     pub fn options(
         &self,
         config: &ClientServiceConfig,
+        catalog_names: &BTreeMap<String, String>,
         workspace_names: Option<&BTreeMap<String, String>>,
     ) -> UserClientResult<Value> {
         let mut options = self.store.options(&scope(config))?;
-        if let Some(names) = workspace_names {
-            if let Some(models) = options["models"].as_array_mut() {
-                for model in models {
-                    if let Some(name) = model["id"].as_str().and_then(|id| names.get(id)) {
-                        model["label"] = Value::String(name.clone());
-                    }
+        if let Some(models) = options["models"].as_array_mut() {
+            for model in models {
+                if let Some(id) = model["id"].as_str()
+                    && let Some(name) = workspace_names
+                        .and_then(|names| names.get(id))
+                        .or_else(|| catalog_names.get(id))
+                {
+                    model["label"] = Value::String(name.clone());
                 }
             }
+        }
+        if workspace_names.is_some() {
             for field in ["providers", "channels", "privateSpaces"] {
                 options[field] = Value::Array(Vec::new());
             }

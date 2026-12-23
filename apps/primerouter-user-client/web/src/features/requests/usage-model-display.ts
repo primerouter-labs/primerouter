@@ -21,6 +21,25 @@ export function usageModelNames(routes: ClientLocalKeyRouteOption[]): Map<string
   return names;
 }
 
+export function usageModelOptionNames(routes: ClientLocalKeyRouteOption[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const route of routes) {
+    for (const model of route.models) {
+      const display = model.displayName.trim();
+      const base = model.effortVariant?.baseDisplayName?.trim() || "";
+      const name = (display && display !== model.model ? display : "") || (base && base !== model.model ? base : "");
+      if (name && !names.has(model.model)) {
+        names.set(model.model, name);
+      }
+      const baseModel = model.effortVariant?.baseModel?.trim();
+      if (baseModel && base && base !== baseModel && !names.has(baseModel)) {
+        names.set(baseModel, base);
+      }
+    }
+  }
+  return names;
+}
+
 export function usageModelName(record: UsageRecord, names: ReadonlyMap<string, string>): string {
   return record.model.effortVariant?.baseDisplayName?.trim()
     || names.get(JSON.stringify([record.llmProvider?.code, record.model.model]))

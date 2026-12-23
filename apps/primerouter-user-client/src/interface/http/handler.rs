@@ -850,7 +850,16 @@ pub(super) fn handle_routed_connection(
             write_api_ok(stream, usage_service.clients(config)?)
         }
         ("GET", "/_primerouter/client/usage/options") => {
-            write_api_ok(stream, usage_service.options(config, catalog()?.workspace_model_names().as_ref())?)
+            let current_catalog = catalog()?;
+            let catalog_names = current_catalog.catalog_model_display_names();
+            write_api_ok(
+                stream,
+                usage_service.options(
+                    config,
+                    &catalog_names,
+                    current_catalog.workspace_model_names().as_ref(),
+                )?,
+            )
         }
         ("POST", "/_primerouter/client/usage/sync") => {
             let force = query_param(&request.path, "force").as_deref() == Some("true");
