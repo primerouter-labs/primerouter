@@ -50,16 +50,59 @@ import { SessionCheckOverlay } from "../features/access/SessionCheckOverlay";
 import { EnterpriseWorkspacePanel } from "../features/enterprise/EnterpriseWorkspacePanel";
 import { EnterpriseOrgConfirmDialog } from "../features/enterprise/EnterpriseOrgConfirmDialog";
 
+const USER_SESSION_SNAPSHOT_KEY = "user_client_session_snapshot_v1";
+
+function readSessionSnapshot(): ClientSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(USER_SESSION_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ClientSession> | null;
+    if (!parsed?.valid || typeof parsed.userId !== "string" || typeof parsed.apiKeyId !== "string") {
+      return null;
+    }
+    return parsed as ClientSession;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionSnapshot(session: ClientSession | null) {
+  try {
+    if (!session?.valid) {
+      window.sessionStorage.removeItem(USER_SESSION_SNAPSHOT_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(USER_SESSION_SNAPSHOT_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+function clearSessionSnapshot() {
+  try {
+    window.sessionStorage.removeItem(USER_SESSION_SNAPSHOT_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
 export function App() {
   const { t } = useTranslation("app");
+  const initialSessionRef = useRef<ClientSession | null | undefined>(undefined);
+  if (initialSessionRef.current === undefined) {
+    initialSessionRef.current = readSessionSnapshot();
+  }
+  const initialSession = initialSessionRef.current;
   const [activeSection, setActiveSection] = useState<ClientSection>("platformRouting");
   const [editingRouting, setEditingRouting] = useState(false);
-  const [session, setSession] = useState<ClientSession | null | undefined>(undefined);
+  const [session, setSession] = useState<ClientSession | null | undefined>(() => initialSession ?? undefined);
   const [storedUsers, setStoredUsers] = useState<StoredClientUser[]>([]);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [status, setStatus] = useState<ClientConnectionStatus | null>(null);
   const [localKeyRouteOptions, setLocalKeyRouteOptions] = useState<ClientLocalKeyRouteOptions | null>(null);
   const sessionStarted = useRef(false);
+  const sessionRef = useRef<ClientSession | null | undefined>(session);
+  sessionRef.current = session;
   const catalogGeneration = useRef(0);
   const catalogRequest = useRef<Promise<void> | null>(null);
   const [teeTrustStatus, setTeeTrustStatus] = useState<TeeTrustStatus | null>(null);
@@ -71,7 +114,7 @@ export function App() {
   const updateInstallInFlight = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<ClientErrorPresentation | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(() => initialSession !== null);
   const routingSessionKey = session ? `${session.userId}:${session.apiKeyId}` : undefined;
   const enterprise = localKeyRouteOptions?.enterprise;
   const enterpriseOrgId = enterprise?.managedByOrg ? enterprise.orgId?.trim() || "" : "";
@@ -123,6 +166,7 @@ export function App() {
             cause.requestPath !== "/_primerouter/client/policy-sync") {
           void currentClientSession().catch(() => undefined);
         }
+        clearSessionSnapshot();
         resetCatalog();
         setStatus(null);
         setSession(null);
@@ -217,12 +261,16 @@ export function App() {
     setLoginError(null);
     try {
       const nextSession = await currentClientSession();
+      writeSessionSnapshot(nextSession);
       setSession(nextSession);
       await refreshAll(true, false, true);
     } catch (nextError) {
       if (endRejectedSession(nextError)) return;
       if (nextError instanceof ClientApiError && nextError.status === 401) {
+        clearSessionSnapshot();
         setSession(null);
+      } else if (sessionRef.current) {
+        setError(clientErrorPresentation(nextError));
       } else {
         setSession(null);
         setLoginError(clientErrorPresentation(nextError).title);
@@ -276,6 +324,7 @@ export function App() {
     setStatus(null);
     try {
       const nextSession = await loginClientSession(apiKey);
+      writeSessionSnapshot(nextSession);
       setSession(nextSession);
       await refreshAll(false);
     } catch (nextError) {
@@ -288,6 +337,7 @@ export function App() {
   async function logout() {
     await run(async () => {
       await logoutClientSession();
+      clearSessionSnapshot();
       setSession(null);
       setStatus(null);
       resetCatalog();
@@ -302,6 +352,7 @@ export function App() {
     setError(null);
     try {
       await clearLocalClientData();
+      clearSessionSnapshot();
       setSession(null);
       setStatus(null);
       resetCatalog();
@@ -321,6 +372,7 @@ export function App() {
     setStoredUsers([]);
     setStatus(null);
     routing.reset();
+    writeSessionSnapshot(nextSession);
     setSession(nextSession);
     await refreshAll(false);
     setNotice(t("notices.keySwitched"));

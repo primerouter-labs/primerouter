@@ -16,20 +16,28 @@ const TRANSPARENT_WRAPPER_BIZ_CODES = new Set<number>([
   BizCodes.PARTNER_CLIENT_API_KEY_UNAUTHORIZED
 ]);
 
+function resolveFailureText(record: FailureRecord): string {
+  const translated = tryFailureMessage(record)
+    ?? (record.identity.errorCode ? tryDisplayErrorCode(record.identity.errorCode) : null);
+  if (translated) return translated;
+  const raw = record.identity.message?.trim();
+  return raw || failureMessage(i18n.resolvedLanguage, record);
+}
+
 function failureChainMessage(failure: FailureRecord, remoteError?: RemoteErrorIdentity) {
   const concrete = new Set<string>();
   const appendConcrete = (record: FailureRecord) => {
     if (!TRANSPARENT_WRAPPER_BIZ_CODES.has(record.identity.bizCode)) {
-      concrete.add(failureMessage(i18n.resolvedLanguage, record));
+      concrete.add(resolveFailureText(record));
     }
     record.causes?.forEach(appendConcrete);
   };
   appendConcrete(failure);
   if (remoteError && !TRANSPARENT_WRAPPER_BIZ_CODES.has(remoteError.bizCode)) {
-    concrete.add(failureMessage(i18n.resolvedLanguage, { identity: remoteError }));
+    concrete.add(resolveFailureText({ identity: remoteError }));
   }
   if (concrete.size > 0) return [...concrete].join("\n");
-  return failureMessage(i18n.resolvedLanguage, failure);
+  return resolveFailureText(failure);
 }
 
 export function tryDisplayErrorIdentity(identity: { errorCode?: string | null; bizCode?: number | null; params?: ErrorParameters }): string | null {

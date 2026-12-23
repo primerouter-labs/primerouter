@@ -1,4 +1,3 @@
-import { browserFailure } from './browser-status';
 import { requestJson } from "./http";
 import type {
   ClientConnectionStatus,
@@ -109,13 +108,7 @@ export function saveSpeedModes(modes: import("./types").ModelSpeedModes): Promis
 }
 
 export async function getLocalKeyRouteOptions(): Promise<ClientLocalKeyRouteOptions> {
-  const options = await requestJson<ClientLocalKeyRouteOptions>("/_primerouter/client/route-options");
-  if (!Array.isArray(options.routes) || !Array.isArray(options.privateSpaces) || !Array.isArray(options.imageSpecs)
-      || options.routes.some((route) => !Array.isArray(route.models)
-        || (route.sourceType === "PRIVATE_CHANNEL" && !route.privateSpaceId?.trim()))) {
-    throw browserFailure("USER_CLIENT_WEB_API_RESPONSE_ENVELOPE_INVALID");
-  }
-  return options;
+  return requestJson<ClientLocalKeyRouteOptions>("/_primerouter/client/route-options");
 }
 
 export async function listRequestRecords(query: import("./types").DiagnosticQuery): Promise<import("./types").DiagnosticPage> {

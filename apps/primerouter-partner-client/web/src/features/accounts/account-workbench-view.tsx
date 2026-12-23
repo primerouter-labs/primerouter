@@ -37,6 +37,7 @@ type AccountWorkbenchViewProps = {
   usageRefreshingAccountIds: Set<string>;
   accountActionIds: Set<string>;
   busy: boolean;
+  loading?: boolean;
   authenticated: boolean;
   moderationAccountProvisioning: boolean;
   search: string;
@@ -108,6 +109,7 @@ export function AccountWorkbenchView({
   usageRefreshingAccountIds,
   accountActionIds,
   busy,
+  loading = false,
   authenticated,
   moderationAccountProvisioning,
   search,
@@ -250,6 +252,7 @@ export function AccountWorkbenchView({
           proxies={proxies}
           t={t}
           busy={busy}
+          loading={loading}
           authenticated={authenticated}
           showAccountRole={moderationAccountProvisioning || enterpriseMode}
           usageRefreshingAccountIds={usageRefreshingAccountIds}

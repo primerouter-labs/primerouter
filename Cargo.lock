@@ -4979,7 +4979,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "primerouter-agent-context"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "primerouter-compat-contract",
  "quick-xml 0.41.0",
@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-desktop-shell"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "primerouter-error-contract",
  "primerouter-maintenance",
@@ -5120,7 +5120,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-maintenance"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "dirs 6.0.0",
  "fs2",
@@ -5132,7 +5132,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-operations"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "primerouter-error-contract",
  "serde",
@@ -5141,7 +5141,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-partner-client"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "age",
  "async-trait",
@@ -5189,7 +5189,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-partner-desktop"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "async-trait",
  "block2",
@@ -5313,7 +5313,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-update"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64 0.22.1",
  "dunce",
@@ -5337,7 +5337,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-user-client"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5381,7 +5381,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-user-desktop"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "fs2",
  "primerouter-desktop-shell",

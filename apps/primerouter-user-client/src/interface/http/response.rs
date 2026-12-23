@@ -1,4 +1,4 @@
-use primerouter_error_contract::{ErrorContract, FailureRecord, RemoteErrorIdentity};
+use primerouter_error_contract::{ApiStatus, ErrorContract, FailureRecord, RemoteErrorIdentity};
 use primerouter_transport::http::response::{
     write_http_response, write_http_response_with_headers,
     write_http_response_with_headers_without_cors, write_http_response_without_cors,
@@ -217,9 +217,19 @@ pub(super) fn write_api_status_error(
     remote_error: Option<&RemoteErrorIdentity>,
 ) -> UserClientResult<()> {
     let failure = error.failure_record();
+    let http_code = if failure.identity.error_code()
+        == UserClientApiStatus::RelayRemoteRequestRejected.error_code()
+    {
+        remote_error
+            .map(RemoteErrorIdentity::http_code)
+            .filter(|code| (400..=499).contains(code))
+            .unwrap_or_else(|| failure.identity.http_code())
+    } else {
+        failure.identity.http_code()
+    };
     write_json_without_cors(
         stream,
-        failure.identity.http_code(),
+        http_code,
         &ApiFailureResponse {
             success: false,
             failure: &failure,

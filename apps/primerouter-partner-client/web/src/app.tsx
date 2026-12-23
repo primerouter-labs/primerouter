@@ -216,6 +216,7 @@ export function App() {
     partnerSession,
     sessionCheckState,
     sessionCheckError,
+    initialLoading,
     refresh,
     loadInitialStatus,
     refreshPartnerLlmAccountLifecycle,
@@ -370,15 +371,14 @@ export function App() {
       }
       await loginPartnerSession(value);
       setApiKey("");
-      beginSessionCheck();
-      await refresh({ loadRemoteState: false });
+      await loadInitialStatus();
     });
   }
 
   async function switchPartner() {
     await runAction(async () => {
       await logoutPartnerSession();
-      beginSessionCheck();
+      beginSessionCheck("missing");
       await refresh({ loadRemoteState: false });
       navigateToView("accounts", true);
       setNotice(null);
@@ -392,7 +392,7 @@ export function App() {
       setPendingAction(null);
       setAccountEditLifecycleKey(null);
       setAccountPrivateSpacesLifecycleKey(null);
-      beginSessionCheck();
+      beginSessionCheck("missing");
       await refresh({ loadRemoteState: false });
       navigateToView("accounts", true);
       setNotice(null);
@@ -1739,6 +1739,7 @@ export function App() {
         usageRefreshingAccountIds={usageRefreshingAccountIds}
         accountActionIds={accountActionIds}
         busy={busy}
+        loading={initialLoading && accountRows.length === 0 && !lifecycleError}
         authenticated={Boolean(status?.authenticated)}
         moderationAccountProvisioning={moderationAccountProvisioning}
         search={accountSearch}
@@ -1858,7 +1859,14 @@ export function App() {
   }
 
   if (!status) {
-    return renderSessionCheckOverlay();
+    if (sessionCheckState === "networkError" || sessionCheckState === "versionError" || sessionCheckState === "instanceError") {
+      return renderSessionCheckOverlay();
+    }
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground" role="status">
+        <span className="size-6 animate-spin rounded-full border-2 border-current border-t-transparent" />
+      </div>
+    );
   }
 
   if (!status.authenticated || sessionCheckState === "missing" || sessionCheckState === "invalid") {
@@ -1878,10 +1886,6 @@ export function App() {
         onUpdateError={showError}
       />
     );
-  }
-
-  if (["loading", "checking", "checkingVersion", "networkError", "versionError", "instanceError"].includes(sessionCheckState)) {
-    return renderSessionCheckOverlay();
   }
 
   return (

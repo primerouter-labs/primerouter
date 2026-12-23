@@ -119,8 +119,19 @@ impl IntoResponse for ApiError {
                 "Partner Web request failed"
             );
         }
+        let http_code = if self.failure.identity.error_code()
+            == PartnerClientApiStatus::RelayRemoteRequestRejected.error_code()
+        {
+            self.remote_error
+                .as_deref()
+                .map(RemoteErrorIdentity::http_code)
+                .filter(|code| (400..=499).contains(code))
+                .unwrap_or_else(|| self.failure.identity.http_code())
+        } else {
+            self.failure.identity.http_code()
+        };
         (
-            status_code(self.failure.identity.http_code()),
+            status_code(http_code),
             Json(ApiFailureResponse {
                 success: false,
                 failure: self.failure,

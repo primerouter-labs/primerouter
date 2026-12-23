@@ -25,13 +25,26 @@ export type ClientErrorPresentation = {
   diagnostic?: unknown;
 };
 
+function resolveFailureText(failure: FailureRecord | undefined): string {
+  if (!failure?.identity) return failureMessage(i18n.resolvedLanguage, undefined);
+  const translated = errorMessage(i18n.resolvedLanguage, failure.identity.bizCode, failure.params);
+  if (translated) return translated;
+  const raw = failure.identity.message?.trim();
+  return raw || failureMessage(i18n.resolvedLanguage, failure);
+}
+
 export function clientErrorPresentation(error: unknown): ClientErrorPresentation {
   const failure = error instanceof ClientApiError ? error.failure : isFailureRecord(error) ? error : undefined;
+  const remoteError = error instanceof ClientApiError ? error.remoteError : undefined;
   if (!failure) console.error("Client operation failed", error);
-  const title = failureMessage(i18n.resolvedLanguage, failure);
+  const title = resolveFailureText(failure);
+  const detailSources: FailureRecord[] = [...(failure?.causes ?? [])];
+  if (remoteError && remoteError.bizCode !== failure?.identity.bizCode) {
+    detailSources.push({ identity: remoteError });
+  }
   return {
     title,
-    details: [...new Set((failure?.causes ?? []).map(cause => failureMessage(i18n.resolvedLanguage, cause)))].filter(value => value !== title),
+    details: [...new Set(detailSources.map(cause => resolveFailureText(cause)))].filter(value => value !== title),
     diagnostic: error,
   };
 }

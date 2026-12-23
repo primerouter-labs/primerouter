@@ -22,6 +22,10 @@ use super::{
 const DEFAULT_KIRO_REGION: &str = "us-east-1";
 const DEFAULT_BUILDER_ID_START_URL: &str = "https://view.awsapps.com/start";
 const KIRO_DESKTOP_SOCIAL_REFRESH_HOST: &str = "auth.desktop.kiro.dev";
+const KIRO_BUILDER_ID_PROFILE_ARN: &str =
+    "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX";
+const KIRO_SOCIAL_PROFILE_ARN: &str =
+    "arn:aws:codewhisperer:us-east-1:699475941385:profile/EHGA3GRVQMUK";
 
 #[derive(Debug, Clone)]
 struct KiroDeviceSession {
@@ -291,6 +295,7 @@ pub fn poll_kiro_device_auth(
         &token.access_token,
         &session.api_region,
         discovered_profile_arn.as_deref(),
+        (kiro_provider == "BuilderId").then_some(KIRO_BUILDER_ID_PROFILE_ARN),
     );
 
     let auth_json_value = json!({
@@ -405,6 +410,7 @@ pub fn import_kiro_credential(
                     &token.access_token,
                     &api_region,
                     discovered_profile_arn.as_deref(),
+                    (kiro_provider == "BuilderId").then_some(KIRO_BUILDER_ID_PROFILE_ARN),
                 );
                 let auth_json_value = json!({
                     "type": "kiro",
@@ -447,6 +453,7 @@ pub fn import_kiro_credential(
                     &token.access_token,
                     &api_region,
                     token.profile_arn.as_deref(),
+                    Some(KIRO_SOCIAL_PROFILE_ARN),
                 );
                 let profile_arn =
                     non_empty_string(token.profile_arn).or(usage_identity.profile_arn);
@@ -841,26 +848,49 @@ fn resolve_kiro_auth_object(
         }
     }
 
-    let is_enterprise_idc = {
+    let (is_idc, is_enterprise_idc, is_api_key_or_external_idp) = {
         let auth_method = json_str(object, &["authMethod", "auth_method"]);
         let kiro_provider = json_str(object, &["kiroProvider", "provider"]);
         let start_url = json_str(object, &["startUrl", "start_url"]);
-        let idc = auth_method.as_deref().is_some_and(is_idc_auth_method)
-            || (json_str(object, &["clientId", "client_id"]).is_some()
-                && json_str(object, &["clientSecret", "client_secret"]).is_some());
-        idc && (kiro_provider
+        let normalized_method = auth_method
             .as_deref()
-            .is_some_and(|p| p.eq_ignore_ascii_case("Enterprise"))
-            || start_url
+            .map(|value| value.trim().to_ascii_lowercase());
+        let api_key_or_external = matches!(
+            normalized_method.as_deref(),
+            Some("api_key" | "apikey" | "external_idp" | "externalidp" | "azuread" | "entra")
+        ) || json_str(object, &["kiroApiKey", "kiro_api_key"]).is_some();
+        let idc = auth_method.as_deref().is_some_and(is_idc_auth_method)
+            || (!api_key_or_external
+                && json_str(object, &["clientId", "client_id"]).is_some()
+                && json_str(object, &["clientSecret", "client_secret"]).is_some());
+        let enterprise = idc
+            && (kiro_provider
                 .as_deref()
-                .is_some_and(|u| !u.contains("view.awsapps.com")))
+                .is_some_and(|p| p.eq_ignore_ascii_case("Enterprise"))
+                || start_url
+                    .as_deref()
+                    .is_some_and(|u| !u.contains("view.awsapps.com")));
+        (idc, enterprise, api_key_or_external)
     };
     if !access_token.is_empty() && profile_arn.is_none() && is_enterprise_idc {
         profile_arn = discover_kiro_enterprise_profile_arn(http, &access_token, &region);
     }
 
+    let query_fallback_profile_arn = if is_enterprise_idc || is_api_key_or_external_idp {
+        None
+    } else if is_idc {
+        Some(KIRO_BUILDER_ID_PROFILE_ARN)
+    } else {
+        Some(KIRO_SOCIAL_PROFILE_ARN)
+    };
     let usage_identity = if !access_token.is_empty() && (email.is_none() || user_id.is_none()) {
-        fetch_kiro_usage_identity(http, &access_token, &api_region, profile_arn.as_deref())
+        fetch_kiro_usage_identity(
+            http,
+            &access_token,
+            &api_region,
+            profile_arn.as_deref(),
+            query_fallback_profile_arn,
+        )
     } else {
         KiroUsageIdentity::default()
     };
@@ -1081,22 +1111,29 @@ fn fetch_kiro_usage_identity(
     http: &Client,
     access_token: &str,
     api_region: &str,
-    profile_arn: Option<&str>,
+    explicit_profile_arn: Option<&str>,
+    query_fallback_profile_arn: Option<&str>,
 ) -> KiroUsageIdentity {
-    let trimmed_arn = profile_arn.map(str::trim).filter(|v| !v.is_empty());
-    let region = trimmed_arn
-        .and_then(kiro_arn_region)
-        .unwrap_or_else(|| if api_region.trim().starts_with("eu-") { "eu-central-1" } else { "us-east-1" });
-    let mut query = String::from("origin=AI_EDITOR&resourceType=AGENTIC_REQUEST&isEmailRequired=true");
-    if let Some(arn) = trimmed_arn {
+    let explicit_arn = explicit_profile_arn
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let wire_arn = explicit_arn.or_else(|| {
+        query_fallback_profile_arn
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+    });
+    let regions: Vec<&str> = match explicit_arn.and_then(kiro_arn_region) {
+        Some(pinned) => vec![pinned],
+        None => kiro_management_regions(api_region).to_vec(),
+    };
+    let mut query =
+        String::from("origin=AI_EDITOR&resourceType=AGENTIC_REQUEST&isEmailRequired=true");
+    if let Some(arn) = wire_arn {
         query.push_str("&profileArn=");
-        query.push_str(&super::util::encode_query(&[("", arn)]).trim_start_matches('='));
+        query.push_str(super::util::encode_query(&[("", arn)]).trim_start_matches('='));
     }
-    let urls = [
-        format!("https://management.{region}.kiro.dev/getUsageLimits?{query}"),
-        format!("https://q.{region}.amazonaws.com/getUsageLimits?{query}"),
-    ];
-    for url in urls {
+    for region in regions {
+        let url = format!("https://management.{region}.kiro.dev/getUsageLimits?{query}");
         let Ok(resp) = http.get(&url).bearer_auth(access_token).send() else {
             continue;
         };
@@ -1126,11 +1163,11 @@ fn fetch_kiro_usage_identity(
                 .map(str::trim)
                 .filter(|v| !v.is_empty())
                 .map(str::to_string)
-                .or_else(|| trimmed_arn.map(str::to_string)),
+                .or_else(|| explicit_arn.map(str::to_string)),
         };
     }
     KiroUsageIdentity {
-        profile_arn: trimmed_arn.map(str::to_string),
+        profile_arn: explicit_arn.map(str::to_string),
         ..Default::default()
     }
 }

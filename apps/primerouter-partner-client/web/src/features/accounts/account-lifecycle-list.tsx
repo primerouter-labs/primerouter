@@ -156,6 +156,7 @@ type AccountLifecycleListProps = {
   proxies: PartnerProxyView[];
   t: Translate;
   busy: boolean;
+  loading?: boolean;
   authenticated: boolean;
   showAccountRole: boolean;
   usageRefreshingAccountIds: Set<string>;
@@ -189,6 +190,7 @@ export function AccountLifecycleList({
   proxies,
   t,
   busy,
+  loading = false,
   authenticated,
   showAccountRole,
   usageRefreshingAccountIds,
@@ -281,6 +283,15 @@ export function AccountLifecycleList({
       resizeObserver.disconnect();
     };
   }, [items.length]);
+
+  const loadingState = (
+    <div className="grid gap-3 p-4" role="status" aria-busy="true">
+      <div className="h-10 animate-pulse rounded-md bg-muted/70" />
+      <div className="h-14 animate-pulse rounded-md bg-muted/50" />
+      <div className="h-14 animate-pulse rounded-md bg-muted/50" />
+      <div className="h-14 animate-pulse rounded-md bg-muted/40" />
+    </div>
+  );
 
   const emptyState = (
     <div className="flex min-h-0 flex-1 items-center justify-center p-8">
@@ -518,7 +529,7 @@ export function AccountLifecycleList({
             />
           ))}
         </TableBody>
-      </Table> : emptyState}
+      </Table> : loading ? loadingState : emptyState}
       <AccountConnectionTestDialog
         key={connectionTestLifecycleKey ?? "connection-test-closed"}
         providerChannels={providerChannels}
@@ -1529,6 +1540,7 @@ function AccountRowActions({
   row,
   t,
   busy,
+  loading = false,
   authenticated,
   showUnloadAction,
   onUnloadAccount,
@@ -1546,6 +1558,7 @@ function AccountRowActions({
   row: PartnerLlmAccountLifecycleView;
   t: Translate;
   busy: boolean;
+  loading?: boolean;
   authenticated: boolean;
   showUnloadAction: boolean;
   onUnloadAccount: (row: PartnerLlmAccountLifecycleView) => void;
