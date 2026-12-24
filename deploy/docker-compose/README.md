@@ -17,7 +17,7 @@ docker run -d \
   --restart unless-stopped \
   -p 127.0.0.1:18000:18000 \
   -v primerouter-user-data:/var/lib/primerouter/user-client/data \
-  primerouter/primerouter:1.0.6
+  primerouter/primerouter:1.0.7
 ```
 
 Open `http://127.0.0.1:18000` in your browser to sign in and configure routing.

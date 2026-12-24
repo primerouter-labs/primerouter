@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-web-config"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "primerouter-error-contract",
  "serde",
