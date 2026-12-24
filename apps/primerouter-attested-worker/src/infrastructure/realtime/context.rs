@@ -23,6 +23,7 @@ pub(super) struct AttestedWorkerRealtimeStart {
     pub(super) reasoning_effort: String,
     #[serde(default)]
     pub(super) reasoning_policy_json: String,
+    #[serde(default)]
     pub(super) selected_reasoning_source_key: String,
     #[serde(default)]
     pub(super) inbound_operation: RealtimeInboundOperation,

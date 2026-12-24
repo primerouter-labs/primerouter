@@ -453,6 +453,14 @@ fn find_antigravity_language_server(home: &Path) -> Option<PathBuf> {
                 return Some(binary);
             }
         }
+        for install_dir in windows_antigravity_uninstall_dirs() {
+            if let Some(binary) = find_server_in_dir(
+                &install_dir.join("resources").join("bin"),
+                &["language_server_windows_x64.exe", "language_server.exe"],
+            ) {
+                return Some(binary);
+            }
+        }
         None
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -496,4 +504,56 @@ fn find_server_in_dir(dir: &Path, preferred: &[&str]) -> Option<PathBuf> {
         .collect();
     candidates.sort();
     candidates.into_iter().find_map(resolve_executable)
+}
+
+#[cfg(windows)]
+fn windows_antigravity_uninstall_dirs() -> Vec<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    let script = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); \
+        $keys = @( \
+            'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', \
+            'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', \
+            'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' \
+        ); \
+        Get-ItemProperty $keys -ErrorAction SilentlyContinue | \
+        Where-Object { $_.DisplayName -and $_.DisplayName -like 'Antigravity*' } | \
+        ForEach-Object { \
+            if ($_.InstallLocation) { $_.InstallLocation.Trim().Trim('\"') } \
+            if ($_.UninstallString) { \
+                $u = $_.UninstallString.Trim(); \
+                if ($u.StartsWith('\"')) { \
+                    $end = $u.IndexOf('\"', 1); \
+                    if ($end -gt 1) { Split-Path -Parent $u.Substring(1, $end - 1) } \
+                } else { \
+                    $exe = ($u -split '\\s+')[0]; \
+                    if ($exe) { Split-Path -Parent $exe } \
+                } \
+            } \
+        }";
+    let Ok(output) = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut dirs = Vec::new();
+    for line in stdout.trim_start_matches('\u{feff}').lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let path = PathBuf::from(trimmed);
+        if path.is_dir() && !dirs.contains(&path) {
+            dirs.push(path);
+        }
+    }
+    dirs
 }

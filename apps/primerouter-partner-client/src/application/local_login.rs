@@ -382,22 +382,25 @@ impl LocalLoginUseCases {
                     error,
                     LocalLoginReadError::NonOfficialProvider
                         | LocalLoginReadError::ApiKey
-                        | LocalLoginReadError::TokenMissing
                         | LocalLoginReadError::Unsupported
                         | LocalLoginReadError::FingerprintUnavailable
                 );
                 let repeated = binding.status == status && binding.last_checked_at > previous_check;
                 let temporary = matches!(
                     error,
-                    LocalLoginReadError::Invalid
+                    LocalLoginReadError::Missing
+                        | LocalLoginReadError::TokenMissing
+                        | LocalLoginReadError::Invalid
                         | LocalLoginReadError::Unavailable
                         | LocalLoginReadError::AuthorizationRequired
                 );
                 if permanent || (repeated && !temporary) {
                     self.pause_local(context, binding, status)?;
                 } else {
+                    // Transiently missing or unreadable credentials (including during manual
+                    // sign-out/sign-in) must keep sync consent enabled so renewal resumes.
+                    binding.upload_pending = false;
                     if temporary {
-                        // An unreadable source does not revoke the confirmed account.
                         binding.pending_stops.retain(|stop| {
                             stop.account_key != current.account_key
                                 || Some(stop.credential_registration_id.as_str())
@@ -471,7 +474,12 @@ impl LocalLoginUseCases {
             binding.status = "pending".into();
         } else if matches!(
             binding.status.as_str(),
-            "missing" | "invalid" | "unavailable" | "expired" | "authorizationRequired"
+            "missing"
+                | "tokenMissing"
+                | "invalid"
+                | "unavailable"
+                | "expired"
+                | "authorizationRequired"
         ) {
             binding.upload_pending = !current.deployment_accepted;
             binding.status = "pending".into();
@@ -515,6 +523,11 @@ impl LocalLoginUseCases {
         }
         // Network work never holds the local inspection lock.
         let inventory = self.accounts.relay.lifecycle_inventory(context)?;
+        let actionable_commands = self
+            .accounts
+            .coordinator
+            .list_actionable(context)
+            .unwrap_or_default();
         for candidate in candidates {
             let (mut binding, current) = {
                 let _guard = self
@@ -627,10 +640,43 @@ impl LocalLoginUseCases {
                     && remote.runtime_config_revision == current.runtime_config_revision
                     && remote.runtime_config_revision_id == current.runtime_config_revision_id
                     && remote.token_revision == current.token_revision
-                    && remote.status_snapshot.current_problems.iter().any(|problem|
-                    problem.biz_code == Some(crate::domain::error_codes::ATTESTED_WORKER_UPSTREAM_ACCESS_TOKEN_REFRESH_REQUIRED)));
+                    && remote.status_snapshot.current_problems.iter().any(|problem| {
+                        matches!(
+                            problem.biz_code,
+                            Some(crate::domain::error_codes::ATTESTED_WORKER_UPSTREAM_ACCESS_TOKEN_REFRESH_REQUIRED)
+                                | Some(crate::domain::error_codes::ATTESTED_WORKER_CREDENTIAL_REFRESH_REQUIRED)
+                        )
+                    }));
+            let active_provision = actionable_commands.iter().find(|command| {
+                command.command_type == "ENSURE_DEPLOYED"
+                    && command.account_key.as_deref() == Some(binding.account_key.as_str())
+                    && command.runtime_config_revision == Some(current.runtime_config_revision)
+                    && command.runtime_config_revision_id.as_deref()
+                        == Some(current.runtime_config_revision_id.as_str())
+                    && command.token_revision == Some(current.token_revision)
+            });
+            let mut should_enqueue = binding.upload_pending;
+            let retry_failed = binding.upload_pending;
+            if !should_enqueue
+                && binding.enabled
+                && !taken_over
+                && !confirmed
+                && binding.status == "pending"
+                && current.access_token_expires_at_unix > self.accounts.clock.now_unix()
+            {
+                match active_provision.map(|command| command.phase.as_str()) {
+                    Some("terminal") => {
+                        binding.status = "uploadFailed".into();
+                    }
+                    Some(_) => {}
+                    None => {
+                        // A superseded or dropped enqueue for this unconfirmed revision must re-enqueue.
+                        should_enqueue = true;
+                    }
+                }
+            }
             if binding.enabled
-                && binding.upload_pending
+                && should_enqueue
                 && !taken_over
                 && !confirmed
                 && matches!(binding.status.as_str(), "pending" | "uploadFailed")
@@ -651,7 +697,7 @@ impl LocalLoginUseCases {
                                 && latest.source_id == binding.source_id
                                 && latest.identity == binding.identity
                                 && latest.enabled
-                                && latest.upload_pending
+                                && (latest.upload_pending || latest.status == "pending")
                         });
                 let unchanged = self
                     .accounts
@@ -684,7 +730,14 @@ impl LocalLoginUseCases {
                 let result = self
                     .accounts
                     .coordinator
-                    .enqueue_provision(context, &binding.account_key, None, false, false, false)
+                    .enqueue_provision(
+                        context,
+                        &binding.account_key,
+                        None,
+                        false,
+                        retry_failed,
+                        false,
+                    )
                     .map(|_| ());
                 if let Err(error) = result {
                     if error.status() == PartnerClientApiStatus::LocalLoginExpired {

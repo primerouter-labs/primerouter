@@ -26,18 +26,19 @@ struct Candidate {
 }
 
 pub(super) fn watch_files(home: &Path) -> Vec<PathBuf> {
-    let Some(dir) = desktop_dir(home) else {
-        return Vec::new();
-    };
-    vec![
-        dir.join("config.json"),
-        dir.join("ant-did"),
-        dir.join("Cookies"),
-        dir.join("Cookies-wal"),
-        dir.join("Network/Cookies"),
-        dir.join("Network/Cookies-wal"),
-        dir.join("Local State"),
-    ]
+    let mut files = Vec::new();
+    for dir in desktop_dirs(home) {
+        files.extend([
+            dir.join("config.json"),
+            dir.join("ant-did"),
+            dir.join("Cookies"),
+            dir.join("Cookies-wal"),
+            dir.join("Network/Cookies"),
+            dir.join("Network/Cookies-wal"),
+            dir.join("Local State"),
+        ]);
+    }
+    files
 }
 
 pub(super) fn read(home: &Path, mode: LocalLoginReadMode) -> Result<LocalLoginSnapshot, ReadError> {
@@ -49,123 +50,202 @@ pub(super) fn read(home: &Path, mode: LocalLoginReadMode) -> Result<LocalLoginSn
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
-        let dir = desktop_dir(home).ok_or(ReadError::Unsupported)?;
-        let raw_config = read_text(&dir.join("config.json"))?;
-        let config: Value = serde_json::from_str(&raw_config).map_err(|_| ReadError::Invalid)?;
-        if !config.is_object() {
-            return Err(ReadError::Invalid);
+        let dirs = desktop_dirs(home);
+        if dirs.is_empty() {
+            return Err(ReadError::Unsupported);
         }
-
-        let v2_encoded = encoded_cache_value(&config, CACHE_KEY_V2)?;
-        let legacy_encoded = encoded_cache_value(&config, CACHE_KEY_LEGACY)?;
-        if v2_encoded.is_none() && legacy_encoded.is_none() {
-            return Err(ReadError::Missing);
-        }
-
-        let account_uuid = config
-            .get("lastKnownAccountUuid")
-            .and_then(Value::as_str)
-            .ok_or(ReadError::Missing)?;
-        let account_uuid = uuid::Uuid::parse_str(account_uuid)
-            .map_err(|_| ReadError::Invalid)?
-            .to_string();
-        let mut decryptor = SafeStorageDecryptor::new(mode);
-        let cookies = read_desktop_cookies(&dir, &mut decryptor)?;
-        let mut cache = serde_json::Map::new();
-
-        // Desktop's scoped cache is authoritative for a key, including null
-        // tombstones and explicitly expired entries. Never resurrect those
-        // entries from its older cache.
-        for encoded in [legacy_encoded, v2_encoded].into_iter().flatten() {
-            let plaintext = decryptor.decrypt_base64(&dir, encoded)?;
-            let decoded: Value =
-                serde_json::from_str(&plaintext).map_err(|_| ReadError::Invalid)?;
-            cache.extend(decoded.as_object().ok_or(ReadError::Invalid)?.clone());
-        }
-
-        let mut candidates = Vec::new();
-        let mut saw_non_official = false;
-        let mut saw_token_missing = false;
-
-        collect_candidates(
-            &cache,
-            &account_uuid,
-            &cookies.org_id,
-            &mut candidates,
-            &mut saw_non_official,
-            &mut saw_token_missing,
-        );
-
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|_| ReadError::Unavailable)?
             .as_secs();
-        let selected = candidates
-            .into_iter()
-            .max_by_key(|candidate| {
-                (
-                    candidate.expires_at > now,
-                    candidate.has_sessions_scope,
-                    candidate.expires_at,
-                )
-            })
-            .ok_or_else(|| {
-                if saw_non_official {
-                    ReadError::NonOfficialProvider
-                } else if saw_token_missing {
-                    ReadError::TokenMissing
-                } else {
-                    ReadError::Missing
+        let mut best_snapshot: Option<LocalLoginSnapshot> = None;
+        let mut best_error: Option<ReadError> = None;
+        for dir in dirs {
+            match read_dir(&dir, mode, now) {
+                Ok(snap) => {
+                    let replace = best_snapshot.as_ref().is_none_or(|current| {
+                        let snap_exp = snap.credential.access_token_expires_at_unix.unwrap_or(0);
+                        let cur_exp = current.credential.access_token_expires_at_unix.unwrap_or(0);
+                        (snap_exp > now, snap_exp) > (cur_exp > now, cur_exp)
+                    });
+                    if replace {
+                        best_snapshot = Some(snap);
+                    }
                 }
-            })?;
-
-        let identity = format!("{}:{}", selected.account_uuid, selected.org_id);
-        let mut snap = snapshot(
-            LocalLoginProvider::ClaudeDesktop,
-            &dir,
-            identity,
-            selected.account_uuid,
-            selected.access_token,
-            selected.email,
-            selected.expires_at,
-        );
-        let ant_did =
-            read_text(&dir.join("ant-did")).map_err(|_| ReadError::FingerprintUnavailable)?;
-        let ant_did = ant_did.trim();
-        if ant_did.is_empty() {
-            return Err(ReadError::FingerprintUnavailable);
+                Err(error) => {
+                    if best_error.is_none() || matches!(best_error, Some(ReadError::Missing)) {
+                        best_error = Some(error);
+                    }
+                }
+            }
         }
-        let installation_id = digest(ant_did);
-        snap.credential.web_session_cookie = cookies.session_key;
-        snap.credential.organization_id = Some(selected.org_id);
-        snap.credential.local_installation = Some(environment::capture(
-            &snap.source_id,
-            installation_id,
-            primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth,
-            "desktop",
-            &dir,
-        )?);
-        Ok(snap)
+        if let Some(snap) = best_snapshot {
+            Ok(snap)
+        } else {
+            Err(best_error.unwrap_or(ReadError::Missing))
+        }
     }
 }
 
-fn desktop_dir(home: &Path) -> Option<PathBuf> {
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn read_dir(
+    dir: &Path,
+    mode: LocalLoginReadMode,
+    now: u64,
+) -> Result<LocalLoginSnapshot, ReadError> {
+    let raw_config = read_text(&dir.join("config.json"))?;
+    let config: Value = serde_json::from_str(&raw_config).map_err(|_| ReadError::Invalid)?;
+    if !config.is_object() {
+        return Err(ReadError::Invalid);
+    }
+
+    let v2_encoded = encoded_cache_value(&config, CACHE_KEY_V2)?;
+    let legacy_encoded = encoded_cache_value(&config, CACHE_KEY_LEGACY)?;
+    if v2_encoded.is_none() && legacy_encoded.is_none() {
+        return Err(ReadError::Missing);
+    }
+
+    let account_uuid = config
+        .get("lastKnownAccountUuid")
+        .and_then(Value::as_str)
+        .ok_or(ReadError::Missing)?;
+    let account_uuid = uuid::Uuid::parse_str(account_uuid)
+        .map_err(|_| ReadError::Invalid)?
+        .to_string();
+    let mut decryptor = SafeStorageDecryptor::new(mode);
+    let cookies = read_desktop_cookies(dir, &mut decryptor)?;
+    let mut cache = serde_json::Map::new();
+
+    // Desktop's scoped cache is authoritative for a key, including null
+    // tombstones and explicitly expired entries. Never resurrect those
+    // entries from its older cache.
+    for encoded in [legacy_encoded, v2_encoded].into_iter().flatten() {
+        let plaintext = decryptor.decrypt_base64(dir, encoded)?;
+        let decoded: Value = serde_json::from_str(&plaintext).map_err(|_| ReadError::Invalid)?;
+        cache.extend(decoded.as_object().ok_or(ReadError::Invalid)?.clone());
+    }
+
+    let mut candidates = Vec::new();
+    let mut saw_non_official = false;
+    let mut saw_token_missing = false;
+
+    collect_candidates(
+        &cache,
+        &account_uuid,
+        &cookies.org_id,
+        &mut candidates,
+        &mut saw_non_official,
+        &mut saw_token_missing,
+    );
+
+    let selected = candidates
+        .into_iter()
+        .max_by_key(|candidate| {
+            (
+                candidate.expires_at > now,
+                candidate.has_sessions_scope,
+                candidate.expires_at,
+            )
+        })
+        .ok_or_else(|| {
+            if saw_non_official {
+                ReadError::NonOfficialProvider
+            } else if saw_token_missing {
+                ReadError::TokenMissing
+            } else {
+                ReadError::Missing
+            }
+        })?;
+
+    let identity = format!("{}:{}", selected.account_uuid, selected.org_id);
+    let mut snap = snapshot(
+        LocalLoginProvider::ClaudeDesktop,
+        dir,
+        identity,
+        selected.account_uuid,
+        selected.access_token,
+        selected.email,
+        selected.expires_at,
+    );
+    let ant_did =
+        read_text(&dir.join("ant-did")).map_err(|_| ReadError::FingerprintUnavailable)?;
+    let ant_did = ant_did.trim();
+    if ant_did.is_empty() {
+        return Err(ReadError::FingerprintUnavailable);
+    }
+    let installation_id = digest(ant_did);
+    snap.credential.web_session_cookie = cookies.session_key;
+    snap.credential.organization_id = Some(selected.org_id);
+    snap.credential.local_installation = Some(environment::capture(
+        &snap.source_id,
+        installation_id,
+        primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth,
+        "desktop",
+        dir,
+    )?);
+    Ok(snap)
+}
+
+fn desktop_dirs(home: &Path) -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
     {
-        Some(home.join("Library/Application Support/Claude"))
+        vec![
+            home.join("Library/Application Support/Claude"),
+            home.join("Library/Application Support/Claude-3p"),
+        ]
     }
     #[cfg(target_os = "windows")]
     {
+        let local_app_data = std::env::var_os("LOCALAPPDATA")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Local"));
         let app_data = std::env::var_os("APPDATA")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join("AppData/Roaming"));
-        Some(app_data.join("Claude"))
+        let mut dirs = vec![
+            local_app_data.join("Claude-Data"),
+            local_app_data.join("Claude-3p"),
+            app_data.join("Claude"),
+        ];
+        if let Ok(entries) = std::fs::read_dir(local_app_data.join("Packages")) {
+            let mut msix_dirs = Vec::new();
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(name) = name.to_str() else {
+                    continue;
+                };
+                if !name
+                    .get(..7)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("Claude_"))
+                {
+                    continue;
+                }
+                let cache = entry.path().join("LocalCache");
+                for candidate in [
+                    cache.join("Local/Claude-Data"),
+                    cache.join("Local/Claude-3p"),
+                    cache.join("Roaming/Claude"),
+                ] {
+                    if candidate.is_dir() {
+                        msix_dirs.push(candidate);
+                    }
+                }
+            }
+            msix_dirs.sort();
+            for candidate in msix_dirs {
+                if !dirs.contains(&candidate) {
+                    dirs.push(candidate);
+                }
+            }
+        }
+        dirs
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = home;
-        None
+        Vec::new()
     }
 }
 
