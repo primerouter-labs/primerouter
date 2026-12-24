@@ -659,15 +659,13 @@ function AccountLifecycleTableRow({
   const accountTier = !isApiKeyLifecycleAccount(row) && row.remote?.accountTier?.trim()
     ? accountTierLabel(row.remote.accountTier, row.remote.planName)
     : null;
-  const subscriptionCurrent = row.remote?.subscriptionObservedAt
-    && Date.now() - Date.parse(row.remote.subscriptionObservedAt) >= -60_000
-    && Date.now() - Date.parse(row.remote.subscriptionObservedAt) <= 20 * 60_000;
+  const hasSubscriptionObservation = Boolean(row.remote?.subscriptionObservedAt);
   const subscriptionExpiry = row.remote
     && row.remote.llmProviderCode.trim().toLowerCase() === "openai"
     && channelTypeLabel === t("accounts:channelTypeSubscription")
     && accountTier
     && row.remote.accountTier?.trim().toLowerCase() !== "free"
-    ? !subscriptionCurrent
+    ? !hasSubscriptionObservation
       ? t("accounts:subscriptionUnknown")
       : row.remote.subscriptionActive === false
         ? t("accounts:subscriptionEnded")
@@ -676,7 +674,9 @@ function AccountLifecycleTableRow({
           ? t("accounts:subscriptionRenewsAt", { time: formatSubscriptionDateTime(row.remote.subscriptionRenewalAtUnix) })
           : row.remote.subscriptionExpiresAtUnix && row.remote.subscriptionExpiresAtUnix * 1_000 > Date.now()
             ? t("accounts:subscriptionExpiresAt", { time: formatSubscriptionDateTime(row.remote.subscriptionExpiresAtUnix) })
-            : t("accounts:subscriptionActive")
+            : row.remote.subscriptionExpiresAtUnix && !row.remote.subscriptionWillRenew
+              ? t("accounts:subscriptionEnded")
+              : t("accounts:subscriptionActive")
     : null;
   const routingEnabled = Boolean(row.remote?.routingPolicyEnabled);
   const routingHeld = useRoutingHold(row.remote);

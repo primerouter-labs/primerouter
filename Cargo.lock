@@ -5141,7 +5141,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-partner-client"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "age",
  "async-trait",
@@ -5189,7 +5189,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-partner-desktop"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "async-trait",
  "block2",

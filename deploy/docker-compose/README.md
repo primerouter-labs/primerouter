@@ -30,7 +30,7 @@ docker run -d \
   --restart unless-stopped \
   -p 127.0.0.1:18090:18090 \
   -v primerouter-partner-data:/var/lib/primerouter/partner-client/data \
-  primerouter/primerouter-partner:1.0.6
+  primerouter/primerouter-partner:1.0.7
 ```
 
 Open `http://127.0.0.1:18090` in your browser to sign in with your Partner API Key.
