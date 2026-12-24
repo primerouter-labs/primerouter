@@ -949,7 +949,11 @@ pub(super) fn handle_routed_connection(
                 public_contract.clone(),
                 provider_api_service.agent_rules.snapshot(),
             )
-            .with_local_loopback(!config.org_gateway_mode && stream_is_loopback(stream));
+            .with_local_loopback(
+                !config.org_gateway_mode
+                    && stream_is_loopback(stream)
+                    && !request_has_proxy_forwarding_headers(&request.headers),
+            );
             let cancellation = super::cancellation::TcpCompletionCancellation::new(stream)
                 .map_err(|error| {
                     UserClientError::new(
@@ -1925,6 +1929,26 @@ pub(crate) fn stream_is_loopback(stream: &TcpStream) -> bool {
         std::net::IpAddr::V6(v6) => {
             v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
         }
+    })
+}
+
+pub(crate) fn request_has_proxy_forwarding_headers(
+    headers: &std::collections::HashMap<String, String>,
+) -> bool {
+    const PROXY_HEADERS: [&str; 7] = [
+        "forwarded",
+        "x-forwarded-for",
+        "x-real-ip",
+        "cf-connecting-ip",
+        "true-client-ip",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+    ];
+    headers.iter().any(|(name, value)| {
+        !value.trim().is_empty()
+            && PROXY_HEADERS
+                .iter()
+                .any(|header| name.eq_ignore_ascii_case(header))
     })
 }
 

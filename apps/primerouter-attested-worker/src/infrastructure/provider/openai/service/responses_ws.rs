@@ -100,7 +100,8 @@ async fn codex_delivery_with_retry(
         route,
         completion_request,
     } = request;
-    for retry in 0..=runtime.document.network_route.codex_ws_retry_budget {
+    let max_retries = runtime.document.network_route.codex_ws_retry_budget.min(1);
+    for retry in 0..=max_retries {
         match post_openai_responses_websocket_phase(
             worker_config,
             relay_channel,
@@ -117,7 +118,7 @@ async fn codex_delivery_with_retry(
             Err(error) => {
                 let do_retry = error.http_status != Some(426)
                     && error.can_recover_via_http()
-                    && retry < runtime.document.network_route.codex_ws_retry_budget
+                    && retry < max_retries
                     && !error.source_error.as_deref().is_some_and(|source| {
                         matches!(source, AttestedWorkerError::RemoteRejected { .. })
                     });

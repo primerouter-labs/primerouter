@@ -103,8 +103,9 @@ fn run_responses_websocket(
     on_turn_model: &mut dyn FnMut(&str, &str),
     refresh_model_providers: &mut RefreshModelProviders<'_>,
 ) -> UserClientResult<()> {
-    let local_loopback =
-        !config.org_gateway_mode && crate::interface::http::stream_is_loopback(stream);
+    let local_loopback = !config.org_gateway_mode
+        && crate::interface::http::stream_is_loopback(stream)
+        && !crate::interface::http::request_has_proxy_forwarding_headers(&request.headers);
     let mut reader = DownstreamWebSocketReader::spawn(stream)?;
     let mut sink = TcpDownstreamSink::new(stream, tracker);
 

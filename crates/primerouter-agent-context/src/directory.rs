@@ -9,6 +9,7 @@ pub mod codex;
 
 mod execution;
 mod extract;
+mod home;
 mod native_plan;
 mod path;
 mod plan;
@@ -73,6 +74,10 @@ pub trait ContextAlgorithms {
         &self,
         descriptor: &DirectoryMappingDescriptor,
     ) -> Result<DirectoryMapping, &'static str>;
+    fn best_effort_mapping_from_descriptor(
+        &self,
+        descriptor: &DirectoryMappingDescriptor,
+    ) -> Option<DirectoryMapping>;
 }
 
 impl ContextAlgorithms for AgentRequestContext {
@@ -179,90 +184,127 @@ impl ContextAlgorithms for AgentRequestContext {
         virtual_home: Option<&str>,
         virtual_plan_directory: Option<&str>,
     ) -> Option<DirectoryMapping> {
-        if !valid_agent_id(&self.source) {
-            return None;
-        }
-        let cwd = if !self.cwd_recovery_blocked
-            && let (Some(real), Some(target)) = (self.real_cwd.as_deref(), virtual_cwd)
-            && let (Some(real), Some(virtual_root)) = (valid_root(real), valid_root(target))
-        {
-            Some(DirectoryRootMapping { real, virtual_root })
-        } else {
-            None
-        };
-        let plan = if is_claude_native_source(&self.source)
-            && !self.plan_recovery_blocked
-            && let (Some(real), Some(target)) =
-                (self.real_plan_directory.as_deref(), virtual_plan_directory)
-            && let (Some(real), Some(virtual_root)) = (valid_root(real), valid_root(target))
-            && cwd
-                .as_ref()
-                .is_none_or(|cwd| roots_are_invertible(cwd, &real, &virtual_root))
-        {
-            Some(DirectoryRootMapping { real, virtual_root })
-        } else {
-            None
-        };
-        let real_home = self
-            .real_home
-            .as_deref()
-            .and_then(home_root)
-            .or_else(|| cwd.as_ref().and_then(|cwd| home_root(&cwd.real)));
-        let virtual_home = match virtual_home {
-            Some(target) => home_root(target),
-            None => virtual_cwd.and_then(home_root),
-        };
-        let home = match (real_home.as_ref(), virtual_home.as_ref()) {
-            (Some(real), Some(virtual_root))
-                if identity_key(real) != identity_key(virtual_root) =>
-            {
-                let candidate = DirectoryRootMapping {
-                    real: real.clone(),
-                    virtual_root: virtual_root.clone(),
-                };
-                let compatible_with_cwd = cwd
-                    .as_ref()
-                    .is_none_or(|cwd| home_is_compatible_with_root(&candidate, cwd));
-                let compatible_with_plan = plan
-                    .as_ref()
-                    .is_none_or(|plan| home_is_compatible_with_root(&candidate, plan));
-                (compatible_with_cwd && compatible_with_plan).then_some(candidate)
-            }
-            _ => None,
-        };
-        if cwd.is_none() && home.is_none() {
-            return None;
-        }
-        let tilde_fallback_virtual_home = (home.is_none() && real_home.is_none())
-            .then_some(virtual_home)
-            .flatten();
-        Some(DirectoryMapping {
-            cwd,
-            plan,
-            home,
-            tilde_fallback_virtual_home,
-            remote_sessions: self.remote_tool_sessions.clone(),
-            remote_calls: self.remote_tool_calls.clone(),
-            powershell: self.command_shell.as_deref() == Some("powershell"),
-        })
+        build_directory_mapping(
+            self,
+            virtual_cwd,
+            virtual_home,
+            virtual_plan_directory,
+            true,
+        )
     }
 
     fn mapping_from_descriptor(
         &self,
         descriptor: &DirectoryMappingDescriptor,
     ) -> Result<DirectoryMapping, &'static str> {
-        let mapping = self
-            .directory_mapping(
-                descriptor.virtual_cwd.as_deref(),
-                descriptor.virtual_home.as_deref(),
-                descriptor.virtual_plan_directory.as_deref(),
-            )
-            .ok_or("Worker returned a directory mapping without a reliable Agent directory")?;
+        let mapping = build_directory_mapping(
+            self,
+            descriptor.virtual_cwd.as_deref(),
+            descriptor.virtual_home.as_deref(),
+            descriptor.virtual_plan_directory.as_deref(),
+            false,
+        )
+        .ok_or("Worker returned a directory mapping without a reliable Agent directory")?;
         if mapping.descriptor() != *descriptor {
             return Err("Worker directory mapping does not match Agent context");
         }
         Ok(mapping)
     }
+
+    fn best_effort_mapping_from_descriptor(
+        &self,
+        descriptor: &DirectoryMappingDescriptor,
+    ) -> Option<DirectoryMapping> {
+        build_directory_mapping(
+            self,
+            descriptor.virtual_cwd.as_deref(),
+            descriptor.virtual_home.as_deref(),
+            descriptor.virtual_plan_directory.as_deref(),
+            false,
+        )
+    }
+}
+
+fn build_directory_mapping(
+    context: &AgentRequestContext,
+    virtual_cwd: Option<&str>,
+    virtual_home: Option<&str>,
+    virtual_plan_directory: Option<&str>,
+    derive_home_from_cwd: bool,
+) -> Option<DirectoryMapping> {
+    if !valid_agent_id(&context.source) {
+        return None;
+    }
+    let cwd = if !context.cwd_recovery_blocked
+        && let (Some(real), Some(target)) = (context.real_cwd.as_deref(), virtual_cwd)
+        && let (Some(real), Some(virtual_root)) = (valid_root(real), valid_root(target))
+    {
+        Some(DirectoryRootMapping { real, virtual_root })
+    } else {
+        None
+    };
+    let plan = if is_claude_native_source(&context.source)
+        && !context.plan_recovery_blocked
+        && let (Some(real), Some(target)) = (
+            context.real_plan_directory.as_deref(),
+            virtual_plan_directory,
+        )
+        && let (Some(real), Some(virtual_root)) = (valid_root(real), valid_root(target))
+        && cwd
+            .as_ref()
+            .is_none_or(|cwd| roots_are_invertible(cwd, &real, &virtual_root))
+    {
+        Some(DirectoryRootMapping { real, virtual_root })
+    } else {
+        None
+    };
+    let real_home = context
+        .real_home
+        .as_deref()
+        .and_then(home_root)
+        .or_else(|| cwd.as_ref().and_then(|cwd| home_root(&cwd.real)));
+    let explicit_virtual_home = virtual_home.and_then(home_root);
+    let fallback_virtual_home = virtual_cwd.and_then(home_root);
+    let home_target = if derive_home_from_cwd {
+        explicit_virtual_home
+            .clone()
+            .or_else(|| fallback_virtual_home.clone())
+    } else {
+        explicit_virtual_home.clone()
+    };
+    let home = match (real_home.as_ref(), home_target.as_ref()) {
+        (Some(real), Some(virtual_root))
+            if identity_key(real) != identity_key(virtual_root) =>
+        {
+            let candidate = DirectoryRootMapping {
+                real: real.clone(),
+                virtual_root: virtual_root.clone(),
+            };
+            let compatible_with_cwd = cwd
+                .as_ref()
+                .is_none_or(|cwd| home_is_compatible_with_root(&candidate, cwd));
+            let compatible_with_plan = plan
+                .as_ref()
+                .is_none_or(|plan| home_is_compatible_with_root(&candidate, plan));
+            (compatible_with_cwd && compatible_with_plan).then_some(candidate)
+        }
+        _ => None,
+    };
+    if cwd.is_none() && home.is_none() {
+        return None;
+    }
+    let tilde_fallback_virtual_home = (home.is_none() && real_home.is_none())
+        .then(|| explicit_virtual_home.or(fallback_virtual_home))
+        .flatten();
+    Some(DirectoryMapping {
+        cwd,
+        plan,
+        home,
+        tilde_fallback_virtual_home,
+        remote_sessions: context.remote_tool_sessions.clone(),
+        remote_calls: context.remote_tool_calls.clone(),
+        powershell: context.command_shell.as_deref() == Some("powershell"),
+    })
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]

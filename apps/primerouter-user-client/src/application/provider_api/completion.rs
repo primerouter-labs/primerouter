@@ -96,14 +96,6 @@ impl RelayCompletionPayloadAccumulator {
             ));
         }
         if let Some(descriptor) = &payload.directory_mapping {
-            self.agent_context
-                .mapping_from_descriptor(descriptor)
-                .map_err(|error| {
-                    UserClientError::new(
-                        UserClientApiStatus::CompletionMetadataEndPayloadInvalid,
-                        error,
-                    )
-                })?;
             self.directory_mapping = Some(descriptor.clone());
         }
         let mut body = Vec::new();
@@ -199,20 +191,28 @@ impl RelayCompletionPayloadAccumulator {
                         ));
                     }
                     if let Some(descriptor) = &self.directory_mapping {
-                        let mapping = self
-                            .agent_context
-                            .mapping_from_descriptor(descriptor)
-                            .map_err(|error| {
-                                UserClientError::new(
-                                    UserClientApiStatus::CompletionMetadataEndPayloadInvalid,
-                                    error,
-                                )
-                            })?;
-                        self.directory_mapper = Some(
-                            primerouter_agent_context::directory::DirectoryResponseMapper::new(
-                                mapping, sse,
-                            ),
-                        );
+                        let mapping = match self.agent_context.mapping_from_descriptor(descriptor) {
+                            Ok(mapping) => Some(mapping),
+                            Err(reason) => {
+                                let fallback = self
+                                    .agent_context
+                                    .best_effort_mapping_from_descriptor(descriptor);
+                                tracing::warn!(
+                                    request_id = %self.request_id,
+                                    reason,
+                                    partial_restore = fallback.is_some(),
+                                    "Worker directory mapping did not fully match local Agent context; continuing response delivery"
+                                );
+                                fallback
+                            }
+                        };
+                        if let Some(mapping) = mapping {
+                            self.directory_mapper = Some(
+                                primerouter_agent_context::directory::DirectoryResponseMapper::new(
+                                    mapping, sse,
+                                ),
+                            );
+                        }
                     }
                 }
                 RelayCompletionPayloadPartKind::Body => {

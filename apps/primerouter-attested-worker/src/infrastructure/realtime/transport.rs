@@ -95,7 +95,8 @@ pub(super) async fn connect_openai_realtime(
         ));
     }
     let runtime = crate::domain::worker_runtime_policy::current()?;
-    for retry in 0..=runtime.document.network_route.codex_ws_retry_budget {
+    let max_retries = runtime.document.network_route.codex_ws_retry_budget.min(1);
+    for retry in 0..=max_retries {
         match connect_openai_realtime_once(config, relay_channel, context, url, retry > 0).await {
             Ok(socket) => {
                 context
@@ -123,7 +124,7 @@ pub(super) async fn connect_openai_realtime(
                     return Err(error);
                 }
                 if upgrade
-                    || retry == runtime.document.network_route.codex_ws_retry_budget
+                    || retry == max_retries
                     || matches!(&error, AttestedWorkerError::RemoteRejected { .. })
                 {
                     context

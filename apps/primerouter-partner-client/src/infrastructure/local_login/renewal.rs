@@ -86,8 +86,10 @@ impl OfficialCliRenewal {
             fs::set_permissions(&root, fs::Permissions::from_mode(0o700))
                 .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
         }
-        root.canonicalize()
-            .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))
+        let canonical = root
+            .canonicalize()
+            .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
+        Ok(strip_windows_verbatim_path(canonical))
     }
 
     fn codex(&self, binary: &Path, target: &LocalLoginRenewalTarget) -> PartnerClientResult<()> {
@@ -202,10 +204,7 @@ impl OfficialCliRenewal {
                 pixel_height: 0,
             })
             .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
-        let mut command = CommandBuilder::new(binary);
-        command.arg("--safe-mode");
-        command.arg("--setting-sources");
-        command.arg("");
+        let mut command = build_pty_command(binary, &["--safe-mode", "--setting-sources", "local"]);
         command.cwd(&workspace);
         command.env("HOME", &self.reader.home);
         #[cfg(windows)]
@@ -264,7 +263,8 @@ impl OfficialCliRenewal {
                 if text.len() > 128 * 1024 {
                     text.clear();
                 }
-                let compact: String = text
+                let cleaned = strip_ansi(&text);
+                let compact: String = cleaned
                     .chars()
                     .filter(|character| !character.is_whitespace())
                     .collect();
@@ -276,17 +276,31 @@ impl OfficialCliRenewal {
                     .chars()
                     .filter(|character| !character.is_whitespace())
                     .collect();
+                let (compact_cmp, directory_cmp) = if cfg!(windows) {
+                    (compact.to_ascii_lowercase(), directory.to_ascii_lowercase())
+                } else {
+                    (compact.clone(), directory)
+                };
                 // Trust applies only to the empty Partner-owned renewal directory; no user prompt is submitted.
                 if !trusted
                     && compact.contains("Accessingworkspace:")
-                    && compact.contains(&directory)
+                    && compact_cmp.contains(&directory_cmp)
                     && compact.contains("Yes,Itrustthisfolder")
                 {
+                    let no_before_yes = compact
+                        .find("No,exit")
+                        .zip(compact.find("Yes,Itrustthisfolder"))
+                        .is_some_and(|(no_pos, yes_pos)| no_pos < yes_pos);
+                    if no_before_yes {
+                        input
+                            .write_all(b"\x1b[B")
+                            .and_then(|_| input.flush())
+                            .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
                     input
-                        .write_all(b"\x1b[B\r")
-                        .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
-                    input
-                        .flush()
+                        .write_all(b"\r")
+                        .and_then(|_| input.flush())
                         .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
                     trusted = true;
                 }
@@ -319,7 +333,7 @@ impl OfficialCliRenewal {
             .args([
                 "--safe-mode",
                 "--setting-sources",
-                "",
+                "local",
                 "auth",
                 "status",
                 "--json",
@@ -351,11 +365,10 @@ impl OfficialCliRenewal {
             command.env("USERPROFILE", &self.reader.home);
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = ChildGuard(
-            command
-                .spawn()
-                .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?,
-        );
+        let mut child = ChildGuard(command.spawn().map_err(|error| {
+            tracing::warn!(%error, binary = %binary.display(), "Failed to spawn Claude CLI auth status check");
+            failure(PartnerClientApiStatus::LocalLoginRenewalFailed)
+        })?);
         let mut output = child
             .0
             .stdout
@@ -367,11 +380,14 @@ impl OfficialCliRenewal {
             let _ = output.by_ref().take(65536).read_to_end(&mut bytes);
             let _ = sender.send(bytes);
         });
-        let bytes = receiver
-            .recv_timeout(Duration::from_secs(15))
-            .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
-        let status: Value = serde_json::from_slice(&bytes)
-            .map_err(|_| failure(PartnerClientApiStatus::LocalLoginRenewalFailed))?;
+        let bytes = receiver.recv_timeout(Duration::from_secs(15)).map_err(|_| {
+            tracing::warn!(binary = %binary.display(), "Timed out waiting for Claude CLI auth status");
+            failure(PartnerClientApiStatus::LocalLoginRenewalFailed)
+        })?;
+        let status: Value = serde_json::from_slice(&bytes).map_err(|error| {
+            tracing::warn!(%error, binary = %binary.display(), "Claude CLI auth status returned non-JSON output");
+            failure(PartnerClientApiStatus::LocalLoginRenewalFailed)
+        })?;
         if status["apiProvider"] != "firstParty" {
             return Err(failure(
                 PartnerClientApiStatus::LocalLoginNonOfficialProvider,
@@ -416,6 +432,100 @@ pub(super) fn now_unix() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs())
         .unwrap_or(0)
+}
+
+fn strip_windows_verbatim_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let raw = path.to_string_lossy();
+        if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{unc}"));
+        }
+        if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    path
+}
+
+fn is_windows_batch(binary: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        binary
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = binary;
+        false
+    }
+}
+
+fn build_pty_command(binary: &Path, args: &[&str]) -> CommandBuilder {
+    let mut command = if is_windows_batch(binary) {
+        let mut cmd = CommandBuilder::new("cmd.exe");
+        cmd.arg("/D");
+        cmd.arg("/C");
+        cmd.arg(binary);
+        cmd
+    } else {
+        CommandBuilder::new(binary)
+    };
+    for arg in args {
+        command.arg(arg);
+    }
+    command
+}
+
+fn strip_ansi(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == 0x1b {
+            i += 1;
+            if i >= bytes.len() {
+                break;
+            }
+            match bytes[i] {
+                b'[' => {
+                    // CSI sequence: ESC [ <params/intermediates> <final byte 0x40..=0x7E>
+                    i += 1;
+                    while i < bytes.len() && !(0x40..=0x7e).contains(&bytes[i]) {
+                        i += 1;
+                    }
+                    if i < bytes.len() {
+                        i += 1;
+                    }
+                }
+                b']' => {
+                    // OSC sequence: ESC ] ... (BEL or ESC \)
+                    i += 1;
+                    while i < bytes.len() {
+                        if bytes[i] == 0x07 {
+                            i += 1;
+                            break;
+                        }
+                        if bytes[i] == 0x1b && i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
+                            i += 2;
+                            break;
+                        }
+                        i += 1;
+                    }
+                }
+                _ => {
+                    // 2-byte ESC sequence (e.g. ESC 7, ESC 8, ESC =, ESC >)
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 pub(super) fn env_path(name: &str) -> Option<PathBuf> {

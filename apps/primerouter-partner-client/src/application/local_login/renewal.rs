@@ -106,7 +106,15 @@ impl LocalLoginUseCases {
             {
                 continue;
             }
-            let _ = self.renew_login(context, binding.provider, false);
+            if let Err(error) = self.renew_login(context, binding.provider, false) {
+                tracing::warn!(
+                    provider = binding.provider.key(),
+                    error_code = error.error_code(),
+                    biz_code = error.biz_code(),
+                    diagnostic = %error,
+                    "Automatic official local login renewal did not complete"
+                );
+            }
         }
         Ok(())
     }

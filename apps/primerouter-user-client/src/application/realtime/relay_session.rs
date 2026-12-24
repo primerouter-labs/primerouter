@@ -372,19 +372,31 @@ impl ActiveRelaySession {
         }
         self.directory_mapping_seen = true;
         if let Some(descriptor) = descriptor
-            && self.directory_mapper.is_none()
+            && self.directory_descriptor.is_none()
         {
-            let mapping = self
+            let mapping = match self
                 .context
                 .agent_context
                 .mapping_from_descriptor(&descriptor)
-                .map_err(|error| {
-                    UserClientError::new(
-                        UserClientApiStatus::CompletionMetadataEndPayloadInvalid,
-                        error,
-                    )
-                })?;
-            self.directory_mapper = Some(DirectoryResponseMapper::new(mapping, false));
+            {
+                Ok(mapping) => Some(mapping),
+                Err(reason) => {
+                    let fallback = self
+                        .context
+                        .agent_context
+                        .best_effort_mapping_from_descriptor(&descriptor);
+                    tracing::warn!(
+                        turn_request_id,
+                        reason,
+                        partial_restore = fallback.is_some(),
+                        "Worker WebSocket directory mapping did not fully match local Agent context; continuing turn delivery"
+                    );
+                    fallback
+                }
+            };
+            if let Some(mapping) = mapping {
+                self.directory_mapper = Some(DirectoryResponseMapper::new(mapping, false));
+            }
             self.directory_descriptor = Some(descriptor);
         }
         let Some(mapper) = self.directory_mapper.as_mut() else {

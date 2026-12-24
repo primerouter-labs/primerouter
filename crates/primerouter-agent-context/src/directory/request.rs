@@ -1,6 +1,6 @@
 use super::codex::CodexThreadAlgorithms;
 use super::{
-    AgentRequestContext, CwdExtractionStatus, UNKNOWN_AGENT, home_root, is_claude_native_source,
+    AgentRequestContext, CwdExtractionStatus, UNKNOWN_AGENT, is_claude_native_source,
     is_codex_native_source, valid_root,
 };
 use crate::rules::AgentRuleDocument;
@@ -151,7 +151,20 @@ pub(super) fn context_with_rules(
         CwdEvidence::Root(root) => Some(root),
         _ => None,
     };
-    let real_home = real_cwd.as_deref().and_then(home_root);
+    let real_plan_directory = match &plan {
+        CwdEvidence::Root(root) => Some(root.clone()),
+        _ => None,
+    };
+    let real_home = if !conflict {
+        super::home::extract(
+            &source,
+            body,
+            real_plan_directory.as_deref(),
+            real_cwd.as_deref(),
+        )
+    } else {
+        None
+    };
     AgentRequestContext {
         codex_thread: is_codex_native_source(&source)
             .then(|| body.and_then(|body| CodexThreadContext::from_request(headers, body)))
@@ -164,10 +177,7 @@ pub(super) fn context_with_rules(
         remote_tool_sessions: body
             .map(super::execution::remote_sessions)
             .unwrap_or_default(),
-        real_plan_directory: match &plan {
-            CwdEvidence::Root(root) => Some(root.clone()),
-            _ => None,
-        },
+        real_plan_directory,
         plan_recovery_blocked: matches!(plan, CwdEvidence::Blocked),
         cwd_extraction_status,
         source,

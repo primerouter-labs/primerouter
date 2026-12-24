@@ -141,13 +141,70 @@ pub(crate) fn local_os_home() -> Option<String> {
     primerouter_agent_context::directory::home_root(path)
 }
 
+fn local_host_os() -> primerouter_compat_contract::agent::ClientOperatingSystem {
+    use primerouter_compat_contract::agent::ClientOperatingSystem;
+    #[cfg(target_os = "macos")]
+    {
+        ClientOperatingSystem::Macos
+    }
+    #[cfg(target_os = "windows")]
+    {
+        ClientOperatingSystem::Windows
+    }
+    #[cfg(target_os = "linux")]
+    {
+        ClientOperatingSystem::Linux
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        ClientOperatingSystem::Unknown
+    }
+}
+
+fn cwd_matches_host_os(cwd: &str) -> bool {
+    let bytes = cwd.as_bytes();
+    let is_windows = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    #[cfg(target_os = "windows")]
+    {
+        is_windows
+    }
+    #[cfg(target_os = "macos")]
+    {
+        !is_windows && !cwd.starts_with("/home/")
+    }
+    #[cfg(target_os = "linux")]
+    {
+        !is_windows && !cwd.starts_with("/Users/")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = is_windows;
+        false
+    }
+}
+
 pub(crate) fn populate_local_home_if_missing(
     context: &mut primerouter_compat_contract::agent::AgentRequestContext,
     local_loopback: bool,
 ) {
-    if local_loopback && context.real_home.is_none() {
-        context.real_home = local_os_home();
+    if !local_loopback || context.real_home.is_some() {
+        return;
     }
+    let host_os = local_host_os();
+    if !context.client_operating_system.is_unknown() && context.client_operating_system != host_os {
+        return;
+    }
+    if context
+        .real_cwd
+        .as_deref()
+        .is_some_and(|cwd| !cwd_matches_host_os(cwd))
+    {
+        return;
+    }
+    context.real_home = local_os_home();
 }
 
 #[derive(Debug)]

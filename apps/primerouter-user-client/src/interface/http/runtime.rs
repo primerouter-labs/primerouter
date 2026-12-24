@@ -387,14 +387,28 @@ fn handle_accepted_connection(
         response_stores.as_ref(),
         &mut stream,
     ) {
-        tracing::warn!(
-            request_id = error.request_id(),
-            error_code = error.error_code(),
-            biz_code = error.biz_code(),
-            http_status = error.http_code(),
-            diagnostic = %error,
-            "User Client request failed"
-        );
+        if matches!(
+            error.error_code(),
+            "USER_CLIENT_ROUTE_NOT_FOUND" | "USER_CLIENT_WEB_SESSION_EXPIRED"
+        ) {
+            tracing::debug!(
+                request_id = error.request_id(),
+                error_code = error.error_code(),
+                biz_code = error.biz_code(),
+                http_status = error.http_code(),
+                diagnostic = %error,
+                "User Client request rejected"
+            );
+        } else {
+            tracing::warn!(
+                request_id = error.request_id(),
+                error_code = error.error_code(),
+                biz_code = error.biz_code(),
+                http_status = error.http_code(),
+                diagnostic = %error,
+                "User Client request failed"
+            );
+        }
         // A failed write may have partially committed a response. Never append a second HTTP response.
         if error.response_write_failed() {
             return;
