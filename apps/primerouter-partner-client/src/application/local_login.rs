@@ -92,9 +92,13 @@ impl LocalLoginUseCases {
         binding: Option<LocalLoginBinding>,
         mode: LocalLoginReadMode,
     ) -> LocalLoginView {
-        let renewal = self.renewal_view(&context.user_id, provider, binding.as_ref());
         match self.reader.read(provider, mode) {
             Ok(snapshot) => {
+                let renewal = self.renewal_view(
+                    &context.user_id,
+                    provider,
+                    Some((snapshot.source_id.as_str(), snapshot.identity.as_str())),
+                );
                 let binding_matches = binding.as_ref().is_some_and(|binding| {
                     snapshot.matches_source(&binding.source_id)
                         && snapshot.identity == binding.identity
@@ -139,6 +143,14 @@ impl LocalLoginUseCases {
                 }
             }
             Err(error) => {
+                let renewal = self.renewal_view(
+                    &context.user_id,
+                    provider,
+                    binding
+                        .as_ref()
+                        .filter(|binding| binding.enabled)
+                        .map(|binding| (binding.source_id.as_str(), binding.identity.as_str())),
+                );
                 let (status, identity) = match (provider, error) {
                     (LocalLoginProvider::Antigravity, LocalLoginReadError::Missing) => {
                         match self.reader.antigravity_login_record() {

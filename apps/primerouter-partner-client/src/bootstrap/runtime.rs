@@ -229,7 +229,9 @@ impl PartnerRuntime {
             let signals = Arc::new(
                 crate::infrastructure::local_login::monitor::LoginMonitorSignals::default(),
             );
-            let files = reader.watch_files();
+            let watch_reader = reader.clone();
+            let watch_files: Box<dyn Fn() -> Vec<std::path::PathBuf> + Send> =
+                Box::new(move || watch_reader.watch_files());
             let renewer = Arc::new(
                 crate::infrastructure::local_login::renewal::OfficialCliRenewal::new(
                     reader.clone(),
@@ -249,7 +251,7 @@ impl PartnerRuntime {
                 database.clone(),
                 self.config.runtime.clone(),
                 Arc::downgrade(&sync),
-                files,
+                watch_files,
                 signals.clone(),
             );
             login_monitor = Some(super::local_login_monitor::LocalLoginMonitorHandle { signals });

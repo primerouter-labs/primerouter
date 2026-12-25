@@ -113,7 +113,29 @@ fn read_dir(
         .map_err(|_| ReadError::Invalid)?
         .to_string();
     let mut decryptor = SafeStorageDecryptor::new(mode);
-    let cookies = read_desktop_cookies(dir, &mut decryptor)?;
+    let cookies = match read_desktop_cookies(dir, &mut decryptor) {
+        Ok(cookies) => cookies,
+        Err(error @ (ReadError::Missing | ReadError::Unavailable)) => {
+            let Some(org_id) = config
+                .get("lastActiveOrgUuid")
+                .and_then(Value::as_str)
+                .and_then(|raw| uuid::Uuid::parse_str(raw.trim()).ok())
+                .map(|id| id.to_string())
+            else {
+                return Err(error);
+            };
+            tracing::debug!(
+                dir = %dir.display(),
+                ?error,
+                "Falling back to lastActiveOrgUuid from Claude Desktop config.json"
+            );
+            DesktopCookies {
+                org_id,
+                session_key: None,
+            }
+        }
+        Err(error) => return Err(error),
+    };
     let mut cache = serde_json::Map::new();
 
     // Desktop's scoped cache is authoritative for a key, including null
@@ -186,7 +208,7 @@ fn read_dir(
     Ok(snap)
 }
 
-fn desktop_dirs(home: &Path) -> Vec<PathBuf> {
+pub(super) fn desktop_dirs(home: &Path) -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         vec![
@@ -204,11 +226,13 @@ fn desktop_dirs(home: &Path) -> Vec<PathBuf> {
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join("AppData/Roaming"));
-        let mut dirs = vec![
-            local_app_data.join("Claude-Data"),
-            local_app_data.join("Claude-3p"),
-            app_data.join("Claude"),
-        ];
+        let mut dirs = Vec::new();
+        push_claude_data_dirs(&mut dirs, local_app_data.join("Claude-Data"));
+        for candidate in [local_app_data.join("Claude-3p"), app_data.join("Claude")] {
+            if !dirs.contains(&candidate) {
+                dirs.push(candidate);
+            }
+        }
         if let Ok(entries) = std::fs::read_dir(local_app_data.join("Packages")) {
             let mut msix_dirs = Vec::new();
             for entry in entries.flatten() {
@@ -223,12 +247,12 @@ fn desktop_dirs(home: &Path) -> Vec<PathBuf> {
                     continue;
                 }
                 let cache = entry.path().join("LocalCache");
-                for candidate in [
-                    cache.join("Local/Claude-Data"),
-                    cache.join("Local/Claude-3p"),
-                    cache.join("Roaming/Claude"),
-                ] {
-                    if candidate.is_dir() {
+                let local_claude_data = cache.join("Local/Claude-Data");
+                if local_claude_data.is_dir() {
+                    push_claude_data_dirs(&mut msix_dirs, local_claude_data);
+                }
+                for candidate in [cache.join("Local/Claude-3p"), cache.join("Roaming/Claude")] {
+                    if candidate.is_dir() && !msix_dirs.contains(&candidate) {
                         msix_dirs.push(candidate);
                     }
                 }
@@ -246,6 +270,27 @@ fn desktop_dirs(home: &Path) -> Vec<PathBuf> {
     {
         let _ = home;
         Vec::new()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn push_claude_data_dirs(dirs: &mut Vec<PathBuf>, root: PathBuf) {
+    if !dirs.contains(&root) {
+        dirs.push(root.clone());
+    }
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return;
+    };
+    let mut children: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|ft| ft.is_dir()))
+        .map(|entry| entry.path())
+        .collect();
+    children.sort();
+    for child in children {
+        if !dirs.contains(&child) {
+            dirs.push(child);
+        }
     }
 }
 

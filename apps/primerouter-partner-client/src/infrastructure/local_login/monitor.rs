@@ -23,17 +23,18 @@ impl LocalLoginSyncWake for LoginMonitorSignals {
 
 pub(crate) struct LoginFileWatcher {
     watcher: RecommendedWatcher,
-    files: Vec<PathBuf>,
+    watch_files: Box<dyn Fn() -> Vec<PathBuf> + Send>,
     watched: HashSet<PathBuf>,
     relevant: Arc<RwLock<Vec<PathBuf>>>,
 }
 
 impl LoginFileWatcher {
     pub(crate) fn new(
-        files: Vec<PathBuf>,
+        watch_files: Box<dyn Fn() -> Vec<PathBuf> + Send>,
         signals: Arc<LoginMonitorSignals>,
     ) -> notify::Result<Self> {
-        let relevant = Arc::new(RwLock::new(files.clone()));
+        let initial_files = watch_files();
+        let relevant = Arc::new(RwLock::new(initial_files));
         let callback_paths = relevant.clone();
         let watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| match event {
@@ -62,7 +63,7 @@ impl LoginFileWatcher {
             })?;
         let mut watcher = Self {
             watcher,
-            files,
+            watch_files,
             watched: HashSet::new(),
             relevant,
         };
@@ -72,8 +73,9 @@ impl LoginFileWatcher {
 
     pub(crate) fn refresh(&mut self) {
         let mut directories = HashSet::new();
-        let mut files = self.files.clone();
-        for file in &self.files {
+        let configured_files = (self.watch_files)();
+        let mut files = configured_files.clone();
+        for file in &configured_files {
             if let Ok(resolved) = file.canonicalize() {
                 files.push(resolved);
             } else if let Some(parent) = file.parent()

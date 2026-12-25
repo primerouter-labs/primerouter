@@ -224,11 +224,16 @@ impl OfficialLocalLoginReader {
         if ciphertext.len() > 2 * 1024 * 1024 {
             return Err(ReadError::Invalid);
         }
-        let passphrase = read_keyring(
-            "codex",
-            &format!("secrets|{}", &digest(&canonical.to_string_lossy())[..16]),
-            mode,
-        )?;
+        let canonical_hash = &digest(&canonical.to_string_lossy())[..16];
+        let stripped = renewal::strip_windows_verbatim_path(canonical.to_path_buf());
+        let passphrase = match read_keyring("codex", &format!("secrets|{canonical_hash}"), mode) {
+            Ok(passphrase) => passphrase,
+            Err(ReadError::Missing) if stripped != canonical => {
+                let stripped_hash = &digest(&stripped.to_string_lossy())[..16];
+                read_keyring("codex", &format!("secrets|{stripped_hash}"), mode)?
+            }
+            Err(error) => return Err(error),
+        };
         let mut identity = age::scrypt::Identity::new(passphrase.into());
         identity.set_max_work_factor(20);
         let decryptor =

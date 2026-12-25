@@ -2,8 +2,8 @@ use super::LocalLoginUseCases;
 use crate::domain::{
     error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult},
     local_login::{
-        LocalLoginBinding, LocalLoginProvider, LocalLoginReadMode, LocalLoginRenewalStatus,
-        LocalLoginRenewalTarget, LocalLoginRenewalView,
+        LocalLoginProvider, LocalLoginReadMode, LocalLoginRenewalStatus, LocalLoginRenewalTarget,
+        LocalLoginRenewalView,
     },
 };
 use std::collections::HashMap;
@@ -51,9 +51,9 @@ impl LocalLoginUseCases {
         &self,
         user_id: &str,
         provider: LocalLoginProvider,
-        binding: Option<&LocalLoginBinding>,
+        target: Option<(&str, &str)>,
     ) -> LocalLoginRenewalView {
-        let Some(binding) = binding.filter(|binding| binding.enabled) else {
+        let Some((source_id, identity)) = target else {
             return LocalLoginRenewalView::default();
         };
         let registry = self
@@ -65,9 +65,7 @@ impl LocalLoginUseCases {
             .iter()
             .find(|((owner, entry_provider), _)| owner == user_id && *entry_provider == provider)
             .map(|(_, entry)| entry)
-            .filter(|entry| {
-                entry.source_id == binding.source_id && entry.identity == binding.identity
-            })
+            .filter(|entry| entry.source_id == source_id && entry.identity == identity)
             .map(|entry| entry.view.clone())
             .unwrap_or_default()
     }
@@ -171,58 +169,106 @@ impl LocalLoginUseCases {
         manual: bool,
         rejected_token: Option<&str>,
     ) -> PartnerClientResult<LocalLoginRenewalView> {
-        let (target, renewal_account_key) = {
+        if !provider.supports_cli_renewal() {
+            return Err(error(PartnerClientApiStatus::LocalLoginCliUnavailable));
+        }
+        let (target, renewal_account_key, has_enabled_binding) = {
             let _guard = self
                 .serial
                 .lock()
                 .map_err(|_| error(PartnerClientApiStatus::LocalLoginReadFailed))?;
-            let binding = self
+            let existing_binding = self
                 .repository
                 .bindings(&context.user_id)?
                 .into_iter()
-                .find(|binding| binding.provider == provider && binding.enabled)
-                .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginRenewalInactive))?;
-            let account = self
-                .accounts
-                .local_accounts
-                .load(context)?
-                .account(&binding.account_key)?
-                .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginRenewalInactive))?;
-            if account.account_purpose != "STANDARD" {
-                return Err(error(PartnerClientApiStatus::LocalLoginPurposeUnsupported));
-            }
-            let snapshot = self
-                .reader
-                .read(
-                    provider,
-                    if manual {
-                        LocalLoginReadMode::Interactive
-                    } else {
-                        LocalLoginReadMode::Silent
+                .find(|binding| binding.provider == provider);
+            let enabled_binding = existing_binding
+                .as_ref()
+                .filter(|binding| binding.enabled)
+                .cloned();
+            if let Some(binding) = enabled_binding {
+                let account = self
+                    .accounts
+                    .local_accounts
+                    .load(context)?
+                    .account(&binding.account_key)?
+                    .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginRenewalInactive))?;
+                if account.account_purpose != "STANDARD" {
+                    return Err(error(PartnerClientApiStatus::LocalLoginPurposeUnsupported));
+                }
+                let snapshot = self
+                    .reader
+                    .read(
+                        provider,
+                        if manual {
+                            LocalLoginReadMode::Interactive
+                        } else {
+                            LocalLoginReadMode::Silent
+                        },
+                    )
+                    .map_err(|error| error.into_client_error())?;
+                if !snapshot.matches_source(&binding.source_id)
+                    || snapshot.identity != binding.identity
+                {
+                    return Err(error(PartnerClientApiStatus::LocalLoginChanged));
+                }
+                if rejected_token.is_some_and(|token| token != snapshot.credential.access_token) {
+                    return Err(error(PartnerClientApiStatus::LocalLoginRenewalUnchanged));
+                }
+                (
+                    LocalLoginRenewalTarget {
+                        provider,
+                        source_id: snapshot.source_id,
+                        identity: snapshot.identity,
+                        expires_at: snapshot
+                            .credential
+                            .access_token_expires_at_unix
+                            .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginInvalid))?,
+                        access_token: snapshot.credential.access_token,
+                        rejected: rejected_token.is_some(),
                     },
+                    Some(binding.account_key),
+                    true,
                 )
-                .map_err(|error| error.into_client_error())?;
-            if !snapshot.matches_source(&binding.source_id) || snapshot.identity != binding.identity
-            {
-                return Err(error(PartnerClientApiStatus::LocalLoginChanged));
+            } else if manual {
+                let snapshot = self
+                    .reader
+                    .read(provider, LocalLoginReadMode::Interactive)
+                    .map_err(|error| error.into_client_error())?;
+                let matched_account_key = if let Some(binding) = existing_binding.filter(|b| {
+                    snapshot.matches_source(&b.source_id) && snapshot.identity == b.identity
+                }) {
+                    if let Some(account) = self
+                        .accounts
+                        .local_accounts
+                        .load(context)?
+                        .account(&binding.account_key)?
+                        && account.account_purpose != "STANDARD"
+                    {
+                        return Err(error(PartnerClientApiStatus::LocalLoginPurposeUnsupported));
+                    }
+                    Some(binding.account_key)
+                } else {
+                    None
+                };
+                (
+                    LocalLoginRenewalTarget {
+                        provider,
+                        source_id: snapshot.source_id,
+                        identity: snapshot.identity,
+                        expires_at: snapshot
+                            .credential
+                            .access_token_expires_at_unix
+                            .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginInvalid))?,
+                        access_token: snapshot.credential.access_token,
+                        rejected: false,
+                    },
+                    matched_account_key,
+                    false,
+                )
+            } else {
+                return Err(error(PartnerClientApiStatus::LocalLoginRenewalInactive));
             }
-            if rejected_token.is_some_and(|token| token != snapshot.credential.access_token) {
-                return Err(error(PartnerClientApiStatus::LocalLoginRenewalUnchanged));
-            }
-            (
-                LocalLoginRenewalTarget {
-                    provider,
-                    source_id: snapshot.source_id,
-                    identity: snapshot.identity,
-                    expires_at: snapshot
-                        .credential
-                        .access_token_expires_at_unix
-                        .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginInvalid))?,
-                    access_token: snapshot.credential.access_token,
-                    rejected: rejected_token.is_some(),
-                },
-                binding.account_key,
-            )
         };
         let now = self.accounts.clock.now_unix();
         let entry_key = (context.user_id.clone(), provider);
@@ -277,13 +323,15 @@ impl LocalLoginUseCases {
             key: entry_key.clone(),
             armed: true,
         };
-        crate::application::events::publish_account_command_event(
-            &context.user_id,
-            crate::domain::partner_llm_account::PartnerAccountChange {
-                account_key: Some(renewal_account_key.clone()),
-                ..Default::default()
-            },
-        );
+        if let Some(account_key) = renewal_account_key.as_ref() {
+            crate::application::events::publish_account_command_event(
+                &context.user_id,
+                crate::domain::partner_llm_account::PartnerAccountChange {
+                    account_key: Some(account_key.clone()),
+                    ..Default::default()
+                },
+            );
+        }
         let result = match self.renewer.renew(&target) {
             Ok(()) => self.check_local(context).map(|_| ()),
             Err(error) => {
@@ -321,20 +369,21 @@ impl LocalLoginUseCases {
                 LocalLoginRenewalStatus::Failed
             },
             attempted_at: Some(now),
-            next_attempt_at: result
-                .is_err()
+            next_attempt_at: (has_enabled_binding && result.is_err())
                 .then(|| finished.saturating_add(retry_delay)),
             error_biz_code: result.as_ref().err().map(|error| error.biz_code()),
         };
         let view = entry.view.clone();
         drop(registry);
-        crate::application::events::publish_account_command_event(
-            &context.user_id,
-            crate::domain::partner_llm_account::PartnerAccountChange {
-                account_key: Some(renewal_account_key.clone()),
-                ..Default::default()
-            },
-        );
+        if let Some(account_key) = renewal_account_key.as_ref() {
+            crate::application::events::publish_account_command_event(
+                &context.user_id,
+                crate::domain::partner_llm_account::PartnerAccountChange {
+                    account_key: Some(account_key.clone()),
+                    ..Default::default()
+                },
+            );
+        }
         result.map(|_| view)
     }
 }

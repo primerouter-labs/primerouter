@@ -434,7 +434,7 @@ pub(super) fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-fn strip_windows_verbatim_path(path: PathBuf) -> PathBuf {
+pub(super) fn strip_windows_verbatim_path(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         let raw = path.to_string_lossy();
@@ -714,20 +714,14 @@ fn find_cli(name: &str, home: &Path) -> Option<PathBuf> {
         }
     }
 
-    let names = if cfg!(windows) {
-        vec![
-            format!("{name}.exe"),
-            format!("{name}.cmd"),
-            format!("{name}.bat"),
-        ]
+    let primary_name = if cfg!(windows) {
+        format!("{name}.exe")
     } else {
-        vec![name.to_string()]
+        name.to_string()
     };
-    for directory in directories {
-        for bin_name in &names {
-            if let Some(resolved) = resolve_executable(directory.join(bin_name)) {
-                return Some(resolved);
-            }
+    for directory in &directories {
+        if let Some(resolved) = resolve_executable(directory.join(&primary_name)) {
+            return Some(resolved);
         }
     }
 
@@ -748,6 +742,9 @@ fn find_cli(name: &str, home: &Path) -> Option<PathBuf> {
         #[cfg(windows)]
         {
             let local_appdata = windows_local_appdata(home);
+            if let Some(resolved) = find_windows_codex_desktop_bin(&local_appdata) {
+                return Some(resolved);
+            }
             for candidate in [
                 local_appdata
                     .join("Programs")
@@ -775,7 +772,119 @@ fn find_cli(name: &str, home: &Path) -> Option<PathBuf> {
         }
     }
 
+    if name == "claude"
+        && let Some(resolved) = find_claude_desktop_embedded_cli(home)
+    {
+        return Some(resolved);
+    }
+
+    #[cfg(windows)]
+    {
+        for bin_name in [format!("{name}.cmd"), format!("{name}.bat")] {
+            for directory in &directories {
+                if let Some(resolved) = resolve_executable(directory.join(&bin_name)) {
+                    return Some(resolved);
+                }
+            }
+        }
+    }
+
     None
+}
+
+fn find_newest_executable(roots: &[PathBuf], file_name: &str, max_depth: usize) -> Option<PathBuf> {
+    let mut stack: Vec<(PathBuf, usize)> = roots.iter().cloned().map(|root| (root, 0)).collect();
+    let mut best: Option<(SystemTime, PathBuf)> = None;
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+                if depth < max_depth {
+                    stack.push((path, depth + 1));
+                }
+                continue;
+            }
+            let matches_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    if cfg!(windows) {
+                        name.eq_ignore_ascii_case(file_name)
+                    } else {
+                        name == file_name
+                    }
+                });
+            if !matches_name {
+                continue;
+            }
+            let Some(resolved) = resolve_executable(path) else {
+                continue;
+            };
+            let modified = fs::metadata(&resolved)
+                .and_then(|meta| meta.modified())
+                .unwrap_or(UNIX_EPOCH);
+            if best
+                .as_ref()
+                .is_none_or(|(best_time, best_path)| (modified, &resolved) > (*best_time, best_path))
+            {
+                best = Some((modified, resolved));
+            }
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
+fn find_claude_desktop_embedded_cli(home: &Path) -> Option<PathBuf> {
+    let roots: Vec<PathBuf> = super::claude_desktop::desktop_dirs(home)
+        .into_iter()
+        .map(|dir| dir.join("claude-code"))
+        .filter(|dir| dir.is_dir())
+        .collect();
+    if roots.is_empty() {
+        return None;
+    }
+    let bin_name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    find_newest_executable(&roots, bin_name, 2)
+}
+
+#[cfg(windows)]
+fn find_windows_codex_desktop_bin(local_appdata: &Path) -> Option<PathBuf> {
+    let mut roots = Vec::new();
+    let direct = local_appdata.join("OpenAI").join("Codex").join("bin");
+    if direct.is_dir() {
+        roots.push(direct);
+    }
+    if let Ok(entries) = fs::read_dir(local_appdata.join("Packages")) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if !name
+                .get(..13)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("OpenAI.Codex_"))
+            {
+                continue;
+            }
+            let virtualized = entry
+                .path()
+                .join("LocalCache")
+                .join("Local")
+                .join("OpenAI")
+                .join("Codex")
+                .join("bin");
+            if virtualized.is_dir() {
+                roots.push(virtualized);
+            }
+        }
+    }
+    if roots.is_empty() {
+        return None;
+    }
+    find_newest_executable(&roots, "codex.exe", 2)
 }
 
 fn send(input: &mut impl Write, message: &Value) -> PartnerClientResult<()> {

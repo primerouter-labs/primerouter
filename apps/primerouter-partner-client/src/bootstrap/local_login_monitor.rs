@@ -54,7 +54,7 @@ pub(crate) fn start(
     database: PartnerDatabase,
     config: PartnerRuntimeConfig,
     service: Weak<LocalLoginUseCases>,
-    files: Vec<PathBuf>,
+    watch_files: Box<dyn Fn() -> Vec<PathBuf> + Send>,
     signals: Arc<LoginMonitorSignals>,
 ) {
     let renewal_database = database.clone();
@@ -87,7 +87,7 @@ pub(crate) fn start(
     let local_service = service.clone();
     let local_signals = signals.clone();
     tokio::spawn(async move {
-        let mut watcher = LoginFileWatcher::new(files, local_signals.clone()).ok();
+        let mut watcher = LoginFileWatcher::new(watch_files, local_signals.clone()).ok();
         if watcher.is_none() {
             tracing::warn!("Local login filesystem events unavailable; periodic checks are active");
         }

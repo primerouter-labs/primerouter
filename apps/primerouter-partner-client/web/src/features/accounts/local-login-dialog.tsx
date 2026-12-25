@@ -52,6 +52,9 @@ function ClientMark({ provider }: { provider: LocalLoginView["provider"] }) {
 function loginStatus(row: LocalLoginView) {
   if (row.status !== "available") return row.status;
   if (row.binding && (row.binding.identity !== row.identity || row.binding.sourceId !== row.sourceId)) return "accountChanged";
+  if (row.binding && !row.binding.enabled && !["paused", "takenOver", "accountChanged"].includes(row.binding.status)) {
+    return "available";
+  }
   return row.binding?.status ?? row.status;
 }
 
@@ -313,7 +316,8 @@ export function LocalLoginDialog({
                       row.status === "authorizationRequired"
                         ? (row.binding ? "accounts:localLogin.authorizeSync" : "accounts:localLogin.authorizeInspect")
                         : "accounts:localLogin.connect"
-                    )}<ArrowUpRight className="size-3.5" /></Button> : null}
+                    )}<ArrowUpRight className="size-3.5" /></Button>
+                    : row.status === "expired" && supportsCliRenewal(row.provider) ? <Button variant="outline" size="sm" className="h-8" title={t("accounts:localLogin.renewal.tooltip")} disabled={busy || checking || row.renewal.status === "running"} onClick={() => void mutate(async () => { await renewLocalLogin(row.provider); })}><RefreshCw className={`size-3.5 ${row.renewal.status === "running" ? "animate-spin" : ""}`} />{t("accounts:localLogin.renewal.action")}</Button> : null}
                   {(antigravityCredentialsMissing || status === "loginDetected") && !row.binding?.enabled && onAddAntigravity ? <Button variant="outline" size="sm" className="h-8" disabled={busy || checking} onClick={() => {
                     setOpen(false);
                     onAddAntigravity();
