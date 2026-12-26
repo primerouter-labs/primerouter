@@ -41,6 +41,7 @@ pub struct DesktopUserClientServer {
     user_repository: Arc<dyn crate::ports::user_session::ClientUserRepository + Send + Sync>,
     policy_relay: Arc<dyn crate::ports::dashboard::ClientPolicyRelay + Send + Sync>,
     model_catalog: Arc<dyn crate::ports::model_catalog::ModelCatalogSource + Send + Sync>,
+    catalog_notifier: Arc<crate::application::model_catalog::CatalogChangeNotifier>,
     update_manager: Arc<primerouter_update::UpdateManager>,
     shutdown: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
@@ -80,6 +81,10 @@ impl DesktopUserClientServer {
             self.model_catalog.as_ref(),
             credential,
         )
+    }
+
+    pub fn register_catalog_change_listener(&self, listener: Arc<dyn Fn() + Send + Sync>) {
+        self.catalog_notifier.subscribe(listener);
     }
 
     pub fn shutdown(&self) {
@@ -186,6 +191,7 @@ fn start_bound_server(
     let user_repository = Arc::clone(&dependencies.user_repository);
     let policy_relay = Arc::clone(&dependencies.policy_relay);
     let model_catalog = Arc::clone(&dependencies.model_catalog);
+    let catalog_notifier = Arc::clone(&dependencies.catalog_notifier);
     let desktop_config = config.clone();
     let bound = crate::interface::http::ClientGatewayRuntime::new(config, dependencies).bind()?;
     let local_url = bound.local_url();
@@ -223,6 +229,7 @@ fn start_bound_server(
         user_repository,
         policy_relay,
         model_catalog,
+        catalog_notifier,
         shutdown,
         update_manager,
         thread: Mutex::new(Some(thread)),
@@ -260,12 +267,19 @@ pub(crate) fn client_gateway_dependencies(
             .with_source(error)
         })?;
     update_manager.start_background_checks();
+    let catalog_notifier = Arc::new(
+        crate::application::model_catalog::CatalogChangeNotifier::default(),
+    );
     let policy_relay = Arc::new(
-        crate::infrastructure::policy_cache::CachedClientPolicyRelay::new(database.clone()),
+        crate::infrastructure::policy_cache::CachedClientPolicyRelay::new(
+            database.clone(),
+            Arc::clone(&catalog_notifier),
+        ),
     );
     let codex_catalog = crate::infrastructure::codex_catalog::CachedCodexModelCatalog::new(
         &config.relay_service_url,
         database.clone(),
+        Arc::clone(&catalog_notifier),
     );
     codex_catalog.start_background().map_err(|error| {
         UserClientError::new(
@@ -356,8 +370,10 @@ pub(crate) fn client_gateway_dependencies(
         ),
         model_catalog: Arc::new(crate::application::model_catalog::LocalModelCatalog::new(
             policy_relay,
-            codex_catalog,
+            codex_catalog.clone(),
         )),
+        codex_catalog,
+        catalog_notifier,
         response_store_factory: Arc::new(
             crate::infrastructure::response_store::LocalResponseHistoryStoreFactory,
         ),

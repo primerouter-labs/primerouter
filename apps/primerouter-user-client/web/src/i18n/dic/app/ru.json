@@ -216,7 +216,7 @@
     "standaloneWebSearch": "Отдельный веб-поиск Codex",
     "standaloneWebSearchHint": "Включить отдельный веб-поиск в текущей или новой конфигурации PrimeRouter для Codex",
     "writeModelCatalog": "Записывать каталог моделей",
-    "writeModelCatalogCodexHint": "Настроить каталог моделей PrimeRouter Codex из локального шлюза (при сохранении официального входа автоматически синхронизирует локальный model_catalog_json для Codex App и CLI и очищает его при возврате к официальному провайдеру)",
+    "writeModelCatalogCodexHint": "Автоматически синхронизировать локальный файл каталога моделей primerouter-model-catalog.json для провайдеров PrimeRouter Codex (совместим с Codex App и CLI) и очищать его при возврате к официальному провайдеру",
     "writeModelCatalogClaudeHint": "Записать modelPicker в settings.json со списком доступных моделей ключа (для не-Claude моделей автоматически задаётся behavesAs); очищается при возврате к официальному подключению",
     "writeModelCatalogClaudeDesktopHint": "Записать совместимые модели Claude в inferenceModels профиля; при отключении используется автоматическое обнаружение через /v1/models",
     "preserveOfficialLogin": "Сохранять вход в Codex при переключении",

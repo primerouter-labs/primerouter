@@ -23,6 +23,7 @@ pub(crate) struct ResolvedGatewayTenant {
 
 pub(crate) struct ClientUserSessionService<'a> {
     pub(crate) policy_relay: &'a dyn crate::ports::dashboard::ClientPolicyRelay,
+    pub(crate) codex_catalog: &'a dyn crate::ports::model_catalog::CodexModelConfigurationSource,
     pub(crate) runtime: &'a ClientRuntimeConfig,
     pub(crate) repository: &'a dyn ClientUserRepository,
     pub(crate) authentication: &'a dyn ClientAuthenticationGateway,
@@ -74,9 +75,21 @@ impl ClientUserSessionService<'_> {
             .speed_modes;
         self.runtime
             .set_speed_modes(&user.user_id, &user.api_key_id, user.speed_modes.clone());
-        let policy = self
-            .policy_relay
-            .refresh_policy(&self.runtime.for_user(&user));
+        let user_config = self.runtime.for_user(&user);
+        let (policy, codex_sync) = std::thread::scope(|scope| {
+            let codex_handle = scope.spawn(|| self.codex_catalog.ensure_cached());
+            let policy = self.policy_relay.refresh_policy(&user_config);
+            let codex_sync = codex_handle
+                .join()
+                .unwrap_or_else(|_| Err("Codex catalog prewarm thread panicked".into()));
+            (policy, codex_sync)
+        });
+        if let Err(error) = codex_sync {
+            tracing::warn!(
+                %error,
+                "Codex catalog prewarm during login failed; background sync will retry"
+            );
+        }
         if let Some(error) = policy.platform_key_rejection {
             return Err(error);
         }
@@ -487,9 +500,21 @@ impl ClientUserSessionService<'_> {
                 "Stored platform Key identity no longer matches Relay",
             ));
         }
-        let policy = self
-            .policy_relay
-            .refresh_policy(&self.runtime.for_user(&user));
+        let user_config = self.runtime.for_user(&user);
+        let (policy, codex_sync) = std::thread::scope(|scope| {
+            let codex_handle = scope.spawn(|| self.codex_catalog.ensure_cached());
+            let policy = self.policy_relay.refresh_policy(&user_config);
+            let codex_sync = codex_handle
+                .join()
+                .unwrap_or_else(|_| Err("Codex catalog prewarm thread panicked".into()));
+            (policy, codex_sync)
+        });
+        if let Err(error) = codex_sync {
+            tracing::warn!(
+                %error,
+                "Codex catalog prewarm during login failed; background sync will retry"
+            );
+        }
         if let Some(error) = policy.platform_key_rejection {
             return Err(error);
         }

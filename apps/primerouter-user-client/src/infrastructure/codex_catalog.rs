@@ -1,3 +1,4 @@
+use crate::application::model_catalog::CatalogChangeNotifier;
 use crate::domain::error::{UserClientApiStatus, UserClientError, UserClientResult};
 use crate::domain::model_catalog::CodexModelConfiguration;
 use crate::ports::model_catalog::CodexModelConfigurationSource;
@@ -5,10 +6,21 @@ use primerouter_transport::http::client_content::ClientContentCache;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 const PLATFORMS: [&str; 3] = ["macos", "linux", "windows"];
+const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
+
+fn host_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else {
+        "linux"
+    }
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,24 +35,44 @@ pub(crate) struct CachedCodexModelCatalog {
     relay: String,
     disk: Arc<dyn ClientContentCache>,
     entries: RwLock<HashMap<String, (Envelope, CodexModelConfiguration)>>,
+    in_flight: Mutex<HashMap<String, Arc<OnceLock<Result<(), String>>>>>,
+    notifier: Arc<CatalogChangeNotifier>,
 }
 
 impl CachedCodexModelCatalog {
-    pub(crate) fn new(relay: &str, disk: Arc<dyn ClientContentCache>) -> Arc<Self> {
+    pub(crate) fn new(
+        relay: &str,
+        disk: Arc<dyn ClientContentCache>,
+        notifier: Arc<CatalogChangeNotifier>,
+    ) -> Arc<Self> {
         let value = Arc::new(Self {
             relay: relay.trim_end_matches('/').into(),
             disk,
             entries: RwLock::new(HashMap::new()),
+            in_flight: Mutex::new(HashMap::new()),
+            notifier,
         });
+        let host = host_platform();
+        let mut candidates = Vec::with_capacity(PLATFORMS.len());
+        candidates.push(host);
         for platform in PLATFORMS {
+            if platform != host {
+                candidates.push(platform);
+            }
+        }
+        for platform in candidates {
+            if value
+                .entries
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_key(platform)
+            {
+                continue;
+            }
             if let Ok(Some(text)) = value.disk.read_content(&value.key(platform), None)
                 && let Ok((envelope, catalog)) = Self::decode(&text, platform)
             {
-                value
-                    .entries
-                    .write()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(platform.into(), (envelope, catalog));
+                value.store_in_memory(envelope, catalog);
             }
         }
         value
@@ -48,6 +80,13 @@ impl CachedCodexModelCatalog {
 
     fn key(&self, platform: &str) -> String {
         format!("codex-model-catalog-v1:{}:{platform}", self.relay)
+    }
+
+    fn store_in_memory(&self, envelope: Envelope, catalog: CodexModelConfiguration) {
+        let mut entries = self.entries.write().unwrap_or_else(|e| e.into_inner());
+        for supported in &envelope.platforms {
+            entries.insert(supported.clone(), (envelope.clone(), catalog.clone()));
+        }
     }
 
     fn decode(text: &str, platform: &str) -> Result<(Envelope, CodexModelConfiguration), String> {
@@ -77,15 +116,39 @@ impl CachedCodexModelCatalog {
     }
 
     fn refresh(&self, platform: &str) -> Result<(), String> {
-        let etag = self
+        // Join any in-flight refresh for the same platform so concurrent requests never duplicate downloads.
+        let attempt = self
+            .in_flight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(platform.to_owned())
+            .or_insert_with(|| Arc::new(OnceLock::new()))
+            .clone();
+        attempt
+            .get_or_init(|| {
+                let result = self.fetch_and_store(platform);
+                self.in_flight
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(platform);
+                result
+            })
+            .clone()
+    }
+
+    fn fetch_and_store(&self, platform: &str) -> Result<(), String> {
+        let (etag, previous_sha256) = self
             .entries
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .get(platform)
             .map(|(envelope, _)| {
-                format!(
-                    "\"{}-{}\"",
-                    envelope.client_version, envelope.payload_sha256
+                (
+                    format!(
+                        "\"{}-{}\"",
+                        envelope.client_version, envelope.payload_sha256
+                    ),
+                    Some(envelope.payload_sha256.clone()),
                 )
             })
             .unwrap_or_default();
@@ -103,13 +166,14 @@ impl CachedCodexModelCatalog {
         };
         let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
         let (envelope, catalog) = Self::decode(&text, platform)?;
+        let changed = previous_sha256.as_deref() != Some(envelope.payload_sha256.as_str());
         self.disk
             .write_content(&self.key(platform), None, &text)
             .map_err(|e| e.to_string())?;
-        self.entries
-            .write()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(platform.into(), (envelope, catalog));
+        self.store_in_memory(envelope, catalog);
+        if changed {
+            self.notifier.notify();
+        }
         Ok(())
     }
 
@@ -118,20 +182,26 @@ impl CachedCodexModelCatalog {
         std::thread::Builder::new()
             .name("codex-catalog-sync".into())
             .spawn(move || {
+                let platform = host_platform();
                 let mut next = Instant::now();
+                let mut retry_failures: u32 = 0;
                 loop {
                     let Some(value) = weak.upgrade() else { break };
                     if Instant::now() >= next {
-                        for platform in PLATFORMS {
-                            if let Err(error) = value.refresh(platform) {
-                                tracing::warn!(
-                                    platform = %platform,
-                                    %error,
-                                    "Codex catalog refresh failed; retaining cached descriptors"
-                                );
-                            }
+                        if let Err(error) = value.refresh(platform) {
+                            tracing::warn!(
+                                platform = %platform,
+                                %error,
+                                "Codex catalog refresh failed; retaining cached descriptors"
+                            );
+                            retry_failures = retry_failures.saturating_add(1);
+                            let backoff_secs =
+                                (5_u64 << retry_failures.saturating_sub(1).min(3)).min(60);
+                            next = Instant::now() + Duration::from_secs(backoff_secs);
+                        } else {
+                            retry_failures = 0;
+                            next = Instant::now() + REFRESH_INTERVAL;
                         }
-                        next = Instant::now() + Duration::from_secs(300);
                     }
                     drop(value);
                     std::thread::sleep(Duration::from_secs(1));
@@ -143,13 +213,7 @@ impl CachedCodexModelCatalog {
 
 impl CodexModelConfigurationSource for CachedCodexModelCatalog {
     fn current(&self, platform: Option<&str>) -> UserClientResult<CodexModelConfiguration> {
-        let platform = platform.unwrap_or(if cfg!(target_os = "macos") {
-            "macos"
-        } else if cfg!(target_os = "windows") {
-            "windows"
-        } else {
-            "linux"
-        });
+        let platform = platform.unwrap_or(host_platform());
         if let Some(catalog) = self
             .entries
             .read()
@@ -173,5 +237,18 @@ impl CodexModelConfigurationSource for CachedCodexModelCatalog {
                     "The requested platform's official Codex catalog has not synchronized yet.",
                 )
             })
+    }
+
+    fn ensure_cached(&self) -> Result<(), String> {
+        let platform = host_platform();
+        if self
+            .entries
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(platform)
+        {
+            return Ok(());
+        }
+        self.refresh(platform)
     }
 }

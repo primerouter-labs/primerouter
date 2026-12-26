@@ -1,3 +1,4 @@
+use crate::application::model_catalog::CatalogChangeNotifier;
 use crate::domain::client_config::{ClientRuntimeConfig, ClientServiceConfig};
 use crate::domain::client_policy::{
     ClientApiKeyAccessibleCatalog, ClientApiKeyPrivateSpaceCoverage, ClientPolicySyncStatus,
@@ -57,13 +58,18 @@ fn policy_content_hash(
 pub(crate) struct CachedClientPolicyRelay {
     entries: Mutex<HashMap<String, Arc<Entry>>>,
     disk: Arc<dyn ClientContentCache + Send + Sync>,
+    notifier: Arc<CatalogChangeNotifier>,
 }
 
 impl CachedClientPolicyRelay {
-    pub(crate) fn new(disk: Arc<dyn ClientContentCache + Send + Sync>) -> Self {
+    pub(crate) fn new(
+        disk: Arc<dyn ClientContentCache + Send + Sync>,
+        notifier: Arc<CatalogChangeNotifier>,
+    ) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
             disk,
+            notifier,
         }
     }
 
@@ -334,6 +340,7 @@ impl ClientPolicyRelay for CachedClientPolicyRelay {
                     (state.snapshot.status.clone(), payload_to_write)
                 };
                 // Perform SQLite persistence after releasing entry.snapshot.lock().
+                let catalog_changed = payload_to_write.is_some();
                 if let Some((value, written_hash)) = payload_to_write {
                     match self.disk.write_content(
                         &Self::key(config),
@@ -358,6 +365,9 @@ impl ClientPolicyRelay for CachedClientPolicyRelay {
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .take();
+                if catalog_changed {
+                    self.notifier.notify();
+                }
                 status
             })
             .clone()

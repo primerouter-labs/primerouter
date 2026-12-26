@@ -17,6 +17,7 @@ pub(super) struct StreamingTurn {
         crate::infrastructure::provider::error_identity::EventObservation,
     )>,
     response_id: Option<String>,
+    quota_windows: Vec<crate::domain::error_classifier::QuotaWindowSnapshot>,
     tap: crate::ports::execution_tap::Tap,
     capture: crate::ports::execution_tap::TapLifecycle,
 }
@@ -90,6 +91,7 @@ pub(super) async fn run_delivery(
         )
         .await?;
         let mut pending = std::collections::VecDeque::new();
+        let mut quota_windows = Vec::new();
         loop {
             let event = receive_event(lease, http_client.signal_observer(), &tap).await?;
             feedback(
@@ -103,6 +105,19 @@ pub(super) async fn run_delivery(
                 },
             )?;
             let pinned = request.pinned_configuration().ok();
+            if event.1.rate_limit_event
+                && let Some(pinned) = pinned.as_ref()
+                && let Ok(obs) = crate::domain::error_classifier::extract_vendor_quota_snapshot(
+                    pinned,
+                    crate::domain::error_classifier::VendorQuotaSource::CodexWham,
+                    &event.0,
+                    &reqwest::header::HeaderMap::new(),
+                    now_unix_millis_best_effort(),
+                )
+                && !obs.windows.is_empty()
+            {
+                quota_windows = obs.windows;
+            }
             if let Some(error) = event_error(
                 &event.1,
                 &event.0,
@@ -120,16 +135,17 @@ pub(super) async fn run_delivery(
             let waiting = event.1.pre_output_wait;
             pending.push_back(event);
             if !waiting {
-                return Ok(pending);
+                return Ok((pending, quota_windows));
             }
         }
     }
     .await;
     match first {
-        Ok(pending) => Ok(TurnDelivery::Streaming(StreamingTurn {
+        Ok((pending, quota_windows)) => Ok(TurnDelivery::Streaming(StreamingTurn {
             lifecycle: prepared.lifecycle,
             pending,
             response_id: None,
+            quota_windows,
             tap,
             capture,
         })),
@@ -183,6 +199,11 @@ pub(super) async fn finish_delivery(
         .unwrap_or_default();
     match delivery {
         TurnDelivery::Buffered(turn) => {
+            let quota_windows = if turn.quota_windows.is_empty() {
+                quota_windows
+            } else {
+                turn.quota_windows
+            };
             bind_completed_turn(
                 &mut lease,
                 turn.response_id.as_deref(),
@@ -201,7 +222,12 @@ pub(super) async fn finish_delivery(
                 .with_response_headers(response_headers),
             ))
         }
-        TurnDelivery::Streaming(turn) => {
+        TurnDelivery::Streaming(mut turn) => {
+            let quota_windows = if turn.quota_windows.is_empty() {
+                quota_windows
+            } else {
+                std::mem::take(&mut turn.quota_windows)
+            };
             // Initial delivery has crossed the real retry/output boundary. The
             // remaining callbacks use only pinned protocol identity and raw facts.
             let mut delivery_request = request.clone();
@@ -252,6 +278,22 @@ pub(super) async fn finish_delivery(
                                 event
                             }
                         };
+                        if observed.rate_limit_event
+                            && let Ok(pinned) = request.pinned_configuration()
+                            && let Ok(obs) =
+                                crate::domain::error_classifier::extract_vendor_quota_snapshot(
+                                    &pinned,
+                                    crate::domain::error_classifier::VendorQuotaSource::CodexWham,
+                                    &raw,
+                                    &reqwest::header::HeaderMap::new(),
+                                    now_unix_millis_best_effort(),
+                                )
+                            && !obs.windows.is_empty()
+                        {
+                            request.observed_upstream.recorder().record_upstream(|facts| {
+                                facts.observe_quota_windows(obs.windows);
+                            });
+                        }
                         if observed.is_failure_event() {
                             let pinned = request.pinned_configuration().ok();
                             if let Some(error) = event_error(

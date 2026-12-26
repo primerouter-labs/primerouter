@@ -619,6 +619,18 @@ impl ToolConfigService {
                 .iter()
                 .zip(&originals)
                 .any(|(write, before)| write.replacement != before.bytes);
+        // Write the referenced catalog JSON before committing config.toml so Codex never reads a dangling path.
+        let mut committed_codex_catalog: Option<String> = None;
+        if let Some(catalog_write) = &codex_model_catalog {
+            let committed = self.files.commit_codex_model_catalog(
+                &catalog_write.expected_revision,
+                Some(&catalog_write.replacement),
+                false,
+            )?;
+            if codex_catalog_changed {
+                committed_codex_catalog = Some(committed.revision);
+            }
+        }
         let mut completed: Vec<(usize, String)> = Vec::new();
         let mut backup_at = None;
         for (index, write) in writes.iter().enumerate() {
@@ -652,31 +664,20 @@ impl ToolConfigService {
                                 .with_related(&error));
                         }
                     }
-                    return Err(error);
-                }
-            }
-        }
-        if let Some(catalog_write) = codex_model_catalog {
-            if let Err(error) = self.files.commit_codex_model_catalog(
-                &catalog_write.expected_revision,
-                Some(&catalog_write.replacement),
-                false,
-            ) {
-                for (index, revision) in completed.into_iter().rev() {
-                    let write = &writes[index];
-                    if let Err(rollback) = self.files.commit(
-                        plan.tool,
-                        write.document,
-                        &revision,
-                        originals[index].bytes.as_deref(),
-                        !write.restore,
-                    ) {
+                    if let (Some(revision), Some(before)) =
+                        (committed_codex_catalog, original_codex_catalog.as_ref())
+                        && let Err(rollback) = self.files.commit_codex_model_catalog(
+                            &revision,
+                            before.bytes.as_deref(),
+                            true,
+                        )
+                    {
                         return Err(Error::new(ErrorCode::RollbackFailed)
                             .with_source(rollback)
                             .with_related(&error));
                     }
+                    return Err(error);
                 }
-                return Err(error);
             }
         }
         if migrate_codex_history {

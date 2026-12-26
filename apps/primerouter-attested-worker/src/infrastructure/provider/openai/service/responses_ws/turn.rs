@@ -8,6 +8,7 @@ pub(super) struct OpenAiResponsesWsTurn {
     pub(super) body: String,
     pub(super) content_type: String,
     pub(super) response_id: Option<String>,
+    pub(super) quota_windows: Vec<crate::domain::error_classifier::QuotaWindowSnapshot>,
 }
 
 pub(super) async fn record_turn_failure(
@@ -249,8 +250,22 @@ pub(super) async fn openai_responses_ws_run_turn(
     .await?;
     lifecycle.state.history = None;
     let mut response_id = None;
+    let mut quota_windows = Vec::new();
     loop {
         let (raw, observation) = receive_event(lease, signal_observer, &tap).await?;
+        if observation.rate_limit_event
+            && let Ok(pinned) = completion_request.pinned_configuration()
+            && let Ok(obs) = crate::domain::error_classifier::extract_vendor_quota_snapshot(
+                &pinned,
+                crate::domain::error_classifier::VendorQuotaSource::CodexWham,
+                &raw,
+                &reqwest::header::HeaderMap::new(),
+                now_unix_millis_best_effort(),
+            )
+            && !obs.windows.is_empty()
+        {
+            quota_windows = obs.windows;
+        }
         feedback(
             lifecycle.route,
             &lifecycle.binding,
@@ -305,6 +320,7 @@ pub(super) async fn openai_responses_ws_run_turn(
         body,
         content_type,
         response_id,
+        quota_windows,
     })
 }
 

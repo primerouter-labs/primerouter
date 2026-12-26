@@ -6,6 +6,7 @@ pub type PortResult<T> = UserClientResult<T>;
 
 pub(crate) trait CodexModelConfigurationSource: Send + Sync {
     fn current(&self, platform: Option<&str>) -> PortResult<CodexModelConfiguration>;
+    fn ensure_cached(&self) -> Result<(), String>;
 }
 
 pub trait ModelCatalogSource {

@@ -47,7 +47,10 @@ pub(crate) struct ClientGatewayDependencies {
     pub(crate) user_repository: Arc<dyn ClientUserRepository + Send + Sync>,
     pub(crate) user_authentication: Arc<dyn ClientAuthenticationGateway + Send + Sync>,
     pub(crate) request_records: Arc<dyn ClientRequestRecordRepository + Send + Sync>,
+    pub(crate) codex_catalog:
+        Arc<dyn crate::ports::model_catalog::CodexModelConfigurationSource + Send + Sync>,
     pub(crate) model_catalog: Arc<dyn ModelCatalogSource + Send + Sync>,
+    pub(crate) catalog_notifier: Arc<crate::application::model_catalog::CatalogChangeNotifier>,
     pub(crate) response_store_factory: Arc<dyn ResponseHistoryStoreFactory + Send + Sync>,
     pub(crate) provider_api_relay: Arc<dyn ProviderApiRelay + Send + Sync>,
     pub(crate) token_counter: Arc<dyn crate::ports::token_count::ClientTokenCounter>,
@@ -334,6 +337,7 @@ fn handle_accepted_connection(
     };
     let user_session_service = ClientUserSessionService {
         policy_relay: dependencies.policy_relay.as_ref(),
+        codex_catalog: dependencies.codex_catalog.as_ref(),
         runtime: &runtime_config,
         repository: dependencies.user_repository.as_ref(),
         authentication: dependencies.user_authentication.as_ref(),

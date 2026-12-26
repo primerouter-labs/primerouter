@@ -585,6 +585,11 @@ pub(super) fn handle_routed_connection(
     request_is_stream: bool,
     mut request_record: Option<&mut ClientRequestRecord>,
 ) -> UserClientResult<RoutedConnectionOutcome> {
+    let is_model_catalog_route = request.method == "GET"
+        && (route == "/v1/models"
+            || route.starts_with("/v1/models/")
+            || route == "/v1beta/openai/models"
+            || route.starts_with("/v1beta/openai/models/"));
     if route.starts_with("/v1/")
         || route == "/v1beta/openai/models"
         || route.starts_with("/v1beta/openai/models/")
@@ -592,6 +597,8 @@ pub(super) fn handle_routed_connection(
     {
         if let Some(reason) = update_manager.routing_block_reason() {
             match reason {
+                primerouter_update::RoutingBlockReason::PolicyCheckPending
+                    if is_model_catalog_route => {}
                 primerouter_update::RoutingBlockReason::PolicyCheckPending => {
                     match update_manager.routing_policy_requires_update() {
                         Ok(false) => {}

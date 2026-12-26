@@ -74,6 +74,7 @@ fn invalid(message: &str) -> AttestedWorkerError {
 #[derive(Default)]
 pub(crate) struct EventObservation {
     pub(crate) is_error_event: bool,
+    pub(crate) rate_limit_event: bool,
     pub(crate) response_id: Option<String>,
     pub(crate) response_snapshot: bool,
     pub(crate) response_terminal: bool,

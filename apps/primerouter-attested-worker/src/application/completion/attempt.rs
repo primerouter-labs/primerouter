@@ -348,6 +348,19 @@ pub(super) async fn stream_request_response(
         };
         match delivery_result {
             CompletionStreamResult::Completed => {
+                let stream_quota_windows = attempt_completion
+                    .observed_upstream
+                    .facts()
+                    .snapshot()
+                    .quota_windows();
+                if !stream_quota_windows.is_empty() {
+                    report_completion_rate_limits(
+                        status_reporter.clone(),
+                        &credential,
+                        &attempt_completion,
+                        stream_quota_windows,
+                    );
+                }
                 attempt_observation.finish(if sender.is_closed() {
                     "canceled"
                 } else {

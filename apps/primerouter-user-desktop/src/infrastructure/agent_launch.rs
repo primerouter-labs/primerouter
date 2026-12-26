@@ -185,9 +185,12 @@ impl NativeAgentLauncher {
         for name in CLAUDE_CONNECTION_ENV {
             command.env_remove(name);
         }
+        let no_proxy = loopback_no_proxy_value();
         command
             .env_remove("CLAUDE_USER_DATA_DIR")
             .env("CLAUDE_CONFIG_DIR", &claude_config_dir)
+            .env("NO_PROXY", &no_proxy)
+            .env("no_proxy", &no_proxy)
             .arg(format!("--user-data-dir={}", user_data_dir.display()));
         if let Some(local_appdata) = isolated_root {
             command.env("LOCALAPPDATA", local_appdata);
@@ -201,6 +204,7 @@ impl AgentLauncher for NativeAgentLauncher {
         &self,
         agent: Agent,
         source: &Source,
+        codex_model_catalog_json: Option<&str>,
         program_title: &str,
         pick_if_missing: bool,
         force_pick: bool,
@@ -227,13 +231,31 @@ impl AgentLauncher for NativeAgentLauncher {
             )?;
             let profile = key_root.join(agent.id());
             private_directory(&profile)?;
+            let managed_catalog_path = if matches!(agent, Agent::CodexApp | Agent::CodexCli) {
+                let catalog_json = codex_model_catalog_json
+                    .ok_or_else(|| Error::new(ErrorCode::SourceUnavailable))?;
+                let catalog_path = profile.join(
+                    crate::domain::tool_config::render::CODEX_MODEL_CATALOG_FILENAME,
+                );
+                // Write the model catalog file before config.toml so Codex never reads a missing path.
+                replace_file(&catalog_path, Some(catalog_json.as_bytes()))?;
+                Some(catalog_path.to_string_lossy().into_owned())
+            } else {
+                None
+            };
             let configuration = profile.join(match agent {
                 Agent::ClaudeCode => "settings.json",
                 Agent::CodexApp | Agent::CodexCli => "config.toml",
                 Agent::ClaudeDesktop => unreachable!(),
             });
             let original = read_private_file(&configuration)?;
-            let rendered = configuration_bytes(agent, source, original.as_deref(), &profile)?;
+            let rendered = configuration_bytes(
+                agent,
+                source,
+                original.as_deref(),
+                &profile,
+                managed_catalog_path.as_deref(),
+            )?;
             replace_file(&configuration, Some(&rendered))?;
             match agent {
                 Agent::ClaudeCode => launch_claude(&program, &profile, &configuration),
@@ -710,6 +732,64 @@ const CODEX_CONNECTION_ENV: &[&str] = &[
     "CODEX_APP_SERVER_CHATGPT_BASE_URL",
 ];
 
+pub(crate) fn codex_profile_config_paths(launchers_root: &Path, home: &Path) -> Vec<PathBuf> {
+    let mut profile_roots = Vec::new();
+    #[cfg(windows)]
+    {
+        profile_roots.push(home.join(".primerouter").join("agent-launchers").join("profiles"));
+    }
+    #[cfg(not(windows))]
+    let _ = home;
+    profile_roots.push(launchers_root.join("profiles"));
+
+    let mut configs = Vec::new();
+    for root in profile_roots {
+        let Ok(entries) = fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
+                continue;
+            }
+            for agent in [Agent::CodexApp, Agent::CodexCli] {
+                let config = path.join(agent.id()).join("config.toml");
+                if config.is_file() && !configs.contains(&config) {
+                    configs.push(config);
+                }
+            }
+        }
+    }
+    configs
+}
+
+fn loopback_no_proxy_value() -> String {
+    let existing = std::env::var("NO_PROXY")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| {
+            std::env::var("no_proxy")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+        })
+        .unwrap_or_default();
+    let mut entries: Vec<String> = existing
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect();
+    for host in ["127.0.0.1", "localhost", "::1"] {
+        if !entries
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(host))
+        {
+            entries.push(host.to_owned());
+        }
+    }
+    entries.join(",")
+}
+
 fn launch_codex(program: &Path, profile: &Path) -> Result<()> {
     let desktop = profile.join("desktop");
     let sqlite = profile.join("sqlite");
@@ -719,11 +799,14 @@ fn launch_codex(program: &Path, profile: &Path) -> Result<()> {
     for name in CODEX_CONNECTION_ENV {
         command.env_remove(name);
     }
+    let no_proxy = loopback_no_proxy_value();
     command
         .env("CODEX_HOME", profile)
         .env("CODEX_SQLITE_HOME", sqlite)
         .env("CODEX_ELECTRON_USER_DATA_PATH", &desktop)
         .env("CODEX_APP_SERVER_FORCE_CLI", "1")
+        .env("NO_PROXY", &no_proxy)
+        .env("no_proxy", &no_proxy)
         .arg(format!("--user-data-dir={}", desktop.display()));
     spawn(command, program)
 }
@@ -754,11 +837,14 @@ fn launch_codex_cli(program: &Path, profile: &Path) -> Result<()> {
     } else {
         format!("export PATH={}:\"$PATH\"\n", shell_quote(&path_prefix))
     };
+    let no_proxy = loopback_no_proxy_value();
     let contents = format!(
-        "#!/bin/sh\nset -e\ntrap 'rm -- \"$0\"' EXIT\n{path_export}unset {}\nexport CODEX_HOME={}\nexport CODEX_SQLITE_HOME={}\n{}\n",
+        "#!/bin/sh\nset -e\ntrap 'rm -- \"$0\"' EXIT\n{path_export}unset {}\nexport CODEX_HOME={}\nexport CODEX_SQLITE_HOME={}\nexport NO_PROXY={}\nexport no_proxy={}\n{}\n",
         CODEX_CONNECTION_ENV.join(" "),
         shell_quote(&profile.to_string_lossy()),
         shell_quote(&sqlite.to_string_lossy()),
+        shell_quote(&no_proxy),
+        shell_quote(&no_proxy),
         shell_quote(&program.to_string_lossy()),
     );
     replace_file(&script, Some(contents.as_bytes()))?;
@@ -790,10 +876,13 @@ fn launch_codex_cli(program: &Path, profile: &Path) -> Result<()> {
             "[Environment]::SetEnvironmentVariable('{name}', $null, 'Process')\r\n"
         ));
     }
+    let no_proxy = loopback_no_proxy_value();
     contents.push_str(&format!(
-        "$env:CODEX_HOME = {}\r\n$env:CODEX_SQLITE_HOME = {}\r\n& {}\r\n",
+        "$env:CODEX_HOME = {}\r\n$env:CODEX_SQLITE_HOME = {}\r\n$env:NO_PROXY = {}\r\n$env:no_proxy = {}\r\n& {}\r\n",
         powershell_quote(&profile.to_string_lossy()),
         powershell_quote(&sqlite.to_string_lossy()),
+        powershell_quote(&no_proxy),
+        powershell_quote(&no_proxy),
         powershell_quote(&program.to_string_lossy()),
     ));
     let mut command = Command::new("powershell.exe");
@@ -836,10 +925,13 @@ fn launch_claude(program: &Path, profile: &Path, settings: &Path) -> Result<()> 
     } else {
         format!("export PATH={}:\"$PATH\"\n", shell_quote(&path_prefix))
     };
+    let no_proxy = loopback_no_proxy_value();
     let contents = format!(
-        "#!/bin/sh\nset -e\ntrap 'rm -- \"$0\"' EXIT\n{path_export}unset {}\nexport CLAUDE_CONFIG_DIR={}\n{} --settings {}\n",
+        "#!/bin/sh\nset -e\ntrap 'rm -- \"$0\"' EXIT\n{path_export}unset {}\nexport CLAUDE_CONFIG_DIR={}\nexport NO_PROXY={}\nexport no_proxy={}\n{} --settings {}\n",
         CLAUDE_CONNECTION_ENV.join(" "),
         shell_quote(&profile.to_string_lossy()),
+        shell_quote(&no_proxy),
+        shell_quote(&no_proxy),
         shell_quote(&program.to_string_lossy()),
         shell_quote(&settings.to_string_lossy()),
     );
@@ -875,9 +967,12 @@ fn launch_claude(program: &Path, profile: &Path, settings: &Path) -> Result<()> 
             "[Environment]::SetEnvironmentVariable('{name}', $null, 'Process')\r\n"
         ));
     }
+    let no_proxy = loopback_no_proxy_value();
     contents.push_str(&format!(
-        "$env:CLAUDE_CONFIG_DIR = {}\r\n& {} --settings {}\r\n",
+        "$env:CLAUDE_CONFIG_DIR = {}\r\n$env:NO_PROXY = {}\r\n$env:no_proxy = {}\r\n& {} --settings {}\r\n",
         powershell_quote(&profile.to_string_lossy()),
+        powershell_quote(&no_proxy),
+        powershell_quote(&no_proxy),
         powershell_quote(&program.to_string_lossy()),
         powershell_quote(&settings.to_string_lossy()),
     ));

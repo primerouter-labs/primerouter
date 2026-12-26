@@ -30,6 +30,19 @@ pub(super) async fn handle(
             )
         });
     let upstream_observation = observe_realtime_usage(context, &execution_id, &text)?;
+    if upstream_observation.rate_limit_event
+        && let Ok(pinned) = context.pinned_configuration()
+        && let Ok(obs) = crate::domain::error_classifier::extract_vendor_quota_snapshot(
+            pinned,
+            crate::domain::error_classifier::VendorQuotaSource::CodexWham,
+            &text,
+            &reqwest::header::HeaderMap::new(),
+            now_unix_millis_best_effort(),
+        )
+        && !obs.windows.is_empty()
+    {
+        *context.upstream_quota_windows.lock().await = obs.windows;
+    }
     if progress
         .upstream_signal_observer
         .as_ref()
@@ -121,6 +134,10 @@ pub(super) async fn handle(
         }
     }
     if let Some(error_event) = error_event.as_ref() {
+        if !error_event.classified.quota_windows.is_empty() {
+            *context.upstream_quota_windows.lock().await =
+                error_event.classified.quota_windows.clone();
+        }
         let retry_text = if !progress.current_turn_semantic_output_sent
             && !progress.current_turn_recovery_tried
         {

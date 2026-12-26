@@ -216,7 +216,7 @@
     "standaloneWebSearch": "Codex standalone search",
     "standaloneWebSearchHint": "Enable standalone web search for the current or newly imported PrimeRouter Codex configuration",
     "writeModelCatalog": "Write model catalog",
-    "writeModelCatalogCodexHint": "Configure the PrimeRouter Codex model catalog from the local gateway (when keeping official login, automatically syncs a local model_catalog_json file for Codex App and CLI, and cleans it up when switching back to official)",
+    "writeModelCatalogCodexHint": "Automatically sync a local primerouter-model-catalog.json model catalog for PrimeRouter Codex providers (compatible with Codex App and CLI), and clean it up when switching back to official",
     "writeModelCatalogClaudeHint": "Write modelPicker into settings.json for your Key's models, binding non-Claude models via behavesAs; restored cleanly when switching back to official",
     "writeModelCatalogClaudeDesktopHint": "Write Claude Desktop-compatible Claude inferenceModels into the profile; when off, rely on automatic /v1/models discovery from the local gateway",
     "preserveOfficialLogin": "Keep Codex official login when switching",

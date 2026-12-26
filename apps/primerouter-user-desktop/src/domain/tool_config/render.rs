@@ -97,10 +97,9 @@ fn sync_codex_top_level_model_catalog(
     let active_provider = active_managed
         .then(|| active_codex_provider_table(doc, &active))
         .flatten();
-    let active_official_login = active_provider.is_some_and(provider_uses_official_login);
     let active_writes_catalog = active_provider.is_some_and(provider_writes_model_catalog);
 
-    if active_managed && active_official_login && active_writes_catalog {
+    if active_managed && active_writes_catalog {
         if let Some(path) = managed_catalog_path {
             let mut item = toml_edit::value(path);
             if let (Some(old), Some(new)) = (
@@ -114,11 +113,10 @@ fn sync_codex_top_level_model_catalog(
         return Ok(());
     }
 
-    let remove_existing = (active_managed && active_writes_catalog)
-        || doc
-            .get(CODEX_MODEL_CATALOG_JSON)
-            .and_then(Item::as_str)
-            .is_some_and(|value| is_managed_codex_catalog_path(value, managed_catalog_path));
+    let remove_existing = doc
+        .get(CODEX_MODEL_CATALOG_JSON)
+        .and_then(Item::as_str)
+        .is_some_and(|value| is_managed_codex_catalog_path(value, managed_catalog_path));
     if remove_existing {
         doc.remove(CODEX_MODEL_CATALOG_JSON);
     }
@@ -137,8 +135,7 @@ pub(crate) fn codex_uses_managed_model_catalog(
     let Some(provider) = active_codex_provider_table(&doc, active) else {
         return Ok(false);
     };
-    Ok(provider_uses_official_login(provider)
-        && provider_writes_model_catalog(provider)
+    Ok(provider_writes_model_catalog(provider)
         && doc
             .get(CODEX_MODEL_CATALOG_JSON)
             .and_then(Item::as_str)
@@ -173,16 +170,16 @@ pub(crate) fn codex_write_model_catalog_state(
         return Ok(None);
     };
     let has_url = provider_writes_model_catalog(provider);
+    let has_managed_file = catalog_present
+        && managed_catalog_path.is_some_and(|path| {
+            doc.get(CODEX_MODEL_CATALOG_JSON).and_then(Item::as_str) == Some(path)
+        });
     let enabled = if provider_uses_official_login(provider) {
-        has_url
-            && catalog_present
-            && managed_catalog_path.is_some_and(|path| {
-                doc.get(CODEX_MODEL_CATALOG_JSON).and_then(Item::as_str) == Some(path)
-            })
+        has_url && has_managed_file
     } else {
         has_url
             && codex_feature_bool(&doc, "api_key_model_discovery") == Some(true)
-            && doc.get(CODEX_MODEL_CATALOG_JSON).is_none()
+            && has_managed_file
     };
     Ok(Some(enabled))
 }

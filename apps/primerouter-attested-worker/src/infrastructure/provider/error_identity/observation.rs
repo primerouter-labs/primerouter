@@ -18,6 +18,12 @@ const GEMINI_POLICY_FINISH_REASONS: &[&str] = &[
 ];
 
 pub(super) fn signal_observation(response: &Value) -> SignalObservation {
+    if matches!(
+        response.get("type").and_then(Value::as_str).map(str::trim),
+        Some("response.interrupt.accepted" | "response.interrupt.failed")
+    ) {
+        return SignalObservation::default();
+    }
     if let Some(items) = response.as_array() {
         for item in items {
             let observed = signal_observation(item);
@@ -292,6 +298,14 @@ fn has_compaction_output(event: &Value, kind: Option<&str>) -> bool {
     }
 }
 
+fn is_responses_interrupt_ack(protocol: &str, kind: Option<&str>) -> bool {
+    protocol == "responses"
+        && matches!(
+            kind.map(str::trim),
+            Some("response.interrupt.accepted" | "response.interrupt.failed")
+        )
+}
+
 pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
     if let Some(text) = value.as_str() {
         if text.trim() == "[DONE]" {
@@ -321,6 +335,11 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
         return EventObservation::default();
     }
     let kind = value.get("type").and_then(Value::as_str);
+    let interrupt_ack = is_responses_interrupt_ack(protocol, kind);
+    let rate_limit_event = protocol == "responses"
+        && kind
+            .map(str::trim)
+            .is_some_and(|k| k.ends_with(".rate_limits") || k == "rate_limits.updated");
     let terminal_model = matches!(
         kind,
         Some(
@@ -359,6 +378,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
     );
     let mut observation = EventObservation {
         is_error_event: kind == Some("error"),
+        rate_limit_event,
         compaction_output: protocol == "responses" && has_compaction_output(value, kind),
         response_id: value
             .pointer("/response/id")
@@ -387,7 +407,11 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
             model,
             model_terminal: kind.is_none() || kind == Some("message") || terminal_model,
         },
-        error: observed_error(value),
+        error: if interrupt_ack {
+            None
+        } else {
+            observed_error(value)
+        },
         ..Default::default()
     };
     observation.usage = [
@@ -506,7 +530,9 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
         .pointer("/response/status")
         .or_else(|| value.get("status"))
         .and_then(Value::as_str);
-    let status = if value.get("error").is_some_and(|v| !v.is_null())
+    let status = if interrupt_ack {
+        None
+    } else if value.get("error").is_some_and(|v| !v.is_null())
         || value
             .pointer("/response/error")
             .is_some_and(|v| !v.is_null())
@@ -538,17 +564,22 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
             "completed" | "failed" | "incomplete" | "cancelled" | "canceled"
         )
     }) {
-        let normalized_status = if status == "canceled" {
-            "cancelled"
-        } else {
-            status
-        };
         let incomplete_reason = value
             .pointer("/response/incomplete_details/reason")
             .or_else(|| value.pointer("/incomplete_details/reason"))
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|reason| !reason.is_empty());
+        let normalized_status = if status == "canceled" {
+            "cancelled"
+        } else if status == "incomplete"
+            && incomplete_reason == Some("interrupted")
+            && observation.error.is_none()
+        {
+            "completed"
+        } else {
+            status
+        };
         let (identity, code, is_error) = match normalized_status {
             "completed" => (None, None, false),
             "failed" => (
@@ -799,9 +830,13 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 match kind.map(str::trim) {
                     Some("response.completed" | "response.done") => "completed",
                     Some("response.failed" | "error") => "failure",
-                    Some("response.incomplete" | "response.cancelled" | "response.canceled") => {
-                        "release"
-                    }
+                    Some(
+                        "response.incomplete"
+                        | "response.cancelled"
+                        | "response.canceled"
+                        | "response.interrupt.accepted"
+                        | "response.interrupt.failed",
+                    ) => "release",
                     Some(
                         "response.created"
                         | "response.queued"

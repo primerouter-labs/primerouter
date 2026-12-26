@@ -113,6 +113,7 @@ pub(crate) fn configuration(
     source: &Source,
     original: Option<&[u8]>,
     profile: &Path,
+    managed_catalog_path: Option<&str>,
 ) -> Result<Vec<u8>> {
     let connected = render::connect(
         source,
@@ -121,7 +122,7 @@ pub(crate) fn configuration(
         false,
         None,
         Some(true),
-        None,
+        managed_catalog_path,
     )?;
     match agent {
         Agent::CodexApp | Agent::CodexCli => {
@@ -136,7 +137,7 @@ pub(crate) fn configuration(
                 false,
                 None,
                 None,
-                None,
+                managed_catalog_path,
             )?;
             let mut document = render::codex(Some(&active.bytes))?;
             // The config value takes precedence over a shell-loaded

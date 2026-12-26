@@ -2,7 +2,32 @@ use crate::domain::client_config::ClientServiceConfig;
 use crate::domain::model_catalog::{CodexModelList, Model, ModelList};
 use crate::ports::dashboard::ClientPolicyRelay;
 use crate::ports::model_catalog::{CodexModelConfigurationSource, ModelCatalogSource, PortResult};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+pub(crate) struct CatalogChangeNotifier {
+    listeners: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
+}
+
+impl CatalogChangeNotifier {
+    pub(crate) fn subscribe(&self, listener: Arc<dyn Fn() + Send + Sync>) {
+        self.listeners
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(listener);
+    }
+
+    pub(crate) fn notify(&self) {
+        let listeners = self
+            .listeners
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        for listener in listeners {
+            listener();
+        }
+    }
+}
 
 pub(crate) struct LocalModelCatalog {
     policy: Arc<dyn ClientPolicyRelay + Send + Sync>,

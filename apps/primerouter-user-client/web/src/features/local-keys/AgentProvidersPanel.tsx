@@ -73,7 +73,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
   const editorFile = fileFor(document);
   const filename = tool === "CLAUDE_DESKTOP" ? "profile.json" : tool === "CODEX" ? "config.toml" : "settings.json";
   const catalogHintKey = tool === "CODEX"
-    ? desktop ? "agentProviders.writeModelCatalogCodexHint" : preserveOfficialLogin ? "webAgent.localCatalog" : "webAgent.discovery"
+    ? desktop ? "agentProviders.writeModelCatalogCodexHint" : "webAgent.localCatalog"
     : tool === "CLAUDE_DESKTOP"
       ? "agentProviders.writeModelCatalogClaudeDesktopHint"
       : "agentProviders.writeModelCatalogClaudeHint";

@@ -511,6 +511,8 @@ struct OutboundResponsesInterrupt<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     response_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<&'a str>,
 }
 
 fn sanitize_responses_websocket_interrupt_message(
@@ -542,9 +544,15 @@ fn sanitize_responses_websocket_interrupt_message(
                 "response.interrupt requires a non-empty string response_id",
             )
         })?;
+    let mode = object
+        .get("mode")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     let wire_text = serde_json::to_string(&OutboundResponsesInterrupt {
         kind: "response.interrupt",
         response_id,
+        mode,
     })
     .map_err(|error| {
         AttestedWorkerError::runtime(

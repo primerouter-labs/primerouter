@@ -46,6 +46,8 @@ pub(super) fn install(
         (Tool::ClaudeDesktop, Document::Connections),
         data_dir.join("tool-config-backups/claude-desktop/state/last-change.json"),
     );
+    let primary_codex_config = paths[&(Tool::Codex, Document::Primary)].clone();
+    let launchers_root = data_dir.join("agent-launchers");
     let files = NativeConfigFiles::new(paths, data_dir.join("tool-config-backups"))
         .map_err(DesktopShellError::startup_typed)?;
     app.manage(Arc::new(ToolConfigService::new(
@@ -56,10 +58,16 @@ pub(super) fn install(
         Arc::new(NativeSource(Arc::clone(&server))),
         Arc::new(NativeAgentLauncher::new(
             app.clone(),
-            data_dir.join("agent-launchers"),
-            home,
+            launchers_root.clone(),
+            home.clone(),
         )),
     )));
+    crate::infrastructure::codex_catalog_sync::start_codex_catalog_sync(
+        &server,
+        primary_codex_config,
+        launchers_root,
+        home,
+    )?;
     app.add_capability(
         CapabilityBuilder::new("desktop-tool-config")
             .window("main")

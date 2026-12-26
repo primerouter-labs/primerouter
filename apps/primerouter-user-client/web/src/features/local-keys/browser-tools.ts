@@ -103,7 +103,7 @@ export function browserTools(
       const config = item.configuration;
       if (config && backup?.files.some((f) => f.filename === config.path)) config.backupAt = backup.at;
     }
-    if (catalog.currentKey && catalog.writeModelCatalog && (tool !== "CODEX" || catalog.officialLogin)) {
+    if (catalog.currentKey && catalog.writeModelCatalog) {
       const sync = await plan(
         credential,
         tool,

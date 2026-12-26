@@ -216,7 +216,7 @@
     "standaloneWebSearch": "Codex 独立搜索",
     "standaloneWebSearchHint": "在当前或新导入的 PrimeRouter Codex 配置中启用独立网页搜索",
     "writeModelCatalog": "写入模型目录",
-    "writeModelCatalogCodexHint": "为 PrimeRouter Codex 提供商配置本机网关模型目录（保留官方登录时自动同步本地 model_catalog_json 文件，兼容官方 Codex App 与 CLI；切回官方时自动清理）",
+    "writeModelCatalogCodexHint": "为 PrimeRouter Codex 提供商自动同步本地 primerouter-model-catalog.json 模型目录（兼容 Codex App 与 CLI），并在切回官方时自动清理",
     "writeModelCatalogClaudeHint": "在 settings.json 中写入 modelPicker 展示当前 Key 可用模型；非 Claude 模型自动绑定行为模板，恢复官方连接时同步清理",
     "writeModelCatalogClaudeDesktopHint": "在当前 Profile 中写入经过 Claude Desktop 校验的 Claude 系列 inferenceModels；关闭后改由本机网关 /v1/models 自动发现",
     "preserveOfficialLogin": "切换时保留 Codex 官方登录",

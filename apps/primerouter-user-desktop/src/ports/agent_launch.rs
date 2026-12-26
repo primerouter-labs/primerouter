@@ -6,6 +6,7 @@ pub(crate) trait AgentLauncher: Send + Sync {
         &self,
         agent: Agent,
         source: &Source,
+        codex_model_catalog_json: Option<&str>,
         program_title: &str,
         pick_if_missing: bool,
         force_pick: bool,
