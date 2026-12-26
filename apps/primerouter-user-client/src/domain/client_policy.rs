@@ -496,8 +496,16 @@ pub(crate) struct EffortVariantGroup {
 }
 
 pub(crate) fn effort_sort_rank(effort: &str) -> usize {
-    const ORDER: [&str; 8] = [
-        "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
+    const ORDER: [&str; 9] = [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent",
     ];
     ORDER
         .iter()

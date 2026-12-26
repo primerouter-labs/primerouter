@@ -248,6 +248,7 @@ pub enum ReasoningEffort {
     High,
     Xhigh,
     Max,
+    Disabled,
 }
 
 pub type CanonicalReasoningEffort = ReasoningEffort;
@@ -262,6 +263,7 @@ impl ReasoningEffort {
             "high" => Some(Self::High),
             "xhigh" => Some(Self::Xhigh),
             "max" => Some(Self::Max),
+            "disabled" => Some(Self::Disabled),
             _ => None,
         }
     }
@@ -275,6 +277,7 @@ impl ReasoningEffort {
             Self::High => "high",
             Self::Xhigh => "xhigh",
             Self::Max => "max",
+            Self::Disabled => "disabled",
         }
     }
 }

@@ -4996,7 +4996,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-attested-worker"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5337,7 +5337,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-user-client"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5381,7 +5381,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-user-desktop"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "fs2",
  "primerouter-desktop-shell",

@@ -32,6 +32,7 @@ pub enum CanonicalReasoningEffort {
     High,
     Xhigh,
     Max,
+    Disabled,
 }
 
 impl CanonicalReasoningEffort {
@@ -44,6 +45,7 @@ impl CanonicalReasoningEffort {
             "high" => Self::High,
             "xhigh" => Self::Xhigh,
             "max" => Self::Max,
+            "disabled" => Self::Disabled,
             _ => return None,
         })
     }
@@ -57,6 +59,7 @@ impl CanonicalReasoningEffort {
             Self::High => "high",
             Self::Xhigh => "xhigh",
             Self::Max => "max",
+            Self::Disabled => "disabled",
         }
     }
 }

@@ -418,6 +418,28 @@ pub(crate) fn project_codex_models(
     descriptors: &CodexModelConfiguration,
 ) -> CodexModelList {
     let visible = visible_models(config, catalog, coverage);
+    let persistent_capable_models: BTreeSet<String> = if catalog.managed_by_org {
+        visible
+            .keys()
+            .filter(|(provider, _)| provider.eq_ignore_ascii_case("openai"))
+            .map(|(_, model)| model.clone())
+            .collect()
+    } else {
+        let mut routes = local_key_route_options(catalog);
+        routes.extend(private_space_route_options(catalog, coverage));
+        let mut allowed = BTreeSet::new();
+        for route in routes {
+            if !route.provider_code.eq_ignore_ascii_case("openai")
+                || route.channel_code.eq_ignore_ascii_case("api_key")
+            {
+                continue;
+            }
+            for model in route.models {
+                allowed.insert(model.model);
+            }
+        }
+        allowed
+    };
     let responses_capable: Vec<_> = visible
         .iter()
         .filter(|(_, options)| {
@@ -577,6 +599,7 @@ pub(crate) fn project_codex_models(
                     supports_reasoning_summary,
                     configured_context,
                     supports_image,
+                    false,
                 ) else {
                     continue;
                 };
@@ -630,6 +653,8 @@ pub(crate) fn project_codex_models(
                 let supports_image = options.iter().any(|value| value.supports_image_input);
                 let override_efforts = (efforts_configured || can_disable_reasoning)
                     .then_some(efforts.as_slice());
+                let allow_persistent = provider_code.eq_ignore_ascii_case("openai")
+                    && persistent_capable_models.contains(slug);
                 let Some(descriptor) = build_codex_model_descriptor(
                     descriptors,
                     slug,
@@ -639,6 +664,7 @@ pub(crate) fn project_codex_models(
                     supports_reasoning_summary,
                     configured_context,
                     supports_image,
+                    allow_persistent,
                 ) else {
                     continue;
                 };
@@ -728,6 +754,7 @@ fn codex_reasoning_effort_description(effort: &str) -> &str {
         "xhigh" => "Extra high reasoning depth for complex problems",
         "max" => "Maximum reasoning depth for the hardest problems",
         "ultra" => "Maximum reasoning with automatic task delegation",
+        "persistent" => "Keep working on long-running tasks",
         other => other,
     }
 }
@@ -742,6 +769,7 @@ fn build_codex_model_descriptor(
     supports_reasoning_summary: bool,
     configured_context: Option<u64>,
     supports_image_input: bool,
+    allow_persistent: bool,
 ) -> Option<serde_json::Value> {
     let official = descriptors
         .models
@@ -794,7 +822,7 @@ fn build_codex_model_descriptor(
             .and_then(|value| value.as_array())
             .cloned()
             .unwrap_or_default();
-        let levels: Vec<serde_json::Value> = efforts
+        let mut levels: Vec<serde_json::Value> = efforts
             .iter()
             .map(|effort| {
                 existing_levels
@@ -809,6 +837,25 @@ fn build_codex_model_descriptor(
                     })
             })
             .collect();
+        if is_official
+            && efforts.iter().any(|e| matches!(e.as_str(), "max" | "xhigh"))
+            && !efforts.iter().any(|e| e == "ultra")
+            && let Some(ultra) = existing_levels
+                .iter()
+                .find(|item| item.get("effort").and_then(|v| v.as_str()) == Some("ultra"))
+        {
+            levels.push(ultra.clone());
+        }
+        if is_official
+            && allow_persistent
+            && !efforts.is_empty()
+            && !efforts.iter().any(|e| e == "persistent")
+            && let Some(persistent) = existing_levels
+                .iter()
+                .find(|item| item.get("effort").and_then(|v| v.as_str()) == Some("persistent"))
+        {
+            levels.push(persistent.clone());
+        }
         object.insert(
             "supported_reasoning_levels".into(),
             serde_json::Value::Array(levels),

@@ -271,7 +271,9 @@ pub(crate) fn validate_native_api_scope(
         if request.inbound_operation() == AttestedWorkerProviderEndpoint::ClaudeMessages
             && matches!(
                 effort,
-                CanonicalReasoningEffort::None | CanonicalReasoningEffort::Minimal
+                CanonicalReasoningEffort::None
+                    | CanonicalReasoningEffort::Minimal
+                    | CanonicalReasoningEffort::Disabled
             )
         {
             return Err(invalid("Claude does not accept this effort"));
