@@ -1,0 +1,315 @@
+name: Build Unsigned Clients
+
+on:
+  workflow_dispatch:
+    inputs:
+      products:
+        description: Client products to build (ALL, USER_CLIENT, or PARTNER_CLIENT)
+        required: false
+        default: "ALL"
+        type: choice
+        options:
+          - ALL
+          - USER_CLIENT
+          - PARTNER_CLIENT
+  push:
+    branches:
+      - main
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - apps/primerouter-user-client/**
+      - apps/primerouter-user-desktop/**
+      - apps/primerouter-partner-client/**
+      - apps/primerouter-partner-desktop/**
+      - crates/**
+      - proto/**
+      - assets/**
+      - resources/**
+      - scripts/client-release/**
+      - .github/workflows/build-clients.yml
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  plan:
+    name: Plan unsigned client matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      windows: ${{ steps.matrix.outputs.windows }}
+      linux: ${{ steps.matrix.outputs.linux }}
+    steps:
+      - name: Compute selected product matrix
+        id: matrix
+        env:
+          SELECTED_PRODUCTS: ${{ inputs.products || 'ALL' }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          selected = os.environ.get("SELECTED_PRODUCTS", "ALL").strip() or "ALL"
+          allowed = {"USER_CLIENT", "PARTNER_CLIENT"} if selected == "ALL" else {selected}
+
+          windows = [
+              {"product": "USER_CLIENT", "slug": "user-client", "arch": "amd64", "target": "x86_64-pc-windows-msvc"},
+              {"product": "USER_CLIENT", "slug": "user-client", "arch": "arm64", "target": "aarch64-pc-windows-msvc"},
+              {"product": "PARTNER_CLIENT", "slug": "partner-client", "arch": "amd64", "target": "x86_64-pc-windows-msvc"},
+              {"product": "PARTNER_CLIENT", "slug": "partner-client", "arch": "arm64", "target": "aarch64-pc-windows-msvc"},
+          ]
+          linux = [
+              {"product": "USER_CLIENT", "slug": "user-client", "binary": "primerouter-user-client"},
+              {"product": "PARTNER_CLIENT", "slug": "partner-client", "binary": "primerouter-partner-client"},
+          ]
+          windows = [row for row in windows if row["product"] in allowed]
+          linux = [row for row in linux if row["product"] in allowed]
+          if not windows and not linux:
+              raise SystemExit(f"Unsupported products selection: {selected}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"windows={json.dumps(windows, separators=(',', ':'))}\n")
+              out.write(f"linux={json.dumps(linux, separators=(',', ':'))}\n")
+          PY
+
+  windows-clients:
+    name: Windows ${{ matrix.product }} ${{ matrix.arch }}
+    needs: plan
+    if: ${{ needs.plan.outputs.windows != '[]' }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.windows) }}
+    steps:
+      - name: Configure Git LF line endings and long paths
+        shell: pwsh
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Record source commit and tree digest
+        shell: pwsh
+        run: |
+          Write-Host "HEAD: $(git rev-parse HEAD)"
+          Write-Host "TREE: $(git rev-parse 'HEAD^{tree}')"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust 1.95.0
+        uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: ${{ matrix.target }},wasm32-unknown-unknown
+
+      - name: Cache Cargo registry and static OpenSSL
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/ci-work/openssl
+            target/ci-tools
+          key: win-deps-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            win-deps-${{ matrix.arch }}-
+
+      - name: Ensure Windows build tools (MSVC ARM64 + NASM + NSIS)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ("${{ matrix.arch }}" -eq "arm64") {
+            $vsDir = (& "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath).Trim()
+            $arm64Cl = Get-ChildItem -Path "$vsDir\VC\Tools\MSVC" -Recurse -Filter "cl.exe" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like "*\Hostx64\arm64\cl.exe" } | Select-Object -First 1
+            if (-not $arm64Cl) {
+              Write-Host "Installing Microsoft.VisualStudio.Component.VC.Tools.ARM64..."
+              $proc = Start-Process -FilePath "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe" -ArgumentList "modify --installPath `"$vsDir`" --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --quiet --norestart --nocache" -Wait -PassThru
+              if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {
+                throw "vs_installer failed with exit code $($proc.ExitCode)"
+              }
+            }
+          }
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install -y nasm --no-progress
+          }
+          python scripts/client-release/ci_build_client.py prepare-windows-tools --dir target/ci-tools/nsis
+
+      - name: Build unsigned Windows STANDALONE (tar.gz)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/client-release/ci_build_client.py package `
+            --product ${{ matrix.product }} `
+            --target ${{ matrix.target }} `
+            --distribution STANDALONE `
+            --format tar.gz `
+            --output "target/gha-out/client-package-${{ matrix.slug }}-windows-${{ matrix.arch }}-standalone-tar-gz"
+
+      - name: Build unsigned Windows DESKTOP (nsis)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/client-release/ci_build_client.py package `
+            --product ${{ matrix.product }} `
+            --target ${{ matrix.target }} `
+            --distribution DESKTOP `
+            --format nsis `
+            --output "target/gha-out/client-package-${{ matrix.slug }}-windows-${{ matrix.arch }}-desktop-nsis"
+
+      - name: Upload unsigned Windows STANDALONE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-package-${{ matrix.slug }}-windows-${{ matrix.arch }}-standalone-tar-gz
+          path: target/gha-out/client-package-${{ matrix.slug }}-windows-${{ matrix.arch }}-standalone-tar-gz/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload unsigned Windows DESKTOP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-package-${{ matrix.slug }}-windows-${{ matrix.arch }}-desktop-nsis
+          path: target/gha-out/client-package-${{ matrix.slug }}-windows-${{ matrix.arch }}-desktop-nsis/
+          retention-days: 7
+          if-no-files-found: error
+
+  linux-amd64-clients:
+    name: Linux amd64 ${{ matrix.product }}
+    needs: plan
+    if: ${{ needs.plan.outputs.linux != '[]' }}
+    runs-on: ubuntu-24.04
+    container:
+      image: rust:1.95.0-bookworm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.linux) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Configure Git safe directory and wasm32 target
+        run: |
+          git config --global --add safe.directory "$PWD"
+          echo "HEAD: $(git rev-parse HEAD)"
+          echo "TREE: $(git rev-parse 'HEAD^{tree}')"
+          rustup target add wasm32-unknown-unknown
+          rustc -vV
+          cargo --version
+
+      - name: Install Linux client build dependencies (Debian Bookworm)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl file fakeroot git python3 dpkg-dev rpm patchelf \
+            build-essential pkg-config cmake clang libclang-dev libssl-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev librsvg2-bin libxdo-dev libfuse2 desktop-file-utils xdg-utils
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Cache Cargo registry and tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/git/db
+            target/ci-tools
+          key: linux-amd64-deps-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            linux-amd64-deps-
+
+      - name: Build unsigned Linux amd64 STANDALONE (tar.gz)
+        run: |
+          python3 scripts/client-release/ci_build_client.py package \
+            --product "${{ matrix.product }}" \
+            --target x86_64-unknown-linux-gnu \
+            --distribution STANDALONE \
+            --format tar.gz \
+            --output "target/gha-out/client-package-${{ matrix.slug }}-linux-amd64-standalone-tar-gz"
+
+      - name: Build unsigned Linux amd64 DESKTOP (deb and rpm)
+        run: |
+          python3 scripts/client-release/ci_build_client.py package \
+            --product "${{ matrix.product }}" \
+            --target x86_64-unknown-linux-gnu \
+            --distribution DESKTOP \
+            --format deb \
+            --output "target/gha-out/client-package-${{ matrix.slug }}-linux-amd64-desktop-deb"
+          python3 scripts/client-release/ci_build_client.py package \
+            --product "${{ matrix.product }}" \
+            --target x86_64-unknown-linux-gnu \
+            --distribution DESKTOP \
+            --format rpm \
+            --skip-frontend \
+            --output "target/gha-out/client-package-${{ matrix.slug }}-linux-amd64-desktop-rpm"
+
+      - name: Build unsigned Linux amd64 DOCKER_COMPOSE client-image binary
+        run: |
+          out="target/gha-out/client-image-${{ matrix.slug }}-linux-amd64-docker_compose-oci"
+          python3 scripts/client-release/ci_build_client.py docker-binary \
+            --product "${{ matrix.product }}" \
+            --target x86_64-unknown-linux-gnu \
+            --skip-frontend \
+            --output "$out"
+          echo "GLIBC symbol versions:"
+          objdump -T "$out/binaries/amd64/${{ matrix.binary }}" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu || true
+
+      - name: Upload unsigned Linux amd64 STANDALONE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-package-${{ matrix.slug }}-linux-amd64-standalone-tar-gz
+          path: target/gha-out/client-package-${{ matrix.slug }}-linux-amd64-standalone-tar-gz/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload unsigned Linux amd64 DESKTOP deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-package-${{ matrix.slug }}-linux-amd64-desktop-deb
+          path: target/gha-out/client-package-${{ matrix.slug }}-linux-amd64-desktop-deb/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload unsigned Linux amd64 DESKTOP rpm artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-package-${{ matrix.slug }}-linux-amd64-desktop-rpm
+          path: target/gha-out/client-package-${{ matrix.slug }}-linux-amd64-desktop-rpm/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload unsigned Linux amd64 client-image binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-image-${{ matrix.slug }}-linux-amd64-docker_compose-oci
+          path: target/gha-out/client-image-${{ matrix.slug }}-linux-amd64-docker_compose-oci/
+          retention-days: 7
+          if-no-files-found: error
