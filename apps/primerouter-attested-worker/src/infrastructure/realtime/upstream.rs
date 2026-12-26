@@ -120,6 +120,13 @@ pub(super) async fn handle(
                         .await?;
                         return Ok(SessionControl::Continue);
                     }
+                    if super::preparation::send_transport_failure(&worker_error)
+                        && progress.last_responses_turn_finished_at.is_some()
+                        && !progress.pending_responses_client_messages.in_flight()
+                    {
+                        send_idle_close(sender, start_frame, progress.outgoing_sequence).await?;
+                        return Ok(SessionControl::Close);
+                    }
                     if let Some(signal) =
                         realtime_upstream_status_signal_from_attested_worker_error(&worker_error)
                     {
@@ -174,7 +181,6 @@ pub(super) async fn handle(
                     }
                     if progress.last_responses_turn_finished_at.is_some()
                         && !progress.pending_responses_client_messages.in_flight()
-                        && is_upstream_disconnect(&error)
                     {
                         send_idle_close(sender, start_frame, progress.outgoing_sequence).await?;
                         return Ok(SessionControl::Close);
@@ -326,23 +332,6 @@ pub(super) async fn handle(
     Ok(SessionControl::Continue)
 }
 
-
-fn is_upstream_disconnect(error: &tokio_tungstenite::tungstenite::Error) -> bool {
-    use tokio_tungstenite::tungstenite::{Error, error::ProtocolError};
-
-    match error {
-        Error::ConnectionClosed | Error::Protocol(ProtocolError::ResetWithoutClosingHandshake) => true,
-        Error::Io(source) => matches!(
-            source.kind(),
-            std::io::ErrorKind::UnexpectedEof
-                | std::io::ErrorKind::ConnectionReset
-                | std::io::ErrorKind::ConnectionAborted
-                | std::io::ErrorKind::BrokenPipe
-                | std::io::ErrorKind::NotConnected
-        ),
-        _ => false,
-    }
-}
 
 pub(super) async fn send_idle_close(
     sender: &RealtimeSender,
