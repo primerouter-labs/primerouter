@@ -350,6 +350,10 @@ const apiKeyFields = [
   "OPENAI_API_KEY",
   "anthropicApiKey",
   "ANTHROPIC_API_KEY",
+  "googleApiKey",
+  "GOOGLE_API_KEY",
+  "geminiApiKey",
+  "GEMINI_API_KEY",
   "deepseekApiKey",
   "DEEPSEEK_API_KEY",
   "key"
@@ -415,6 +419,10 @@ function hasCredentialMaterial(record: JsonRecord) {
       "api_key",
       "OPENAI_API_KEY",
       "ANTHROPIC_API_KEY",
+      "GOOGLE_API_KEY",
+      "GEMINI_API_KEY",
+      "googleApiKey",
+      "geminiApiKey",
       "DEEPSEEK_API_KEY",
       "deepseekApiKey",
       "deepseek_api_key",
@@ -453,6 +461,9 @@ function normalizeProviderName(value: string): LlmProviderCode | undefined {
   }
   if (normalized === "antigravity") {
     return "antigravity";
+  }
+  if (normalized === "google" || normalized === "gemini") {
+    return "google";
   }
   if (normalized === "kiro") {
     return "kiro";

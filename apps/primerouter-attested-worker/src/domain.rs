@@ -3,6 +3,7 @@
 pub(crate) mod account_benefits;
 pub(crate) mod account_status;
 pub(crate) mod api_key_execution;
+pub(crate) mod audio_duration;
 pub(crate) mod compatibility;
 pub(crate) mod completion_admission;
 pub(crate) mod completion_ingress;

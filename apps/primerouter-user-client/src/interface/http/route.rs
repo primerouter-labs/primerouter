@@ -8,7 +8,10 @@ pub(crate) fn route_provider_override(route: &str) -> Option<&str> {
         .strip_prefix("/providers/")
         .and_then(|value| value.split_once('/'))
         && !provider.is_empty()
-        && (suffix == "v1" || suffix.starts_with("v1/"))
+        && (suffix == "v1"
+            || suffix.starts_with("v1/")
+            || suffix == "v1beta"
+            || suffix.starts_with("v1beta/"))
     {
         return Some(provider);
     }
@@ -34,6 +37,14 @@ pub(crate) fn route_provider_override(route: &str) -> Option<&str> {
     {
         return Some("antigravity");
     }
+    if route == "/v1beta/models"
+        || route.starts_with("/v1beta/models/")
+        || route == "/v1beta/interactions"
+        || route == "/google/v1beta"
+        || route.starts_with("/google/v1beta/")
+    {
+        return Some("google");
+    }
     None
 }
 
@@ -42,7 +53,10 @@ pub(crate) fn normalize_route_path(route: &str) -> String {
         .strip_prefix("/providers/")
         .and_then(|value| value.split_once('/'))
         && !provider.is_empty()
-        && (suffix == "v1" || suffix.starts_with("v1/"))
+        && (suffix == "v1"
+            || suffix.starts_with("v1/")
+            || suffix == "v1beta"
+            || suffix.starts_with("v1beta/"))
     {
         return format!("/{suffix}");
     }
@@ -71,6 +85,12 @@ pub(crate) fn normalize_route_path(route: &str) -> String {
         .or_else(|| (route == "/antigravity/models").then(|| "/v1/models".to_string()))
         .or_else(|| {
             route
+                .strip_prefix("/google/v1beta/")
+                .map(|suffix| format!("/v1beta/{suffix}"))
+        })
+        .or_else(|| (route == "/google/v1beta").then(|| "/v1beta".to_string()))
+        .or_else(|| {
+            route
                 .strip_prefix("/backend-api/codex/responses/")
                 .map(|suffix| format!("/v1/responses/{suffix}"))
         })
@@ -95,6 +115,17 @@ pub(crate) fn normalize_route_path(route: &str) -> String {
         })
         .or_else(|| (route == "/images/generations").then(|| "/v1/images/generations".to_string()))
         .or_else(|| (route == "/images/edits").then(|| "/v1/images/edits".to_string()))
+        .or_else(|| (route == "/audio/speech").then(|| "/v1/audio/speech".to_string()))
+        .or_else(|| {
+            (route == "/audio/transcriptions").then(|| "/v1/audio/transcriptions".to_string())
+        })
+        .or_else(|| (route == "/audio/translations").then(|| "/v1/audio/translations".to_string()))
+        .or_else(|| (route == "/files").then(|| "/v1/files".to_string()))
+        .or_else(|| {
+            route
+                .strip_prefix("/files/")
+                .map(|suffix| format!("/v1/files/{suffix}"))
+        })
         .unwrap_or_else(|| route.to_string())
 }
 
@@ -103,9 +134,17 @@ pub(super) fn is_provider_route(method: &str, route: &str) -> bool {
         "GET" => {
             matches!(
                 route,
-                "/v1/models" | "/v1beta/openai/models" | "/v1/responses"
+                "/v1/models"
+                    | "/v1beta/openai/models"
+                    | "/v1/responses"
+                    | "/v1/files"
+                    | "/v1beta/models"
             ) || route.starts_with("/v1/models/")
                 || route.starts_with("/v1beta/openai/models/")
+                || route.starts_with("/v1/files/")
+                || (route.starts_with("/v1beta/models/")
+                    && !route.ends_with(":generateContent")
+                    && !route.ends_with(":streamGenerateContent"))
         }
         "POST" => {
             matches!(
@@ -119,8 +158,17 @@ pub(super) fn is_provider_route(method: &str, route: &str) -> bool {
                     | "/v1/responses"
                     | "/v1/images/generations"
                     | "/v1/images/edits"
+                    | "/v1/audio/speech"
+                    | "/v1/audio/transcriptions"
+                    | "/v1/audio/translations"
+                    | "/v1/files"
+                    | "/v1beta/interactions"
             ) || route.starts_with("/v1/responses/")
+                || (route.starts_with("/v1beta/models/")
+                    && (route.ends_with(":generateContent")
+                        || route.ends_with(":streamGenerateContent")))
         }
+        "DELETE" => route.starts_with("/v1/files/"),
         _ => false,
     }
 }

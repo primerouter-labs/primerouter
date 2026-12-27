@@ -49,7 +49,7 @@ export function providerDisplayNameFromCatalog(
   if (llmProviderCode === ENTERPRISE_CUSTOM_PROVIDER_GROUP && t) return t("byok:sourceCustom");
   return catalog.find((entry) => sameCode(entry.llmProviderCode, llmProviderCode))?.displayName
     || fallbackName?.trim()
-    || llmProviderCode;
+    || (sameCode(llmProviderCode, "google") ? "Google Gemini" : llmProviderCode);
 }
 
 export function channelDisplayNameFromCatalog(

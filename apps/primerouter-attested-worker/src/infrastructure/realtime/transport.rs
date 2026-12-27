@@ -596,6 +596,9 @@ fn configured_responses_websocket_headers(
         crate::domain::api_key_execution::ApiKeyEndpointAuth::XApiKey => {
             ("x-api-key", context.credential.access_token.clone())
         }
+        crate::domain::api_key_execution::ApiKeyEndpointAuth::XGoogApiKey => {
+            ("x-goog-api-key", context.credential.access_token.clone())
+        }
         crate::domain::api_key_execution::ApiKeyEndpointAuth::ApiKey => {
             ("api-key", context.credential.access_token.clone())
         }

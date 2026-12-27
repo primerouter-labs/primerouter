@@ -38,6 +38,7 @@ pub(crate) struct RawHttpResponseObservation {
     model: Option<String>,
     operation: Option<AttestedWorkerProviderEndpoint>,
     secret_to_redact: Option<String>,
+    audio_input_characters: Option<u64>,
 }
 
 impl fmt::Debug for RawHttpResponseObservation {
@@ -95,6 +96,7 @@ impl RawHttpResponseObservation {
             operation: request.upstream_operation(),
             secret_to_redact: (!credential.access_token.is_empty())
                 .then(|| credential.access_token.clone()),
+            audio_input_characters: extract_tts_input_characters(request),
         })
     }
 
@@ -116,6 +118,24 @@ impl RawHttpResponseObservation {
         status: u16,
         headers: HeaderMap,
     ) -> AttestedWorkerResult<RawHttpStreamObserver> {
+        let lower_ct = content_type.to_ascii_lowercase();
+        let media = lower_ct.split(';').next().unwrap_or("").trim();
+        let content_is_sse = lower_ct.contains("text/event-stream");
+        let content_is_json = lower_ct.contains("application/json");
+        let content_is_opaque = !content_is_sse
+            && !content_is_json
+            && (media.starts_with("audio/")
+                || media.starts_with("video/")
+                || media.starts_with("image/")
+                || matches!(
+                    media,
+                    "application/octet-stream"
+                        | "text/plain"
+                        | "text/vtt"
+                        | "application/x-subrip"
+                        | "text/srt"
+                )
+                || (self.protocol == "openai_files" && status < 400));
         let observer = RawHttpStreamObserver {
             pinned: self.pinned.clone(),
             recorder: self.source.recorder().clone(),
@@ -127,13 +147,11 @@ impl RawHttpResponseObservation {
             model: self.model.clone(),
             operation: self.operation,
             secret_to_redact: self.secret_to_redact.clone(),
+            audio_input_characters: self.audio_input_characters,
             headers,
-            content_is_sse: content_type
-                .to_ascii_lowercase()
-                .contains("text/event-stream"),
-            content_is_json: content_type
-                .to_ascii_lowercase()
-                .contains("application/json"),
+            content_is_sse,
+            content_is_json,
+            content_is_opaque,
             inspection_buffer: Vec::new(),
             choice_finishes: BTreeMap::new(),
             tool_blocks: BTreeMap::new(),
@@ -165,9 +183,11 @@ pub(crate) struct RawHttpStreamObserver {
     model: Option<String>,
     operation: Option<AttestedWorkerProviderEndpoint>,
     secret_to_redact: Option<String>,
+    audio_input_characters: Option<u64>,
     headers: HeaderMap,
     content_is_sse: bool,
     content_is_json: bool,
+    content_is_opaque: bool,
     inspection_buffer: Vec<u8>,
     choice_finishes: BTreeMap<u64, bool>,
     tool_blocks: BTreeMap<u64, String>,
@@ -308,13 +328,26 @@ impl RawHttpStreamObserver {
             .snapshot()
             .upstream_outcome()
             .is_none()
-            && self.protocol == "antigravity"
+            && matches!(self.protocol, "antigravity" | "google")
             && self.antigravity_observed_output
         {
             // Antigravity/Gemini tool-call SSE streams can reach clean EOF without
             // emitting a final finishReason once valid content/tool calls/usage arrived.
             self.recorder
                 .record_upstream_outcome(UsageReceiptOutcome::completed("stream_eof"));
+        }
+
+        if self.protocol == "openai_audio"
+            && self.http_status < 400
+            && let Some(chars) = self.audio_input_characters
+        {
+            self.recorder.record_upstream(|facts| {
+                let current = facts.usage.get_or_insert_with(|| serde_json::json!({}));
+                if let Some(map) = current.as_object_mut() {
+                    map.entry("input_characters").or_insert_with(|| serde_json::json!(chars));
+                }
+                facts.format = Some("openai_audio".into());
+            });
         }
 
         if self
@@ -361,7 +394,7 @@ impl RawHttpStreamObserver {
         self.recorder.record_upstream(|facts| {
             facts.response_wire_bytes = facts.response_wire_bytes.saturating_add(chunk_len);
         });
-        if self.json_observed {
+        if self.json_observed || self.content_is_opaque {
             return;
         }
         let prev_len = self.inspection_buffer.len();
@@ -488,10 +521,28 @@ impl RawHttpStreamObserver {
                         "messages" => "anthropic.messages.usage",
                         "responses" => "openai.responses.usage",
                         "antigravity" => "google.antigravity.usage",
+                        "openai_audio" => "openai_audio",
+                        "openai_files" => "openai_files",
+                        "google" => "google",
+                        "google_interactions" => "google_interactions",
                         _ => "openai.chat_completion.usage",
                     }
                     .into(),
                 );
+            }
+            if self.protocol == "openai_audio"
+                && self.http_status < 400
+                && let Some(chars) = self.audio_input_characters
+                && observation
+                    .terminal
+                    .as_ref()
+                    .is_some_and(|t| t.status == "completed")
+            {
+                let current = facts.usage.get_or_insert_with(|| serde_json::json!({}));
+                if let Some(map) = current.as_object_mut() {
+                    map.insert("input_characters".into(), serde_json::json!(chars));
+                }
+                facts.format = Some("openai_audio".into());
             }
             if let Some(classified) = classified_event {
                 let terminal_event = observation
@@ -519,7 +570,7 @@ impl RawHttpStreamObserver {
         for (index, finished) in &observation.choices {
             *self.choice_finishes.entry(*index).or_default() |= finished;
         }
-        if self.protocol == "antigravity"
+        if matches!(self.protocol, "antigravity" | "google")
             && !observation.is_failure_event()
             && observation.error.is_none()
             && (observation.semantic || observation.usage.is_some())
@@ -527,6 +578,16 @@ impl RawHttpStreamObserver {
             self.antigravity_observed_output = true;
         }
     }
+}
+
+fn extract_tts_input_characters(request: &CompletionRequest) -> Option<u64> {
+    if request.inbound_operation() != AttestedWorkerProviderEndpoint::OpenAiAudioSpeech {
+        return None;
+    }
+    let raw = request.wire.body_json.as_ref()?;
+    let json = primerouter_public_api::RequestJson::parse_source(raw).ok()?;
+    let input = json.get("input")?.as_str()?;
+    Some(input.chars().count() as u64)
 }
 
 fn is_responses_builtin_tool_type(item_type: Option<&str>) -> bool {
@@ -538,6 +599,8 @@ fn is_responses_builtin_tool_type(item_type: Option<&str>) -> bool {
                 | "computer_call"
                 | "web_search_call"
                 | "image_generation_call"
+                | "video_metadata_call"
+                | "video_read_call"
         )
     )
 }

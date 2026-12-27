@@ -117,6 +117,8 @@ pub(crate) struct ClientWorkspaceModel {
     supported_reasoning_efforts: std::collections::BTreeSet<String>,
     speed_modes: std::collections::BTreeSet<String>,
     image_sizes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model_type: Option<primerouter_core::ModelType>,
     effort_variant: Option<ClientModelEffortVariant>,
 }
 
@@ -298,6 +300,9 @@ impl ClientApiKeyAccessibleCatalog {
                 .extend(model.supported_reasoning_efforts.iter().cloned());
             if item.effort_variant.is_none() {
                 item.effort_variant.clone_from(&model.effort_variant);
+            }
+            if item.model_type.is_none() {
+                item.model_type = model.model_type;
             }
             if let Some(modes) = model.price_summary["serviceTierMultipliers"].as_array() {
                 item.speed_modes.extend(
@@ -555,6 +560,8 @@ pub(crate) struct ClientApiKeyCatalogModel {
     #[serde(default)]
     pub(crate) supports_image_input: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) model_type: Option<primerouter_core::ModelType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) effort_variant: Option<ClientModelEffortVariant>,
 }
 
@@ -702,6 +709,8 @@ pub(crate) struct ClientLocalKeyModelOption {
     pub(crate) price_ratio_overridden: bool,
     pub(crate) price_source: String,
     pub(crate) supports_image_input: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) model_type: Option<primerouter_core::ModelType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) effort_variant: Option<ClientModelEffortVariant>,
 }
@@ -1605,6 +1614,7 @@ fn model_options(models: &[ClientApiKeyCatalogModel]) -> Vec<ClientLocalKeyModel
             price_ratio_overridden: model.api_key_model_price_override,
             price_source: model.api_key_price_source.clone(),
             supports_image_input: model.supports_image_input,
+            model_type: model.model_type,
             effort_variant: model.effort_variant.clone(),
         });
     }

@@ -4,6 +4,7 @@ pub(crate) fn credential_header(name: &str) -> bool {
         "authorization"
             | "proxy-authorization"
             | "x-api-key"
+            | "x-goog-api-key"
             | "api-key"
             | "apikey"
             | "cookie"

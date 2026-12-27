@@ -25,9 +25,17 @@ pub(crate) const SUPPORTED_OPERATIONS: &[&str] = &[
     "openai.completions",
     "openai.images_generations",
     "openai.images_edits",
+    "openai.audio_speech",
+    "openai.audio_transcriptions",
+    "openai.audio_translations",
+    "openai.files",
     "claude.messages",
     "claude.count_tokens",
     "openai.responses.websocket",
+    "google.generate_content",
+    "google.stream_generate_content",
+    "google.interactions",
+    "google.models",
 ];
 
 #[derive(Debug)]

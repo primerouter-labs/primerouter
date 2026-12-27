@@ -22,10 +22,10 @@ pub(super) async fn completion_from_response_with_credential(
     let latency = response.latency().clone();
     let status = response.status();
     let headers = response.headers().clone();
-    let body = response.text()?;
     let pinned = request.pinned_configuration().ok();
     let channel_code = credential.channel_code.as_str();
     if !response.is_success() {
+        let body = String::from_utf8_lossy(response.bytes()).into_owned();
         let ctx = HttpFailureContext {
             status,
             body: &body,
@@ -53,6 +53,50 @@ pub(super) async fn completion_from_response_with_credential(
         ));
     }
 
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let op = request
+        .upstream_operation()
+        .unwrap_or(request.inbound_operation());
+    let is_files_content = op == AttestedWorkerProviderEndpoint::OpenAiFiles
+        && request
+            .operation_path()
+            .as_deref()
+            .is_some_and(|path| path.ends_with("/content"));
+    let is_binary_or_plain_text = is_files_content
+        || is_non_json_binary_or_text_content_type(content_type.as_deref())
+        || (op == AttestedWorkerProviderEndpoint::OpenAiAudioSpeech
+            && !content_type
+                .as_deref()
+                .is_some_and(|ct| ct.to_ascii_lowercase().contains("text/event-stream")));
+
+    if is_binary_or_plain_text {
+        let raw_bytes = response.bytes();
+        if !raw_observed_at_transport {
+            request.observed_upstream.set_response_headers(headers.clone());
+        }
+        record_authoritative_non_json_operation_metering(request, op, raw_bytes);
+        return Ok(UpstreamCompletion::binary_with_content_type(
+            raw_bytes,
+            content_type,
+            request.observed_upstream.facts(),
+            extract_quota_windows_from_headers(
+                pinned.as_ref(),
+                &headers,
+                now_unix_millis_best_effort(),
+            ),
+        )
+        .with_latency(latency)
+        .with_response_headers(openai_response_headers_for_client(
+            request,
+            channel_code,
+            &headers,
+        )?));
+    }
+
+    let body = response.text()?;
     if !raw_observed_at_transport {
         request.observed_upstream.set_response_headers(headers.clone());
         crate::infrastructure::provider::error_identity::observe_body(
@@ -61,11 +105,8 @@ pub(super) async fn completion_from_response_with_credential(
             &body,
         )?;
     }
+    record_authoritative_json_operation_metering(request, op, &body);
     record_image_request_context(request)?;
-    let content_type = headers
-        .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_string);
 
     // Record usage/tier/model from the untouched provider body above. Private
     // aggregation and text projection must never become metering evidence.
@@ -431,14 +472,227 @@ pub(super) fn openai_response_headers_for_client(
     Ok((!response_headers.is_empty()).then_some(response_headers))
 }
 
-fn observation_protocol(request: &CompletionRequest) -> &'static str {
-    match request
-        .upstream_operation()
-        .unwrap_or(request.inbound_operation())
-    {
-        AttestedWorkerProviderEndpoint::ClaudeMessages => "messages",
-        AttestedWorkerProviderEndpoint::OpenAiChatCompletions
-        | AttestedWorkerProviderEndpoint::OpenAiCompletions => "chat",
-        _ => "responses",
+fn is_non_json_binary_or_text_content_type(content_type: Option<&str>) -> bool {
+    let Some(ct) = content_type else {
+        return false;
+    };
+    let media = ct
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    media.starts_with("audio/")
+        || media.starts_with("video/")
+        || media.starts_with("image/")
+        || matches!(
+            media.as_str(),
+            "application/octet-stream"
+                | "text/plain"
+                | "text/vtt"
+                | "application/x-subrip"
+                | "text/srt"
+        )
+}
+
+fn tts_input_characters(request: &CompletionRequest) -> Option<u64> {
+    let raw = request.wire.body_json.as_ref()?;
+    let json = primerouter_public_api::RequestJson::parse_source(raw).ok()?;
+    let input = json.get("input")?.as_str()?;
+    Some(input.chars().count() as u64)
+}
+
+fn stt_uploaded_audio_duration_millis(request: &CompletionRequest) -> Option<u64> {
+    let bytes = request.wire.body_bytes.as_deref()?;
+    let content_type = request.wire.body_content_type.as_deref()?;
+    let parts = parse_multipart_form_data(bytes, content_type).ok()?;
+    let file_part = parts
+        .iter()
+        .find(|part| part.name == "file")
+        .or_else(|| parts.iter().find(|part| part.filename.is_some()))?;
+    crate::domain::audio_duration::extract_audio_duration_millis(file_part.body)
+}
+
+fn record_authoritative_non_json_operation_metering(
+    request: &CompletionRequest,
+    op: AttestedWorkerProviderEndpoint,
+    raw_bytes: &[u8],
+) {
+    use primerouter_trust::UsageReceiptOutcome;
+    match op {
+        AttestedWorkerProviderEndpoint::OpenAiAudioSpeech => {
+            let input_characters = tts_input_characters(request);
+            request.observed_upstream.recorder().record_upstream(|facts| {
+                if let Some(chars) = input_characters {
+                    let current = facts.usage.get_or_insert_with(|| json!({}));
+                    if let Some(map) = current.as_object_mut() {
+                        map.insert("input_characters".into(), json!(chars));
+                    }
+                    facts.format = Some("openai_audio".into());
+                }
+                facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
+            });
+        }
+        AttestedWorkerProviderEndpoint::OpenAiAudioTranscriptions
+        | AttestedWorkerProviderEndpoint::OpenAiAudioTranslations => {
+            let already_has_usage = request
+                .observed_upstream
+                .recorder()
+                .record_upstream(|facts| facts.usage.is_some());
+            let duration_millis = if already_has_usage {
+                None
+            } else {
+                stt_uploaded_audio_duration_millis(request)
+            };
+            request.observed_upstream.recorder().record_upstream(|facts| {
+                if facts.usage.is_none()
+                    && let Some(millis) = duration_millis
+                {
+                    facts.usage = Some(json!({ "audio_duration_millis": millis }));
+                    facts.format = Some("openai_audio".into());
+                }
+                facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
+            });
+        }
+        AttestedWorkerProviderEndpoint::OpenAiFiles => {
+            let file_id = request
+                .operation_path()
+                .as_deref()
+                .unwrap_or("")
+                .trim_start_matches('/')
+                .trim_end_matches("/content");
+            request.observed_upstream.recorder().record_upstream(|facts| {
+                facts.usage = Some(json!({
+                    "file_id": file_id,
+                    "action": "content",
+                    "bytes": raw_bytes.len() as u64,
+                }));
+                facts.format = Some("openai_files".into());
+                facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
+            });
+        }
+        _ => {
+            request.observed_upstream.recorder().record_upstream(|facts| {
+                facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
+            });
+        }
     }
+}
+
+fn record_authoritative_json_operation_metering(
+    request: &CompletionRequest,
+    op: AttestedWorkerProviderEndpoint,
+    body: &str,
+) {
+    use primerouter_trust::UsageReceiptOutcome;
+    match op {
+        AttestedWorkerProviderEndpoint::OpenAiAudioSpeech => {
+            if let Some(chars) = tts_input_characters(request) {
+                request.observed_upstream.recorder().record_upstream(|facts| {
+                    let current = facts.usage.get_or_insert_with(|| json!({}));
+                    if let Some(map) = current.as_object_mut() {
+                        map.insert("input_characters".into(), json!(chars));
+                    }
+                    facts.format = Some("openai_audio".into());
+                });
+            }
+        }
+        AttestedWorkerProviderEndpoint::OpenAiAudioTranscriptions
+        | AttestedWorkerProviderEndpoint::OpenAiAudioTranslations => {
+            let parsed = serde_json::from_str::<Value>(body).ok();
+            let already_has_usage = request
+                .observed_upstream
+                .recorder()
+                .record_upstream(|facts| facts.usage.is_some());
+            if !already_has_usage {
+                let fallback_usage = parsed
+                    .as_ref()
+                    .and_then(|v| v.get("duration"))
+                    .and_then(|d| d.as_f64())
+                    .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+                    .map(|seconds| json!({ "type": "duration", "seconds": seconds }))
+                    .or_else(|| {
+                        stt_uploaded_audio_duration_millis(request)
+                            .map(|millis| json!({ "audio_duration_millis": millis }))
+                    });
+                request.observed_upstream.recorder().record_upstream(|facts| {
+                    if facts.usage.is_none()
+                        && let Some(usage) = fallback_usage
+                    {
+                        facts.usage = Some(usage);
+                        facts.format = Some("openai_audio".into());
+                    }
+                    facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
+                });
+            }
+        }
+        AttestedWorkerProviderEndpoint::OpenAiFiles => {
+            let parsed = serde_json::from_str::<Value>(body).ok();
+            let method = request
+                .http_method()
+                .unwrap_or(primerouter_core::protocol::HttpMethod::Post);
+            let path = request.operation_path().as_deref().unwrap_or("");
+            let path_file_id = path
+                .trim_start_matches('/')
+                .trim_end_matches("/content");
+            let usage = match method {
+                primerouter_core::protocol::HttpMethod::Post => {
+                    let mut map = serde_json::Map::new();
+                    map.insert("action".into(), json!("upload"));
+                    if let Some(obj) = parsed.as_ref().and_then(Value::as_object) {
+                        for key in ["id", "bytes", "filename", "purpose", "created_at", "expires_at"]
+                        {
+                            if let Some(val) = obj.get(key) {
+                                map.insert(key.into(), val.clone());
+                            }
+                        }
+                    }
+                    Value::Object(map)
+                }
+                primerouter_core::protocol::HttpMethod::Delete => {
+                    let mut map = serde_json::Map::new();
+                    map.insert("action".into(), json!("delete"));
+                    if let Some(obj) = parsed.as_ref().and_then(Value::as_object) {
+                        for key in ["id", "deleted"] {
+                            if let Some(val) = obj.get(key) {
+                                map.insert(key.into(), val.clone());
+                            }
+                        }
+                    }
+                    if !map.contains_key("id") && !path_file_id.is_empty() {
+                        map.insert("id".into(), json!(path_file_id));
+                    }
+                    Value::Object(map)
+                }
+                primerouter_core::protocol::HttpMethod::Get => {
+                    let file_id = parsed
+                        .as_ref()
+                        .and_then(|v| v.get("id"))
+                        .and_then(Value::as_str)
+                        .unwrap_or(path_file_id);
+                    let bytes = parsed
+                        .as_ref()
+                        .and_then(|v| v.get("bytes"))
+                        .and_then(Value::as_u64)
+                        .unwrap_or(body.len() as u64);
+                    json!({
+                        "file_id": file_id,
+                        "action": "read",
+                        "bytes": bytes,
+                    })
+                }
+            };
+            request.observed_upstream.recorder().record_upstream(|facts| {
+                facts.usage = Some(usage);
+                facts.format = Some("openai_files".into());
+                facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
+            });
+        }
+        _ => {}
+    }
+}
+
+fn observation_protocol(request: &CompletionRequest) -> &'static str {
+    use crate::infrastructure::provider::error_identity::ObservationSource;
+    request.response_protocol()
 }

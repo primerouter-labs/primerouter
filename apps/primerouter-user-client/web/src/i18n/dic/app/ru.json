@@ -1217,6 +1217,7 @@
     "availableModels": "Доступные модели ({{count}})",
     "textModel": "Текст",
     "imageModel": "Генерация изображений",
+    "audioModel": "Аудио",
     "modelType": "Тип",
     "workspace": "Рабочее пространство",
     "expires": "Истекает",

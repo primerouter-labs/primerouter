@@ -121,9 +121,26 @@ pub enum AttestedWorkerProviderEndpoint {
     OpenAiImagesGenerations,
     #[serde(rename = "openai.images_edits")]
     OpenAiImagesEdits,
+    #[serde(rename = "openai.audio_speech")]
+    OpenAiAudioSpeech,
+    #[serde(rename = "openai.audio_transcriptions")]
+    OpenAiAudioTranscriptions,
+    #[serde(rename = "openai.audio_translations")]
+    OpenAiAudioTranslations,
+    #[serde(rename = "openai.files")]
+    OpenAiFiles,
 
     #[serde(rename = "openai.models")]
     OpenAiModels,
+
+    #[serde(rename = "google.generate_content")]
+    GoogleGenerateContent,
+    #[serde(rename = "google.stream_generate_content")]
+    GoogleStreamGenerateContent,
+    #[serde(rename = "google.interactions")]
+    GoogleInteractions,
+    #[serde(rename = "google.models")]
+    GoogleModels,
 
     #[serde(rename = "chatgpt.codex_responses")]
     ChatGptCodexResponses,
@@ -220,6 +237,8 @@ pub struct AttestedWorkerCompletionRequest {
     pub inbound_operation: AttestedWorkerProviderEndpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_method: Option<primerouter_core::protocol::HttpMethod>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub request_characteristics: Vec<AttestedWorkerRequestCharacteristic>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -277,6 +296,8 @@ pub struct AttestedWorkerCompletionStartRequest {
     pub inbound_operation: AttestedWorkerProviderEndpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_method: Option<primerouter_core::protocol::HttpMethod>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub request_characteristics: Vec<AttestedWorkerRequestCharacteristic>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -578,7 +599,9 @@ impl EnclaveAttestedWorker {
             ));
         }
         let reasoning_effort = start_frame.reasoning_effort.trim();
-        if reasoning_effort.is_empty() {
+        if reasoning_effort.is_empty()
+            && start.inbound_operation != AttestedWorkerProviderEndpoint::OpenAiFiles
+        {
             return Err(AttestedWorkerError::runtime_message(
                 AttestedWorkerRuntimeStatus::CompletionReasoningEffortMissing,
                 "parse completion start metadata",
@@ -662,6 +685,7 @@ impl EnclaveAttestedWorker {
                     partner_llm_account_key_type: None,
                     inbound_operation: start.inbound_operation,
                     operation_path: start.operation_path,
+                    http_method: start.http_method,
                     request_characteristics: start.request_characteristics,
                     body_json: body_json.map(Into::into),
                     body_bytes,

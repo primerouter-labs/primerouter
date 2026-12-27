@@ -430,9 +430,14 @@ async fn send_completion(
         completion.executed_operation = upstream_request.upstream_operation();
         return Ok(completion);
     }
-    if credential.auth_mode == PartnerCredentialAuthMode::ApiKey
-        && super::api_key::config(upstream_request).is_some()
-    {
+    if is_api_key_credential(credential) || super::api_key::config(upstream_request).is_some() {
+        if super::api_key::config(upstream_request).is_none() {
+            return Err(AttestedWorkerError::runtime_message(
+                AttestedWorkerRuntimeStatus::CanonicalCompletionRequestInvalid,
+                "execute API Key request",
+                "channel execution configuration missing",
+            ));
+        }
         let credential_context =
             SessionCredentialContext::for_request(worker_config, relay_channel, upstream_request);
         if ordinary_completion(upstream_request.inbound_operation()) {
@@ -646,9 +651,14 @@ async fn send_completion_stream(
         completion.executed_operation = upstream_request.upstream_operation();
         return Ok(completion);
     }
-    if credential.auth_mode == PartnerCredentialAuthMode::ApiKey
-        && super::api_key::config(upstream_request).is_some()
-    {
+    if is_api_key_credential(credential) || super::api_key::config(upstream_request).is_some() {
+        if super::api_key::config(upstream_request).is_none() {
+            return Err(AttestedWorkerError::runtime_message(
+                AttestedWorkerRuntimeStatus::CanonicalCompletionRequestInvalid,
+                "execute API Key request",
+                "channel execution configuration missing",
+            ));
+        }
         let credential_context =
             SessionCredentialContext::for_request(worker_config, relay_channel, upstream_request);
         if ordinary_completion(upstream_request.inbound_operation()) {
@@ -853,7 +863,7 @@ pub(crate) fn resolve_upstream_operation(
         return Ok(request.inbound_operation());
     }
 
-    if credential.auth_mode == PartnerCredentialAuthMode::ApiKey {
+    if is_api_key_credential(credential) || super::api_key::config(request).is_some() {
         let config = super::api_key::config(request).ok_or_else(|| {
             AttestedWorkerError::runtime_message(
                 AttestedWorkerRuntimeStatus::CanonicalCompletionRequestInvalid,
@@ -928,7 +938,14 @@ pub(crate) async fn probe_account(
     if credential.is_cpa_oauth() {
         return Some(super::cpa::probe_for_upstream_adapter(credential).await);
     }
-    if credential.auth_mode == PartnerCredentialAuthMode::ApiKey {
+    if is_api_key_credential(credential)
+        || request_fingerprint.is_some_and(|context| context.execution.is_some())
+    {
+        return None;
+    }
+    if is_api_key_credential(credential)
+        || request_fingerprint.is_some_and(|context| context.execution.is_some())
+    {
         return Some(
             match request_fingerprint.filter(|context| context.execution.is_some()) {
                 Some(context) => super::api_key::probe(http_client, credential, context).await,
@@ -988,6 +1005,11 @@ pub(crate) async fn probe_account_usage(
     if credential.is_cpa_oauth() {
         return Some(super::cpa::probe_for_upstream_adapter(credential).await);
     }
+    if is_api_key_credential(credential)
+        || request_fingerprint.is_some_and(|context| context.execution.is_some())
+    {
+        return None;
+    }
     if let Err(error) = crate::domain::protocol_schema::ensure_active_bundle_set_consistency() {
         return Some(UpstreamAccountProbe::network_failure(error));
     }
@@ -1007,6 +1029,11 @@ pub(crate) async fn probe_account_usage(
         return None;
     };
     Some(probe)
+}
+
+fn is_api_key_credential(credential: &StoredPartnerCredential) -> bool {
+    credential.auth_mode == PartnerCredentialAuthMode::ApiKey
+        || credential.channel_code.eq_ignore_ascii_case("api_key")
 }
 
 fn is_google_provider(provider_code: &str) -> bool {
@@ -1095,6 +1122,13 @@ async fn complete_alpha_search_request(
     }
 
     if is_google_provider(provider) {
+        if is_api_key_credential(credential) || super::api_key::config(request).is_some() {
+            return Err(AttestedWorkerError::runtime_message(
+                AttestedWorkerRuntimeStatus::CanonicalCompletionRequestInvalid,
+                "dispatch Google standalone search",
+                "Google API Key credentials do not use Antigravity OAuth standalone search",
+            ));
+        }
         let source = alpha_search_body(request)?;
         let selection = select_antigravity_web_search_model(request, credential);
         let search_api_provider = selection

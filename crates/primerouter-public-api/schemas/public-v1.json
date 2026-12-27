@@ -349,6 +349,9 @@
             },
             {
               "$ref": "#/definitions/t29"
+            },
+            {
+              "$ref": "#/definitions/t_input_video_reference"
             }
           ]
         },
@@ -4187,6 +4190,9 @@
             },
             {
               "$ref": "#/definitions/t319"
+            },
+            {
+              "$ref": "#/definitions/t_video_read_tool"
             }
           ]
         },
@@ -5773,6 +5779,21 @@
             },
             {
               "$ref": "#/definitions/t410"
+            },
+            {
+              "$ref": "#/definitions/t_input_video_reference"
+            },
+            {
+              "$ref": "#/definitions/t_video_metadata_call"
+            },
+            {
+              "$ref": "#/definitions/t_video_read_call"
+            },
+            {
+              "$ref": "#/definitions/t_video_metadata_call_output"
+            },
+            {
+              "$ref": "#/definitions/t_video_read_call_output"
             }
           ]
         },
@@ -6259,7 +6280,8 @@
                 "image_generation",
                 "web_search_preview",
                 "web_search_preview_2025_03_11",
-                "computer_use"
+                "computer_use",
+                "video_read"
               ]
             }
           },
@@ -6521,6 +6543,140 @@
           "additionalProperties": true,
           "required": [
             "model"
+          ]
+        },
+        "t_video_read_tool": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "video_read"
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "type"
+          ]
+        },
+        "t_input_video_reference": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "input_video_reference"
+              ]
+            },
+            "file_id": {
+              "type": "string"
+            },
+            "video_url": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "type"
+          ]
+        },
+        "t_video_metadata_call": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "call_id": {
+              "type": "string"
+            },
+            "file_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "video_metadata_call"
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "type"
+          ]
+        },
+        "t_video_read_call": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "call_id": {
+              "type": "string"
+            },
+            "file_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "video_read_call"
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "type"
+          ]
+        },
+        "t_video_metadata_call_output": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "call_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "output": {},
+            "type": {
+              "enum": [
+                "video_metadata_call_output"
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "type"
+          ]
+        },
+        "t_video_read_call_output": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "call_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "output": {},
+            "type": {
+              "enum": [
+                "video_read_call_output"
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "type"
           ]
         }
       }
@@ -49777,6 +49933,810 @@
         }
       },
       "additionalProperties": true
+    },
+    "openai.audio_speech": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "input": {
+              "type": "string",
+              "minLength": 1
+            },
+            "voice": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "instructions": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "response_format": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "mp3",
+                    "opus",
+                    "aac",
+                    "flac",
+                    "wav",
+                    "pcm"
+                  ]
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "speed": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "stream_format": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "sse",
+                    "audio"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "model",
+            "input",
+            "voice"
+          ]
+        }
+      }
+    },
+    "openai.audio_transcriptions": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "file": {},
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "prompt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "response_format": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "json",
+                    "text",
+                    "srt",
+                    "verbose_json",
+                    "vtt",
+                    "diarized_json"
+                  ]
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "temperature": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "timestamp_granularities": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "include": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "stream": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "chunking_strategy": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "known_speaker_names": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "known_speaker_references": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "model"
+          ]
+        }
+      }
+    },
+    "openai.audio_translations": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "file": {},
+            "prompt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "response_format": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "json",
+                    "text",
+                    "srt",
+                    "verbose_json",
+                    "vtt"
+                  ]
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "temperature": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "model"
+          ]
+        }
+      }
+    },
+    "openai.files": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "file": {},
+            "purpose": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "expires_after": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      }
+    },
+    "google.generate_content": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "contents": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "systemInstruction": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "system_instruction": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tools": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "toolConfig": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tool_config": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "safetySettings": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "safety_settings": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "generationConfig": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "generation_config": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cachedContent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cached_content": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "labels": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "contents"
+          ]
+        }
+      }
+    },
+    "google.stream_generate_content": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "contents": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "systemInstruction": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "system_instruction": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tools": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "toolConfig": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tool_config": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "safetySettings": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "safety_settings": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "generationConfig": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "generation_config": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cachedContent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cached_content": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "labels": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true,
+          "required": [
+            "contents"
+          ]
+        }
+      }
+    },
+    "google.interactions": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "agent": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "input": {},
+            "system_instruction": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tools": {
+              "anyOf": [
+                {
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "generation_config": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "agent_config": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "previous_interaction_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "response_modalities": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "response_format": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "response_mime_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "stream": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "store": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      }
+    },
+    "google.models": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "$ref": "#/definitions/t0",
+      "definitions": {
+        "t0": {
+          "type": "object",
+          "properties": {
+            "pageSize": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pageToken": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      }
     }
   }
 }

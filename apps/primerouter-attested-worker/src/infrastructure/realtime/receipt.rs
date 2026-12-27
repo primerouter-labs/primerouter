@@ -226,6 +226,7 @@ pub(super) fn realtime_receipt_request(
                 ),
                 inbound_operation,
                 operation_path: None,
+                http_method: None,
                 request_characteristics: Vec::new(),
                 body_json: active.as_ref().map(|active| {
                     active

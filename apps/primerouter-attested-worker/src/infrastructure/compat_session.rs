@@ -1758,6 +1758,7 @@ async fn execute_http_dispatch(spec: PreparedDispatch) -> (AuxHostEvent, bool) {
     let method = match spec.method {
         HttpMethod::Get => "GET",
         HttpMethod::Post => "POST",
+        HttpMethod::Delete => "DELETE",
     };
     let encoding = body_encoding_name(spec.body_encoding);
     let token = spec.token.clone();
@@ -2045,6 +2046,7 @@ fn build_outbound_request(
     let hyper_method = match spec.method {
         HttpMethod::Get => hyper::Method::GET,
         HttpMethod::Post => hyper::Method::POST,
+        HttpMethod::Delete => hyper::Method::DELETE,
     };
     let mut req = UpstreamHttpRequest::method_request(hyper_method, spec.url.clone())
         .headers(header_map)

@@ -22,3 +22,33 @@ impl ModelName {
         &self.0
     }
 }
+
+#[derive(
+    Debug, Clone, Copy, Default, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ModelType {
+    #[default]
+    Text,
+    ImageGeneration,
+    Audio,
+}
+
+impl ModelType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "TEXT",
+            Self::ImageGeneration => "IMAGE_GENERATION",
+            Self::Audio => "AUDIO",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "TEXT" => Some(Self::Text),
+            "IMAGE_GENERATION" => Some(Self::ImageGeneration),
+            "AUDIO" => Some(Self::Audio),
+            _ => None,
+        }
+    }
+}

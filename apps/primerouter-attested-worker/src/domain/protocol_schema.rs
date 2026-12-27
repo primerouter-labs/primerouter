@@ -138,8 +138,17 @@ impl AttestedWorkerProviderEndpoint {
             Self::OpenAiAlphaSearch => operation::OPENAI_ALPHA_SEARCH,
             Self::OpenAiImagesGenerations => operation::OPENAI_IMAGES_GENERATIONS,
             Self::OpenAiImagesEdits => operation::OPENAI_IMAGES_EDITS,
+            Self::OpenAiAudioSpeech => operation::OPENAI_AUDIO_SPEECH,
+            Self::OpenAiAudioTranscriptions => operation::OPENAI_AUDIO_TRANSCRIPTIONS,
+            Self::OpenAiAudioTranslations => operation::OPENAI_AUDIO_TRANSLATIONS,
+            Self::OpenAiFiles => operation::OPENAI_FILES,
 
             Self::OpenAiModels => operation::OPENAI_MODELS,
+
+            Self::GoogleGenerateContent => operation::GOOGLE_GENERATE_CONTENT,
+            Self::GoogleStreamGenerateContent => operation::GOOGLE_STREAM_GENERATE_CONTENT,
+            Self::GoogleInteractions => operation::GOOGLE_INTERACTIONS,
+            Self::GoogleModels => operation::GOOGLE_MODELS,
 
             Self::ChatGptCodexResponses => operation::CHATGPT_CODEX_RESPONSES,
             Self::ChatGptWhamUsage => operation::CHATGPT_WHAM_USAGE,

@@ -6,6 +6,7 @@ use crate::error::{TransportError, TransportErrorCode, TransportResult};
 
 const MAX_HTTP_REQUEST_HEAD_BYTES: usize = 64 * 1024;
 const MAX_HTTP_REQUEST_BODY_BYTES: usize = 128 * 1024 * 1024;
+const MAX_FILES_HTTP_REQUEST_BODY_BYTES: usize = 512 * 1024 * 1024;
 const BODY_READ_CHUNK_BYTES: usize = 64 * 1024;
 
 #[derive(Debug)]
@@ -30,19 +31,55 @@ pub fn read_http_request(stream: &mut impl Read) -> TransportResult<HttpRequest>
         head.extend_from_slice(&line);
     }
     let header = String::from_utf8_lossy(&head);
+    let max_body_bytes = max_request_body_bytes(&header);
     let (chunked, length) = body_framing(&header)?;
     let body = if chunked {
-        read_chunked_body(&mut reader)?
+        read_chunked_body(&mut reader, max_body_bytes)?
     } else {
-        read_fixed_body(&mut reader, length)?
+        read_fixed_body(&mut reader, length, max_body_bytes)?
     };
-    parse_http_request(&head, body, chunked)
+    parse_http_request(&head, body, chunked, max_body_bytes)
+}
+
+fn max_request_body_bytes(header: &str) -> usize {
+    let Some(request_line) = header.lines().next() else {
+        return MAX_HTTP_REQUEST_BODY_BYTES;
+    };
+    let mut parts = request_line.split_whitespace();
+    let Some(method) = parts.next() else {
+        return MAX_HTTP_REQUEST_BODY_BYTES;
+    };
+    let Some(raw_path) = parts.next() else {
+        return MAX_HTTP_REQUEST_BODY_BYTES;
+    };
+    if !method.eq_ignore_ascii_case("POST") {
+        return MAX_HTTP_REQUEST_BODY_BYTES;
+    }
+    let path = raw_path
+        .split('?')
+        .next()
+        .unwrap_or(raw_path)
+        .trim_end_matches('/');
+    if matches!(
+        path,
+        "/v1/files"
+            | "/files"
+            | "/openai/v1/files"
+            | "/openai/files"
+            | "/providers/openai/v1/files"
+            | "/providers/openai/files"
+    ) {
+        MAX_FILES_HTTP_REQUEST_BODY_BYTES
+    } else {
+        MAX_HTTP_REQUEST_BODY_BYTES
+    }
 }
 
 fn parse_http_request(
     head: &[u8],
     encoded_body: Vec<u8>,
     chunked: bool,
+    max_body_bytes: usize,
 ) -> TransportResult<HttpRequest> {
     let header = String::from_utf8_lossy(head);
     let mut lines = header.lines();
@@ -69,12 +106,13 @@ fn parse_http_request(
         })?
         .to_string();
     let mut headers = parse_http_headers(lines)?;
-    let body = decode_http_request_body_owned(
-        encoded_body,
+    let body = decode_request_body(
+        Cow::Owned(encoded_body),
         headers
             .get("content-encoding")
             .map(String::as_str)
             .unwrap_or_default(),
+        max_body_bytes,
     )?;
     let decoded = headers.remove("content-encoding").is_some();
     if decoded || chunked || headers.contains_key("content-length") {
@@ -94,7 +132,11 @@ fn parse_http_request(
 }
 
 pub fn decode_http_request_body(body: &[u8], content_encoding: &str) -> TransportResult<Vec<u8>> {
-    decode_request_body(Cow::Borrowed(body), content_encoding)
+    decode_request_body(
+        Cow::Borrowed(body),
+        content_encoding,
+        MAX_HTTP_REQUEST_BODY_BYTES,
+    )
 }
 
 /// Decode an owned request body, retaining its allocation when no decoding is required.
@@ -102,10 +144,18 @@ pub fn decode_http_request_body_owned(
     body: Vec<u8>,
     content_encoding: &str,
 ) -> TransportResult<Vec<u8>> {
-    decode_request_body(Cow::Owned(body), content_encoding)
+    decode_request_body(
+        Cow::Owned(body),
+        content_encoding,
+        MAX_HTTP_REQUEST_BODY_BYTES,
+    )
 }
 
-fn decode_request_body(body: Cow<'_, [u8]>, content_encoding: &str) -> TransportResult<Vec<u8>> {
+fn decode_request_body(
+    body: Cow<'_, [u8]>,
+    content_encoding: &str,
+    max_body_bytes: usize,
+) -> TransportResult<Vec<u8>> {
     let encodings = content_encoding
         .split(',')
         .map(str::trim)
@@ -138,7 +188,7 @@ fn decode_request_body(body: Cow<'_, [u8]>, content_encoding: &str) -> Transport
                 ));
             }
         };
-        let mut limited = reader.take((MAX_HTTP_REQUEST_BODY_BYTES as u64) + 1);
+        let mut limited = reader.take((max_body_bytes as u64) + 1);
         let mut bytes = Vec::new();
         let mut buf = [0u8; BODY_READ_CHUNK_BYTES];
         loop {
@@ -152,10 +202,12 @@ fn decode_request_body(body: Cow<'_, [u8]>, content_encoding: &str) -> Transport
             if read == 0 {
                 break;
             }
-            if bytes.len().saturating_add(read) > MAX_HTTP_REQUEST_BODY_BYTES {
-                return Err(body_too_large());
+            if bytes.len().saturating_add(read) > max_body_bytes {
+                return Err(body_too_large(max_body_bytes));
             }
-            bytes.try_reserve(read).map_err(|_| body_too_large())?;
+            bytes
+                .try_reserve(read)
+                .map_err(|_| body_too_large(max_body_bytes))?;
             bytes.extend_from_slice(&buf[..read]);
         }
         decoded = Cow::Owned(bytes);
@@ -183,16 +235,23 @@ fn parse_http_headers<'a>(
     Ok(headers)
 }
 
-fn body_too_large() -> TransportError {
+fn body_too_large(max_body_bytes: usize) -> TransportError {
     TransportError::new(
         TransportErrorCode::HttpRequestBodyTooLarge,
-        "HTTP request body exceeds 128 MiB",
+        format!(
+            "HTTP request body exceeds {} MiB",
+            max_body_bytes / (1024 * 1024)
+        ),
     )
 }
 
-fn read_fixed_body(reader: &mut impl Read, length: usize) -> TransportResult<Vec<u8>> {
-    if length > MAX_HTTP_REQUEST_BODY_BYTES {
-        return Err(body_too_large());
+fn read_fixed_body(
+    reader: &mut impl Read,
+    length: usize,
+    max_body_bytes: usize,
+) -> TransportResult<Vec<u8>> {
+    if length > max_body_bytes {
+        return Err(body_too_large(max_body_bytes));
     }
     if length == 0 {
         return Ok(Vec::new());
@@ -208,7 +267,8 @@ fn read_fixed_body(reader: &mut impl Read, length: usize) -> TransportResult<Vec
                 "unexpected EOF while reading HTTP request body",
             )));
         }
-        body.try_reserve(read).map_err(|_| body_too_large())?;
+        body.try_reserve(read)
+            .map_err(|_| body_too_large(max_body_bytes))?;
         body.extend_from_slice(&buf[..read]);
     }
     Ok(body)
@@ -285,7 +345,10 @@ fn body_framing(header: &str) -> TransportResult<(bool, usize)> {
     Ok((false, length.unwrap_or(0)))
 }
 
-fn read_chunked_body(reader: &mut impl BufRead) -> TransportResult<Vec<u8>> {
+fn read_chunked_body(
+    reader: &mut impl BufRead,
+    max_body_bytes: usize,
+) -> TransportResult<Vec<u8>> {
     let mut body = Vec::new();
     loop {
         let line = read_line(reader, MAX_HTTP_REQUEST_HEAD_BYTES)?;
@@ -315,8 +378,8 @@ fn read_chunked_body(reader: &mut impl BufRead) -> TransportResult<Vec<u8>> {
             .len()
             .checked_add(size)
             .ok_or_else(|| invalid_framing("chunk size overflow"))?;
-        if end > MAX_HTTP_REQUEST_BODY_BYTES {
-            return Err(body_too_large());
+        if end > max_body_bytes {
+            return Err(body_too_large(max_body_bytes));
         }
         let mut remaining = size;
         let mut buf = [0u8; BODY_READ_CHUNK_BYTES];
@@ -329,7 +392,8 @@ fn read_chunked_body(reader: &mut impl BufRead) -> TransportResult<Vec<u8>> {
                     "unexpected EOF while reading chunked HTTP request body",
                 )));
             }
-            body.try_reserve(read).map_err(|_| body_too_large())?;
+            body.try_reserve(read)
+                .map_err(|_| body_too_large(max_body_bytes))?;
             body.extend_from_slice(&buf[..read]);
             remaining -= read;
         }

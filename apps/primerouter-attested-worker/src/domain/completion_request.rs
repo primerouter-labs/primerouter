@@ -102,6 +102,7 @@ impl CompletionRequest {
                 body_bytes: source.body_bytes.clone(),
                 body_content_type: source.body_content_type.clone(),
                 upstream_headers: source.upstream_headers.clone(),
+                http_method: source.http_method,
             },
             compatibility_bundle: Default::default(),
             public_contract: primerouter_public_api::baseline_public_contract(),
@@ -230,6 +231,9 @@ impl CompletionRequest {
     pub(crate) fn operation_path(&self) -> &Option<String> {
         &self.source.operation_path
     }
+    pub(crate) fn http_method(&self) -> Option<primerouter_core::protocol::HttpMethod> {
+        self.wire.http_method.or(self.source.http_method)
+    }
     pub(crate) fn request_characteristics(&self) -> &Vec<AttestedWorkerRequestCharacteristic> {
         &self.source.request_characteristics
     }
@@ -253,6 +257,7 @@ pub(crate) struct CompletionWirePayload {
     pub(crate) body_bytes: Option<bytes::Bytes>,
     pub(crate) body_content_type: Option<String>,
     pub(crate) upstream_headers: Option<BTreeMap<String, String>>,
+    pub(crate) http_method: Option<primerouter_core::protocol::HttpMethod>,
 }
 
 /// The complete content result of ingress admission/attempt preparation.

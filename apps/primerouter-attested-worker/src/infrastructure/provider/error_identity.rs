@@ -38,6 +38,12 @@ impl ObservationSource for CompletionRequest {
             Endpoint::AntigravityStreamGenerateContent | Endpoint::AntigravityGenerateContent => {
                 "antigravity"
             }
+            Endpoint::OpenAiAudioSpeech
+            | Endpoint::OpenAiAudioTranscriptions
+            | Endpoint::OpenAiAudioTranslations => "openai_audio",
+            Endpoint::OpenAiFiles => "openai_files",
+            Endpoint::GoogleGenerateContent | Endpoint::GoogleStreamGenerateContent => "google",
+            Endpoint::GoogleInteractions => "google_interactions",
             _ => "responses",
         }
     }
@@ -463,6 +469,10 @@ pub(crate) fn accumulate_event(
                 "messages" => "anthropic.messages.usage",
                 "responses" => "openai.responses.usage",
                 "antigravity" => "google.antigravity.usage",
+                "openai_audio" => "openai_audio",
+                "openai_files" => "openai_files",
+                "google" => "google",
+                "google_interactions" => "google_interactions",
                 _ => "openai.chat_completion.usage",
             }
             .into(),

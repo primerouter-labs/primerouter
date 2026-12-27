@@ -1217,6 +1217,7 @@
     "availableModels": "可用模型（{{count}}）",
     "textModel": "文本模型",
     "imageModel": "生图模型",
+    "audioModel": "音频模型",
     "modelType": "类型",
     "workspace": "工作区",
     "expires": "过期时间",

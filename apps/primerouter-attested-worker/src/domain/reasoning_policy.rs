@@ -272,7 +272,11 @@ impl ReasoningPolicy {
                 self.target_protocol == ReasoningPolicyProtocol::Claude
             }
             AttestedWorkerProviderEndpoint::AntigravityStreamGenerateContent
-            | AttestedWorkerProviderEndpoint::AntigravityGenerateContent => matches!(
+            | AttestedWorkerProviderEndpoint::AntigravityGenerateContent
+            | AttestedWorkerProviderEndpoint::GoogleGenerateContent
+            | AttestedWorkerProviderEndpoint::GoogleStreamGenerateContent
+            | AttestedWorkerProviderEndpoint::GoogleInteractions
+            | AttestedWorkerProviderEndpoint::GoogleModels => matches!(
                 self.target_protocol,
                 ReasoningPolicyProtocol::Antigravity
                     | ReasoningPolicyProtocol::Google

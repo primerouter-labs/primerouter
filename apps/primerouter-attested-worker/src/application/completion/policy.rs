@@ -34,5 +34,12 @@ pub(super) fn is_standalone_image_operation(operation: AttestedWorkerProviderEnd
         operation,
         AttestedWorkerProviderEndpoint::OpenAiImagesGenerations
             | AttestedWorkerProviderEndpoint::OpenAiImagesEdits
+            | AttestedWorkerProviderEndpoint::OpenAiAudioSpeech
+            | AttestedWorkerProviderEndpoint::OpenAiAudioTranscriptions
+            | AttestedWorkerProviderEndpoint::OpenAiAudioTranslations
+            | AttestedWorkerProviderEndpoint::OpenAiFiles
+            | AttestedWorkerProviderEndpoint::OpenAiModels
+            | AttestedWorkerProviderEndpoint::ClaudeModels
+            | AttestedWorkerProviderEndpoint::GoogleModels
     )
 }

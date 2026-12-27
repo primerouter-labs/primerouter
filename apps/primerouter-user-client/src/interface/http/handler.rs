@@ -315,9 +315,27 @@ pub(super) fn handle_connection(
         .flatten();
     let request_is_stream = parsed_json_body
         .as_ref()
-        .is_some_and(request_json_stream_flag);
+        .is_some_and(request_json_stream_flag)
+        || (route == "/v1/audio/speech"
+            && parsed_json_body
+                .as_ref()
+                .and_then(|value| value.get("stream_format"))
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|value| value.eq_ignore_ascii_case("sse")))
+        || (route.starts_with("/v1beta/models/") && route.ends_with(":streamGenerateContent"))
+        || (matches!(
+            route.as_str(),
+            "/v1/audio/transcriptions" | "/v1/audio/translations"
+        ) && !body_is_json
+            && request
+                .headers
+                .get("content-type")
+                .and_then(|ct| {
+                    crate::application::provider_api::multipart_text_field(ct, &request.body, "stream")
+                })
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("true")));
     let requested_model = (!management_route)
-        .then(|| requested_model_hint(&request, parsed_json_body.as_ref()))
+        .then(|| requested_model_hint(&request, parsed_json_body.as_ref(), &route))
         .flatten();
     let requested_effort = (!management_route)
         .then(|| requested_effort_hint(parsed_json_body.as_ref(), &route))
@@ -450,7 +468,12 @@ pub(super) fn handle_connection(
     }
 
     let sync_relay_usage = !management_route
-        && (route.starts_with("/v1/") || route == "/alpha/search")
+        && (route.starts_with("/v1/")
+            || route == "/alpha/search"
+            || route == "/v1beta/interactions"
+            || (route.starts_with("/v1beta/models/")
+                && (route.ends_with(":generateContent")
+                    || route.ends_with(":streamGenerateContent"))))
         && route != "/v1/models"
         && !route.starts_with("/v1/models/")
         && !matches!(
@@ -557,6 +580,11 @@ fn request_protocol(route: &str, request: &HttpRequest) -> &'static str {
         "websocket"
     } else if route == "/v1/messages" || route.starts_with("/v1/messages/") {
         "anthropic"
+    } else if route == "/v1beta/interactions"
+        || route == "/v1beta/models"
+        || route.starts_with("/v1beta/models/")
+    {
+        "google"
     } else {
         "openai"
     }
@@ -589,10 +617,13 @@ pub(super) fn handle_routed_connection(
         && (route == "/v1/models"
             || route.starts_with("/v1/models/")
             || route == "/v1beta/openai/models"
-            || route.starts_with("/v1beta/openai/models/"));
+            || route.starts_with("/v1beta/openai/models/")
+            || route == "/v1beta/models"
+            || (route.starts_with("/v1beta/models/")
+                && !route.ends_with(":generateContent")
+                && !route.ends_with(":streamGenerateContent")));
     if route.starts_with("/v1/")
-        || route == "/v1beta/openai/models"
-        || route.starts_with("/v1beta/openai/models/")
+        || route.starts_with("/v1beta/")
         || route == "/alpha/search"
     {
         if let Some(reason) = update_manager.routing_block_reason() {
@@ -1274,6 +1305,7 @@ pub(super) fn write_provider_gateway_response(
     match response {
         ProviderGatewayResponse::ModelList(models) => write_json(stream, 200, &models),
         ProviderGatewayResponse::Model(model) => write_json(stream, 200, &model),
+        ProviderGatewayResponse::JsonValue(value) => write_json(stream, 200, &value),
         ProviderGatewayResponse::TokenCountEstimate {
             request_id,
             estimate,
@@ -2010,7 +2042,13 @@ fn provider_api_request_from_parsed_http<'a>(
         body_is_json,
         agent_rules,
     )
-    .with_public_contract(public_contract);
+    .with_public_contract(public_contract)
+    .with_query(
+        request
+            .path
+            .split_once('?')
+            .map(|(_, query)| query.to_string()),
+    );
     if request_is_stream {
         provider_request.with_request_type(RelayRequestType::Stream)
     } else {
@@ -2059,11 +2097,31 @@ fn request_api_key(request: &HttpRequest, provider_hint: Option<&str>) -> Option
             .filter(|value| !value.is_empty())
             .map(str::to_string)
     };
+    let x_goog_api_key = || {
+        request
+            .headers
+            .get("x-goog-api-key")
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let query_key = || {
+        query_param(&request.path, "key")
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
 
     if provider_hint.is_some_and(|provider| provider.eq_ignore_ascii_case("anthropic")) {
         x_api_key().or_else(bearer)
+    } else if provider_hint.is_some_and(|provider| provider.eq_ignore_ascii_case("google")) {
+        x_goog_api_key()
+            .or_else(query_key)
+            .or_else(bearer)
+            .or_else(x_api_key)
     } else {
-        bearer().or_else(x_api_key)
+        bearer()
+            .or_else(x_api_key)
+            .or_else(x_goog_api_key)
     }
 }
 
@@ -2080,8 +2138,47 @@ fn is_codex_models_request(path: &str) -> bool {
 fn requested_model_hint(
     request: &HttpRequest,
     parsed_body: Option<&serde_json::Value>,
+    route: &str,
 ) -> Option<String> {
-    query_param(&request.path, "model").or_else(|| request_json_model(parsed_body))
+    if route.starts_with("/v1beta/models/") {
+        if let Some(model) = route
+            .strip_prefix("/v1beta/models/")
+            .and_then(|rest| {
+                rest.strip_suffix(":generateContent")
+                    .or_else(|| rest.strip_suffix(":streamGenerateContent"))
+            })
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+        {
+            return Some(model.to_string());
+        }
+    }
+    if matches!(
+        route,
+        "/v1/audio/transcriptions" | "/v1/audio/translations" | "/v1/images/edits"
+    ) && parsed_body.is_none()
+        && let Some(content_type) = request.headers.get("content-type")
+        && let Some(model) = crate::application::provider_api::multipart_text_field(
+            content_type,
+            &request.body,
+            "model",
+        )
+    {
+        return Some(model);
+    }
+    query_param(&request.path, "model")
+        .or_else(|| request_json_model(parsed_body))
+        .or_else(|| {
+            (route == "/v1beta/interactions").then(|| {
+                parsed_body.and_then(|value| {
+                    value
+                        .get("agent")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|value| !value.trim().is_empty())
+                        .map(str::to_string)
+                })
+            })?
+        })
 }
 
 fn requested_effort_hint(parsed_body: Option<&serde_json::Value>, route: &str) -> Option<String> {

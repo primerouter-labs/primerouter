@@ -74,6 +74,7 @@ export type ClientWorkspaceModel = {
   supportsImageInput: boolean;
   speedModes: string[];
   imageSizes: string[];
+  modelType?: import("../constants/domain").ModelType | null;
   effortVariant: ModelEffortVariant | null;
 };
 

@@ -94,6 +94,12 @@ pub(crate) fn api_key_image_edit_body(
     Ok((body, content_type))
 }
 
+pub(crate) fn api_key_raw_multipart_body(
+    request: &CompletionRequest,
+) -> AttestedWorkerResult<(bytes::Bytes, String)> {
+    request_raw_body(request)
+}
+
 pub(crate) async fn api_key_operation_response(
     response: UpstreamHttpResponse,
     credential: &StoredPartnerCredential,

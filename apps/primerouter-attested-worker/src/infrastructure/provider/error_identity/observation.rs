@@ -334,7 +334,10 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
     if !value.is_object() {
         return EventObservation::default();
     }
-    let kind = value.get("type").and_then(Value::as_str);
+    let kind = value
+        .get("type")
+        .or_else(|| value.get("event_type"))
+        .and_then(Value::as_str);
     let interrupt_ack = is_responses_interrupt_ack(protocol, kind);
     let rate_limit_event = protocol == "responses"
         && kind
@@ -350,11 +353,15 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 | "response.cancelled"
                 | "response.canceled"
                 | "message_stop"
+                | "speech.audio.done"
+                | "transcript.text.done"
+                | "interaction.complete"
         )
     );
     let model = [
         "/response/model",
         "/message/model",
+        "/interaction/model",
         "/model",
         "/data/response/model",
         "/data/model",
@@ -374,6 +381,9 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 | "response.incomplete"
                 | "response.cancelled"
                 | "response.canceled"
+                | "speech.audio.done"
+                | "transcript.text.done"
+                | "interaction.complete"
         )
     );
     let mut observation = EventObservation {
@@ -384,6 +394,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
             .pointer("/response/id")
             .and_then(Value::as_str)
             .or_else(|| value.pointer("/message/id").and_then(Value::as_str))
+            .or_else(|| value.pointer("/interaction/id").and_then(Value::as_str))
             .or_else(|| value.get("id").and_then(Value::as_str))
             .or_else(|| {
                 value
@@ -399,8 +410,8 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 kind,
                 Some("response.created" | "response.in_progress" | "message_start" | "message")
             )
-            || (matches!(protocol, "responses" | "chat") && kind.is_none())
-            || protocol == "antigravity",
+            || (matches!(protocol, "responses" | "chat" | "google_interactions") && kind.is_none())
+            || matches!(protocol, "antigravity" | "google"),
         response_terminal,
         valid: true,
         model: crate::domain::upstream_response_model::ResponseModelObservation {
@@ -418,6 +429,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
         "/usage",
         "/message/usage",
         "/response/usage",
+        "/interaction/usage",
         "/data/usage",
         "/data/response/usage",
         "/response/usageMetadata",
@@ -430,6 +442,18 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
             .filter(|v| v.as_object().is_some_and(|usage| !usage.is_empty()))
             .cloned()
     });
+    if observation.usage.is_none()
+        && protocol == "openai_audio"
+        && let Some(seconds) = value
+            .get("duration")
+            .and_then(Value::as_f64)
+            .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+    {
+        observation.usage = Some(json!({
+            "type": "duration",
+            "seconds": seconds,
+        }));
+    }
     if protocol == "messages" {
         observation.speed = value
             .pointer("/message/usage/speed")
@@ -528,6 +552,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
     }
     let response_status = value
         .pointer("/response/status")
+        .or_else(|| value.pointer("/interaction/status"))
         .or_else(|| value.get("status"))
         .and_then(Value::as_str);
     let status = if interrupt_ack {
@@ -536,9 +561,12 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
         || value
             .pointer("/response/error")
             .is_some_and(|v| !v.is_null())
+        || value
+            .pointer("/interaction/error")
+            .is_some_and(|v| !v.is_null())
     {
         Some("failed")
-    } else if protocol == "responses" && kind.is_none() {
+    } else if matches!(protocol, "responses" | "google_interactions") && kind.is_none() {
         response_status
     } else {
         match kind {
@@ -546,7 +574,10 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 "response.completed"
                 | "response.done"
                 | "image_generation.completed"
-                | "image_edit.completed",
+                | "image_edit.completed"
+                | "speech.audio.done"
+                | "transcript.text.done"
+                | "interaction.complete",
             ) => Some(response_status.unwrap_or("completed")),
             Some("response.incomplete") => Some("incomplete"),
             Some("response.failed" | "error") => Some("failed"),
@@ -635,7 +666,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                             .iter()
                             .all(|choice| choice["finish_reason"].is_string())
                 }))
-            || (protocol == "antigravity"
+            || (matches!(protocol, "antigravity" | "google")
                 && value
                     .get("response")
                     .unwrap_or(value)
@@ -663,6 +694,16 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                                 )
                             })
                     }))
+            || (protocol == "google_interactions"
+                && kind.is_none()
+                && (value.get("outputs").is_some_and(Value::is_array)
+                    || value
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| !id.is_empty())))
+            || (protocol == "openai_audio"
+                && kind.is_none()
+                && (value.get("text").is_some() || value.get("usage").is_some()))
             || kind == Some("response.compaction")
             || (kind.is_none() && value.get("data").is_some_and(Value::is_array)))
     {
@@ -690,7 +731,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                     .filter_map(|choice| choice["finish_reason"].as_str())
                     .find(|reason| matches!(*reason, "length" | "content_filter"))
             })
-    } else if protocol == "antigravity" {
+    } else if matches!(protocol, "antigravity" | "google") {
         let root = value.get("response").unwrap_or(value);
         root.get("candidates")
             .and_then(Value::as_array)
@@ -743,7 +784,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
             | "IMAGE_PROHIBITED_CONTENT"
             | "IMAGE_RECITATION",
         ) => Some(AttestedWorkerApiStatus::UpstreamContentPolicyViolation),
-        _ if protocol == "antigravity"
+        _ if matches!(protocol, "antigravity" | "google")
             && value
                 .get("response")
                 .unwrap_or(value)
@@ -766,6 +807,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
         });
     }
     observe_images(
+        protocol,
         value,
         value.get("data").is_some_and(Value::is_array)
             || matches!(
@@ -899,7 +941,7 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 "wait"
             }
         }
-        "antigravity" => {
+        "antigravity" | "google" => {
             let root = value.get("response").unwrap_or(value);
             if observation.error.is_some() || observation.is_failure_event() {
                 "failure"
@@ -921,6 +963,29 @@ pub(super) fn observe_event(protocol: &str, value: &Value) -> EventObservation {
                 "release"
             } else {
                 "wait"
+            }
+        }
+        "google_interactions" => {
+            if observation.error.is_some() || observation.is_failure_event() {
+                "failure"
+            } else {
+                match kind.map(str::trim) {
+                    Some("interaction.complete") => "completed",
+                    Some("error") => "failure",
+                    Some("interaction.start" | "interaction.in_progress" | "ping" | "") => "wait",
+                    _ => "release",
+                }
+            }
+        }
+        "openai_audio" => {
+            if observation.error.is_some() || observation.is_failure_event() {
+                "failure"
+            } else {
+                match kind.map(str::trim) {
+                    Some("speech.audio.done" | "transcript.text.done") => "completed",
+                    Some("error") => "failure",
+                    _ => "release",
+                }
             }
         }
         _ => "release",
@@ -1013,6 +1078,10 @@ pub(super) fn observe_body(protocol: &str, body: &str) -> BodyObservation {
                 "messages" => "anthropic.messages.usage",
                 "responses" => "openai.responses.usage",
                 "antigravity" => "google.antigravity.usage",
+                "openai_audio" => "openai_audio",
+                "openai_files" => "openai_files",
+                "google" => "google",
+                "google_interactions" => "google_interactions",
                 _ => "openai.chat_completion.usage",
             }
             .into(),
@@ -1048,6 +1117,7 @@ fn sse_data_payloads(body: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 fn observe_images(
+    protocol: &str,
     value: &Value,
     direct: bool,
     outputs: &mut BTreeMap<String, Value>,
@@ -1102,6 +1172,158 @@ fn observe_images(
         if direct {
             image_output_metadata(root, metadata);
         }
+        // Google Gemini generated images in candidates[].content.parts[].inlineData
+        if matches!(protocol, "google" | "antigravity")
+            && let Some(candidates) = root.get("candidates").and_then(Value::as_array)
+        {
+            let gemini_model = root
+                .get("modelVersion")
+                .or_else(|| root.get("model"))
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty());
+            for candidate in candidates {
+                if let Some(parts) = candidate.pointer("/content/parts").and_then(Value::as_array) {
+                    for part in parts {
+                        if let Some(inline) = part
+                            .get("inlineData")
+                            .or_else(|| part.get("inline_data"))
+                        {
+                            let mime = inline
+                                .get("mimeType")
+                                .or_else(|| inline.get("mime_type"))
+                                .and_then(Value::as_str)
+                                .unwrap_or("");
+                            let data = inline
+                                .get("data")
+                                .and_then(Value::as_str)
+                                .unwrap_or("");
+                            if mime.to_ascii_lowercase().starts_with("image/") && !data.is_empty() {
+                                use sha2::{Digest, Sha256};
+                                let identity =
+                                    format!("gemini-inline:{:x}", Sha256::digest(data.as_bytes()));
+                                let mut synthetic = json!({ "b64_json": data });
+                                if let Some(model) = gemini_model {
+                                    synthetic["model"] = json!(model);
+                                }
+                                record_image_output(outputs, identity, &synthetic, root);
+                                if let Some(model) = gemini_model {
+                                    metadata
+                                        .entry("actualModel".to_string())
+                                        .or_insert_with(|| json!(model));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Google Interactions generated images in outputs[] / interaction.outputs[] / delta / output_image
+        if protocol == "google_interactions" {
+            for interaction_root in [
+                Some(root),
+                root.get("interaction"),
+                value.get("interaction"),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Some(items) = interaction_root.get("outputs").and_then(Value::as_array) {
+                    for (index, item) in items.iter().enumerate() {
+                        observe_interaction_image_item(
+                            item,
+                            index,
+                            interaction_root,
+                            false,
+                            outputs,
+                            metadata,
+                        );
+                    }
+                }
+                if let Some(output_image) = interaction_root.get("output_image") {
+                    observe_interaction_image_item(
+                        output_image,
+                        0,
+                        interaction_root,
+                        true,
+                        outputs,
+                        metadata,
+                    );
+                }
+            }
+            if let Some(delta) = value.get("delta") {
+                observe_interaction_image_item(delta, 0, root, false, outputs, metadata);
+            }
+        }
+    }
+}
+
+fn observe_interaction_image_item(
+    item: &Value,
+    index: usize,
+    root: &Value,
+    allow_bare_string: bool,
+    outputs: &mut BTreeMap<String, Value>,
+    metadata: &mut Map<String, Value>,
+) {
+    let item_type = item.get("type").and_then(Value::as_str);
+    let is_image_item = item.is_object()
+        && (matches!(item_type, Some("image" | "output_image"))
+            || item
+                .get("mime_type")
+                .or_else(|| item.get("mimeType"))
+                .and_then(Value::as_str)
+                .is_some_and(|mime| mime.to_ascii_lowercase().starts_with("image/")));
+    if !is_image_item && !(allow_bare_string && item.as_str().is_some()) {
+        return;
+    }
+    let interaction_model = item
+        .get("model")
+        .or_else(|| root.get("model"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty());
+    let data = if allow_bare_string {
+        item.as_str()
+    } else {
+        None
+    }
+    .or_else(|| item.get("data").and_then(Value::as_str))
+    .or_else(|| item.get("b64_json").and_then(Value::as_str))
+    .or_else(|| item.pointer("/image/data").and_then(Value::as_str))
+    .or_else(|| item.get("uri").and_then(Value::as_str))
+    .or_else(|| item.get("url").and_then(Value::as_str));
+    let Some(data) = data.filter(|value| !value.is_empty()) else {
+        if matches!(item_type, Some("image" | "output_image")) {
+            let identity = item
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("interaction-image:{index}"));
+            record_image_output(outputs, identity, item, root);
+            if let Some(model) = interaction_model {
+                metadata
+                    .entry("actualModel".to_string())
+                    .or_insert_with(|| json!(model));
+            }
+        }
+        return;
+    };
+    use sha2::{Digest, Sha256};
+    let identity = item
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("interaction-image:{:x}", Sha256::digest(data.as_bytes())));
+    let mut synthetic = json!({ "b64_json": data });
+    if let Some(model) = interaction_model {
+        synthetic["model"] = json!(model);
+    }
+    record_image_output(outputs, identity, &synthetic, root);
+    if let Some(model) = interaction_model {
+        metadata
+            .entry("actualModel".to_string())
+            .or_insert_with(|| json!(model));
     }
 }
 

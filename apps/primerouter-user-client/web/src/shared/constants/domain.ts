@@ -188,3 +188,19 @@ export const SERVICE_TIER = {
   PRIORITY: "priority",
 } as const;
 export type ServiceTier = (typeof SERVICE_TIER)[keyof typeof SERVICE_TIER];
+
+export const MODEL_TYPE = {
+  TEXT: "TEXT",
+  IMAGE_GENERATION: "IMAGE_GENERATION",
+  AUDIO: "AUDIO",
+} as const;
+export type ModelType = (typeof MODEL_TYPE)[keyof typeof MODEL_TYPE];
+
+export const API_KEY_ENDPOINT_AUTH = {
+  BEARER: "bearer",
+  X_API_KEY: "x-api-key",
+  X_GOOG_API_KEY: "x-goog-api-key",
+  API_KEY: "api-key",
+  NONE: "none",
+} as const;
+export type ApiKeyEndpointAuth = (typeof API_KEY_ENDPOINT_AUTH)[keyof typeof API_KEY_ENDPOINT_AUTH];

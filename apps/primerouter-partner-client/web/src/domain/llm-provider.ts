@@ -62,7 +62,10 @@ export function sourceTypeLabel(sourceType: SourceType, t: Translate) {
 
 export function llmProviderLabel(llmProviderCode: LlmProviderCode, t: Translate, catalog: LlmProviderChannelTreeView[] = []) {
   if (llmProviderCode === ENTERPRISE_CUSTOM_PROVIDER_GROUP) return t("byok:sourceCustom");
-  return catalog.find((provider) => provider.llmProviderCode === llmProviderCode)?.displayName || llmProviderCode;
+  const matched = catalog.find((provider) => provider.llmProviderCode === llmProviderCode)?.displayName;
+  if (matched) return matched;
+  if (llmProviderCode.trim().toLowerCase() === "google") return "Google Gemini";
+  return llmProviderCode;
 }
 
 export function requireLlmProviderCode(value: unknown): LlmProviderCode {

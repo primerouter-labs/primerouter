@@ -203,12 +203,58 @@ pub(crate) fn expand_request_model_in_body(
     expand_request_model_in_body_tracking(config, operation, value, &mut mutated)
 }
 
+pub(crate) fn extract_referenced_file_ids(body: &Value) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut ids = Vec::new();
+    collect_referenced_file_ids(body, &mut seen, &mut ids);
+    ids
+}
+
+fn collect_referenced_file_ids(
+    value: &Value,
+    seen: &mut BTreeSet<String>,
+    ids: &mut Vec<String>,
+) {
+    match value {
+        Value::Object(map) => {
+            if let Some(file_id) = map
+                .get("file_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|id| id.starts_with("file-") && id.len() <= 128)
+                && seen.insert(file_id.to_string())
+            {
+                ids.push(file_id.to_string());
+            }
+            for child in map.values() {
+                collect_referenced_file_ids(child, seen, ids);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_referenced_file_ids(item, seen, ids);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn expand_request_model_in_body_tracking(
     config: &crate::domain::client_config::ClientServiceConfig,
     operation: InboundOperation,
     value: &mut Value,
     body_mutated: &mut bool,
 ) -> UserClientResult<String> {
+    if operation == InboundOperation::GoogleInteractions
+        && value.get("model").is_none()
+        && let Some(agent) = value
+            .get("agent")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+    {
+        return Ok(agent.to_string());
+    }
     let requested = super::service::required_model_from_json(value)?.to_string();
     let effort = expansion_reasoning_effort(operation, value)?;
     let resolved = config.resolve_effort_variant_model(&requested, effort.as_deref())?;

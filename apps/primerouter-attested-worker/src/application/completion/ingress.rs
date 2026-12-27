@@ -313,6 +313,17 @@ pub(super) fn ensure_stream_start_matches_completion(
             "stream start model does not match decrypted completion request",
         ));
     }
+    if completion.inbound_operation()
+        == crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::OpenAiFiles
+        && frame.reasoning_policy_json.trim().is_empty()
+    {
+        completion.reasoning_effort = frame.reasoning_effort.to_ascii_lowercase();
+        completion.reasoning_policy_sha256 = None;
+        completion.reasoning_policy_json.clear();
+        completion.selected_reasoning_source_key = frame.selected_reasoning_source_key.clone();
+        completion.parsed_reasoning_policy = None;
+        return Ok(());
+    }
     let (policy_hash, parsed_policy) = validate_and_parse_reasoning_effort(frame, completion)?;
     if !frame.moderation_session_key.is_empty()
         && (frame.moderation_session_key.len() != 64
@@ -398,12 +409,17 @@ fn validate_and_parse_reasoning_effort(
     policy
         .validate_original_intent(&original.reasoning)
         .map_err(mismatch)?;
-    let protocol = if completion.inbound_operation()
-        == crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::ClaudeMessages
-    {
-        crate::domain::reasoning_policy::ReasoningPolicyProtocol::Claude
-    } else {
-        crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
+    let protocol = match completion.inbound_operation() {
+        crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::ClaudeMessages => {
+            crate::domain::reasoning_policy::ReasoningPolicyProtocol::Claude
+        }
+        crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::GoogleGenerateContent
+        | crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::GoogleStreamGenerateContent
+        | crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::GoogleInteractions
+        | crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::GoogleModels => {
+            crate::domain::reasoning_policy::ReasoningPolicyProtocol::Google
+        }
+        _ => crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi,
     };
     let effective = policy.resolve(requested).map_err(mismatch)?;
     let effort_matches = effective.eq_ignore_ascii_case(&frame.reasoning_effort)
@@ -413,9 +429,18 @@ fn validate_and_parse_reasoning_effort(
             && (frame.reasoning_effort.is_empty()
                 || frame.reasoning_effort.eq_ignore_ascii_case("PASSTHROUGH")
                 || frame.reasoning_effort.eq_ignore_ascii_case("default")));
+    let source_protocol_matches = policy.source_protocol == protocol
+        || (policy.is_passthrough()
+            && matches!(
+                policy.source_protocol,
+                crate::domain::reasoning_policy::ReasoningPolicyProtocol::Passthrough
+                    | crate::domain::reasoning_policy::ReasoningPolicyProtocol::Custom
+                    | crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
+                    | crate::domain::reasoning_policy::ReasoningPolicyProtocol::Google
+            ));
     if policy.provider_code != completion.llm_provider_code().as_str()
         || policy.model != completion.model().as_str()
-        || policy.source_protocol != protocol
+        || !source_protocol_matches
         || !effort_matches
     {
         return Err(mismatch(

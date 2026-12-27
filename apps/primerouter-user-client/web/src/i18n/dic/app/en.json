@@ -1217,6 +1217,7 @@
     "availableModels": "Available models ({{count}})",
     "textModel": "Text",
     "imageModel": "Image generation",
+    "audioModel": "Audio",
     "modelType": "Type",
     "workspace": "Workspace",
     "expires": "Expires",

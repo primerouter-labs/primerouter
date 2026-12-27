@@ -47,6 +47,25 @@ impl UpstreamCompletion {
         }
     }
 
+    pub(crate) fn binary_with_content_type(
+        bytes: &[u8],
+        content_type: Option<String>,
+        facts: UpstreamFactsHandle,
+        quota_windows: Vec<QuotaWindowSnapshot>,
+    ) -> Self {
+        Self {
+            executed_operation: None,
+            content: String::new(),
+            content_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
+            content_type,
+            facts,
+            quota_windows,
+            response_headers: None,
+            latency: UsageReceiptLatencyMetrics::default(),
+            transport: None,
+        }
+    }
+
     pub(crate) fn with_response_headers(
         mut self,
         response_headers: Option<BTreeMap<String, String>>,

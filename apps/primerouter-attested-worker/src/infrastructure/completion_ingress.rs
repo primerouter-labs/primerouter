@@ -58,16 +58,154 @@ pub(crate) fn bind_request(
     }
     // Check the decrypted text before Value parsing or history projection can
     // collapse conflicting duplicate top-level model fields.
-    if let Some(body) = request.source().body_json.as_ref() {
-        primerouter_public_api::validate_raw_json_model_binding(body, request.model()).map_err(
-            |error| {
-                AttestedWorkerError::runtime(
-                    AttestedWorkerRuntimeStatus::CompletionStartModelMismatch,
-                    "validate decrypted raw JSON model binding",
-                    error,
-                )
-            },
-        )?;
+    let skips_json_model_binding = matches!(
+        request.inbound_operation(),
+        AttestedWorkerProviderEndpoint::OpenAiFiles
+            | AttestedWorkerProviderEndpoint::GoogleGenerateContent
+            | AttestedWorkerProviderEndpoint::GoogleStreamGenerateContent
+            | AttestedWorkerProviderEndpoint::GoogleModels
+    );
+    if !skips_json_model_binding
+        && let Some(body) = request.source().body_json.as_ref()
+    {
+        let interactions_agent_only = request.inbound_operation()
+            == AttestedWorkerProviderEndpoint::GoogleInteractions
+            && RequestJson::parse(body)
+                .ok()
+                .is_some_and(|parsed| parsed.get("model").is_none() && parsed.get("agent").is_some());
+        if !interactions_agent_only {
+            primerouter_public_api::validate_raw_json_model_binding(body, request.model()).map_err(
+                |error| {
+                    AttestedWorkerError::runtime(
+                        AttestedWorkerRuntimeStatus::CompletionStartModelMismatch,
+                        "validate decrypted raw JSON model binding",
+                        error,
+                    )
+                },
+            )?;
+        }
+    }
+    if request.inbound_operation() == AttestedWorkerProviderEndpoint::OpenAiAudioSpeech {
+        let body = request
+            .wire
+            .body_json
+            .as_ref()
+            .ok_or_else(|| invalid("Audio speech request body is missing"))?;
+        let parsed = RequestJson::parse_source(body)
+            .map_err(|error| invalid(format!("Audio speech request is invalid JSON: {error}")))?;
+        request
+            .public_contract
+            .validate_envelope_projection(request.inbound_operation().wire_name(), &parsed)
+            .map_err(|error| public_ingress_error("admit audio speech request", error))?;
+        if parsed
+            .get("model")
+            .and_then(|value| value.as_str())
+            .as_deref()
+            != Some(request.model().as_str())
+        {
+            return Err(invalid("Audio speech model does not match the exact route model"));
+        }
+        request.client_response_stream = parsed
+            .get("stream_format")
+            .and_then(|value| value.as_str())
+            .as_deref()
+            == Some("sse");
+        return Ok(request);
+    }
+    if matches!(
+        request.inbound_operation(),
+        AttestedWorkerProviderEndpoint::OpenAiAudioTranscriptions
+            | AttestedWorkerProviderEndpoint::OpenAiAudioTranslations
+    ) {
+        if let (Some(bytes), Some(content_type)) = (
+            request.wire.body_bytes.as_deref(),
+            request.wire.body_content_type.as_deref(),
+        ) {
+            let mut stream = false;
+            for part in crate::infrastructure::provider::openai::service::parse_multipart_form_data(
+                bytes,
+                content_type,
+            )? {
+                if part.filename.is_none() {
+                    let value = std::str::from_utf8(part.body).map_err(|error| {
+                        invalid(format!("Audio multipart field is invalid UTF-8: {error}"))
+                    })?;
+                    if part.name == "model" && value != request.model().as_str() {
+                        return Err(invalid(
+                            "Audio multipart model does not match the exact route model",
+                        ));
+                    }
+                    if part.name == "stream" && value.trim().eq_ignore_ascii_case("true") {
+                        stream = true;
+                    }
+                }
+            }
+            request.client_response_stream = stream;
+        } else if let Some(body) = request.wire.body_json.as_ref() {
+            let parsed = RequestJson::parse_source(body)
+                .map_err(|error| invalid(format!("Audio request is invalid JSON: {error}")))?;
+            request
+                .public_contract
+                .validate_envelope_projection(request.inbound_operation().wire_name(), &parsed)
+                .map_err(|error| public_ingress_error("admit audio request", error))?;
+            request.client_response_stream = parsed
+                .get("stream")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+        }
+        return Ok(request);
+    }
+    if matches!(
+        request.inbound_operation(),
+        AttestedWorkerProviderEndpoint::OpenAiFiles | AttestedWorkerProviderEndpoint::GoogleModels
+    ) {
+        request.client_response_stream = false;
+        return Ok(request);
+    }
+    if matches!(
+        request.inbound_operation(),
+        AttestedWorkerProviderEndpoint::GoogleGenerateContent
+            | AttestedWorkerProviderEndpoint::GoogleStreamGenerateContent
+    ) {
+        if let Some(body) = request.wire.body_json.as_ref() {
+            let parsed = RequestJson::parse_source(body)
+                .map_err(|error| invalid(format!("Google request is invalid JSON: {error}")))?;
+            request
+                .public_contract
+                .validate_envelope_projection(request.inbound_operation().wire_name(), &parsed)
+                .map_err(|error| public_ingress_error("admit Google request", error))?;
+        }
+        request.client_response_stream = request.inbound_operation()
+            == AttestedWorkerProviderEndpoint::GoogleStreamGenerateContent;
+        return Ok(request);
+    }
+    if request.inbound_operation() == AttestedWorkerProviderEndpoint::GoogleInteractions {
+        let body = request
+            .wire
+            .body_json
+            .as_ref()
+            .ok_or_else(|| invalid("Google Interactions request body is missing"))?;
+        let parsed = RequestJson::parse_source(body).map_err(|error| {
+            invalid(format!("Google Interactions request is invalid JSON: {error}"))
+        })?;
+        request
+            .public_contract
+            .validate_envelope_projection(request.inbound_operation().wire_name(), &parsed)
+            .map_err(|error| public_ingress_error("admit Google Interactions request", error))?;
+        let bound_target = parsed
+            .get("model")
+            .or_else(|| parsed.get("agent"))
+            .and_then(|value| value.as_str());
+        if bound_target.as_deref() != Some(request.model().as_str()) {
+            return Err(invalid(
+                "Google Interactions model/agent does not match the exact route model",
+            ));
+        }
+        request.client_response_stream = parsed
+            .get("stream")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        return Ok(request);
     }
     if matches!(
         request.inbound_operation(),

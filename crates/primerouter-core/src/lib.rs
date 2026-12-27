@@ -15,4 +15,4 @@ pub mod provider;
 pub mod relay;
 pub mod responses_websocket;
 
-pub use model::CanonicalReasoningEffort;
+pub use model::{CanonicalReasoningEffort, ModelType};

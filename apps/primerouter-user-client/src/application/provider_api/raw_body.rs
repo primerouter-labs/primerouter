@@ -58,6 +58,7 @@ pub(crate) fn execute_raw_body_endpoint(
             cache_session_key: None,
             inbound_operation,
             operation_path: None,
+            http_method: None,
             request_characteristics: direct_request_characteristics(inbound_operation),
             body_json: None,
             body_bytes_base64: Some(request.body),
@@ -71,6 +72,117 @@ pub(crate) fn execute_raw_body_endpoint(
             precomputed_reasoning_intent: None,
             precomputed_service_tier: None,
             fallback_from_model: None,
+            referenced_file_ids: &[],
+            prepared_route_override: None,
+        },
+    )
+}
+
+pub(crate) fn execute_upstream_file_upload(
+    service: &ClientProviderApiService<'_>,
+    config: &ClientServiceConfig,
+    request: &ProviderApiRequest<'_>,
+) -> UserClientResult<RelayCompletionResult> {
+    if request.body.is_empty() {
+        return Err(UserClientError::new(
+            UserClientApiStatus::RequestBodyRequired,
+            "request body is required",
+        ));
+    }
+    let content_type = request.header("content-type").ok_or_else(|| {
+        UserClientError::new(
+            UserClientApiStatus::RequestContentTypeRequired,
+            "request content-type is required",
+        )
+    })?;
+    let mut agent_context = request.agent_context.clone();
+    populate_local_home_if_missing(&mut agent_context, request.local_loopback);
+    let prepared_route = service.trust_verifier.prepare_upstream_file_upload(
+        config,
+        &request.request_id,
+        Some(&agent_context),
+    )?;
+    execute_relay_completion(
+        service,
+        RelayCompletionRequest {
+            public_contract: &request.public_contract,
+            agent_context: Some(&agent_context),
+            config,
+            request_id: &request.request_id,
+            model: prepared_route.model.as_str(),
+            cache_session_key: None,
+            inbound_operation: InboundOperation::OpenAiFiles,
+            operation_path: None,
+            http_method: Some(primerouter_core::protocol::HttpMethod::Post),
+            request_characteristics: &[],
+            body_json: None,
+            body_bytes_base64: Some(request.body),
+            body_content_type: Some(content_type),
+            upstream_headers: None,
+            completion_response_history: None,
+            reasoning_content_by_id: None,
+            retry_of_request_id: None,
+            request_type: RelayRequestType::Sync,
+            requested_reasoning_effort: None,
+            precomputed_reasoning_intent: None,
+            precomputed_service_tier: Some(None),
+            fallback_from_model: None,
+            referenced_file_ids: &[],
+            prepared_route_override: Some(&prepared_route),
+        },
+    )
+}
+
+pub(crate) fn execute_upstream_file_access(
+    service: &ClientProviderApiService<'_>,
+    config: &ClientServiceConfig,
+    request: &ProviderApiRequest<'_>,
+    file_id: &str,
+    http_method: primerouter_core::protocol::HttpMethod,
+    content: bool,
+) -> UserClientResult<RelayCompletionResult> {
+    let mut agent_context = request.agent_context.clone();
+    populate_local_home_if_missing(&mut agent_context, request.local_loopback);
+    let prepared_route = service.trust_verifier.prepare_upstream_file_access(
+        config,
+        &request.request_id,
+        file_id,
+        http_method,
+        content,
+        Some(&agent_context),
+    )?;
+    let operation_path = if content {
+        format!("/{file_id}/content")
+    } else {
+        format!("/{file_id}")
+    };
+    execute_relay_completion(
+        service,
+        RelayCompletionRequest {
+            public_contract: &request.public_contract,
+            agent_context: Some(&agent_context),
+            config,
+            request_id: &request.request_id,
+            model: prepared_route.model.as_str(),
+            cache_session_key: None,
+            inbound_operation: InboundOperation::OpenAiFiles,
+            operation_path: Some(&operation_path),
+            http_method: Some(http_method),
+            request_characteristics: &[],
+            body_json: None,
+            body_bytes_base64: None,
+            body_content_type: None,
+            upstream_headers: None,
+            completion_response_history: None,
+            reasoning_content_by_id: None,
+            retry_of_request_id: None,
+            request_type: RelayRequestType::Sync,
+            requested_reasoning_effort: None,
+            precomputed_reasoning_intent: None,
+            precomputed_service_tier: Some(None),
+            fallback_from_model: None,
+            referenced_file_ids: &[],
+            prepared_route_override: Some(&prepared_route),
         },
     )
 }
@@ -85,6 +197,7 @@ pub(crate) struct RelayCompletionRequest<'a> {
     pub(crate) cache_session_key: Option<&'a str>,
     pub(crate) inbound_operation: InboundOperation,
     pub(crate) operation_path: Option<&'a str>,
+    pub(crate) http_method: Option<primerouter_core::protocol::HttpMethod>,
     pub(crate) request_characteristics: &'a [RequestCharacteristic],
     pub(crate) body_json: Option<&'a str>,
     pub(crate) body_bytes_base64: Option<&'a [u8]>,
@@ -101,6 +214,9 @@ pub(crate) struct RelayCompletionRequest<'a> {
         Option<&'a primerouter_core::relay::RequestReasoningIntent>,
     pub(crate) precomputed_service_tier: Option<Option<&'a str>>,
     pub(crate) fallback_from_model: Option<&'a str>,
+    pub(crate) referenced_file_ids: &'a [String],
+    pub(crate) prepared_route_override:
+        Option<&'a crate::domain::provider_api::PreparedRelayCompletionRoute>,
 }
 
 pub(crate) fn is_model_fallback_eligible_error(error: &UserClientError) -> bool {
@@ -678,6 +794,40 @@ fn prefetch_event_is_client_visible(event: &[u8], inbound_operation_name: &str) 
             value.get("type").and_then(serde_json::Value::as_str),
             Some("content_block_start" | "content_block_delta" | "message_stop")
         ),
+        primerouter_core::protocol::operation::OPENAI_AUDIO_SPEECH => matches!(
+            value.get("type").and_then(serde_json::Value::as_str),
+            Some("speech.audio.delta" | "speech.audio.done")
+        ),
+        primerouter_core::protocol::operation::OPENAI_AUDIO_TRANSCRIPTIONS
+        | primerouter_core::protocol::operation::OPENAI_AUDIO_TRANSLATIONS => matches!(
+            value.get("type").and_then(serde_json::Value::as_str),
+            Some("transcript.text.delta" | "transcript.text.done")
+        ),
+        primerouter_core::protocol::operation::GOOGLE_STREAM_GENERATE_CONTENT => value
+            .get("candidates")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|candidates| {
+                candidates.iter().any(|candidate| {
+                    candidate
+                        .pointer("/content/parts")
+                        .and_then(serde_json::Value::as_array)
+                        .is_some_and(|parts| !parts.is_empty())
+                        || candidate
+                            .get("finishReason")
+                            .and_then(serde_json::Value::as_str)
+                            .is_some_and(|reason| !reason.is_empty())
+                })
+            }),
+        primerouter_core::protocol::operation::GOOGLE_INTERACTIONS => {
+            let kind = value
+                .get("event_type")
+                .or_else(|| value.get("type"))
+                .and_then(serde_json::Value::as_str);
+            !matches!(
+                kind,
+                Some("interaction.start" | "interaction.in_progress" | "ping")
+            )
+        }
         _ => value
             .get("choices")
             .and_then(serde_json::Value::as_array)
@@ -733,41 +883,53 @@ pub(crate) fn open_relay_completion(
         .precomputed_reasoning_intent
         .or(computed_reasoning_intent.as_ref())
         .expect("reasoning intent is either precomputed or computed");
-    let (relay_provider_code, candidate_provider_codes) =
-        super::model::relay_route_target(config, request.model)?;
-    let computed_service_tier = if request.precomputed_service_tier.is_none() {
-        super::resolve_effective_service_tier(
-            config,
-            request.operation_path,
-            reasoning_body.as_ref(),
-            request.upstream_headers,
-            request.model,
-        )
-    } else {
-        None
-    };
-    let requested_service_tier = match request.precomputed_service_tier {
-        Some(tier) => tier,
-        None => computed_service_tier.as_deref(),
-    };
-    let prepared_route = service.trust_verifier.prepare_completion_route(
-        config,
-        request.request_id,
-        &relay_provider_code,
-        &candidate_provider_codes,
-        request.model,
-        request.cache_session_key,
-        request.inbound_operation,
-        request.operation_path,
-        request.request_characteristics,
-        request.request_type,
-        request.retry_of_request_id,
-        request.requested_reasoning_effort,
-        Some(reasoning_intent),
-        request.agent_context,
-        requested_service_tier,
-        request.fallback_from_model,
-    )?;
+    let (relay_provider_code, prepared_route) =
+        if let Some(override_route) = request.prepared_route_override {
+            let provider = if override_route.provider_code.trim().is_empty() {
+                "openai".to_string()
+            } else {
+                override_route.provider_code.trim().to_string()
+            };
+            (provider, override_route.clone())
+        } else {
+            let (relay_provider_code, candidate_provider_codes) =
+                super::model::relay_route_target(config, request.model)?;
+            let computed_service_tier = if request.precomputed_service_tier.is_none() {
+                super::resolve_effective_service_tier(
+                    config,
+                    request.operation_path,
+                    reasoning_body.as_ref(),
+                    request.upstream_headers,
+                    request.model,
+                )
+            } else {
+                None
+            };
+            let requested_service_tier = match request.precomputed_service_tier {
+                Some(tier) => tier,
+                None => computed_service_tier.as_deref(),
+            };
+            let prepared_route = service.trust_verifier.prepare_completion_route(
+                config,
+                request.request_id,
+                &relay_provider_code,
+                &candidate_provider_codes,
+                request.model,
+                request.cache_session_key,
+                request.inbound_operation,
+                request.operation_path,
+                request.request_characteristics,
+                request.request_type,
+                request.retry_of_request_id,
+                request.requested_reasoning_effort,
+                Some(reasoning_intent),
+                request.agent_context,
+                requested_service_tier,
+                request.fallback_from_model,
+                request.referenced_file_ids,
+            )?;
+            (relay_provider_code, prepared_route)
+        };
     let record_scope = crate::application::usage::scope(config);
     let result = (|| -> UserClientResult<RelayCompletionOpenedStream> {
         let selected_provider_code = if prepared_route.provider_code.trim().is_empty() {
@@ -790,6 +952,7 @@ pub(crate) fn open_relay_completion(
             model,
             inbound_operation: request.inbound_operation,
             operation_path: request.operation_path,
+            http_method: request.http_method,
             request_characteristics: request.request_characteristics,
             body_content_type: request.body_content_type,
             body_encoding: Some(body.encoding),

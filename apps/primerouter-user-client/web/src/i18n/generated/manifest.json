@@ -9,7 +9,7 @@
     {
       "id": "primerouter",
       "revision": "0000000000000000000000000000000000000000",
-      "sha256": "76236c0e5db0f1a5e6dabeceab8371c30f66d561339e800a61353175fd49edd5"
+      "sha256": "96bfdc9b12e3b4531a8fd68ade22675b6684c8691094ca4f1606d324f02521ef"
     }
   ],
   "errorCount": 2728,
@@ -45,11 +45,11 @@
       },
       {
         "path": "apps/primerouter-attested-worker/src/domain/protocol_schema.rs",
-        "sha256": "4e4be73494fd548ca173701d331b63afc2fca78bf3ba67d2544ebb8785f585c8"
+        "sha256": "6392ccde66335c8213f9c4826923009fb17e0a6368d589c9352ed92a4eb57f43"
       },
       {
         "path": "apps/primerouter-attested-worker/src/infrastructure/completion_ingress.rs",
-        "sha256": "56bef2d0e441f0a8186d6fcaf45a2c94664cd42ea88a752ac1a923448736c2dc"
+        "sha256": "873aab9d896357cb9a4e15427c3a7879fc83402a9f41d5d6bfd920abac58a070"
       },
       {
         "path": "apps/primerouter-partner-client/src/domain/error.rs",

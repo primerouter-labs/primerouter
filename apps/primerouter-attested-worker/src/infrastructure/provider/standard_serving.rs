@@ -82,6 +82,8 @@ pub(crate) fn egress_binding_guard(
             | Operation::OpenAiCompletions
             | Operation::OpenAiImagesGenerations
             | Operation::OpenAiImagesEdits
+            | Operation::OpenAiAudioSpeech
+            | Operation::GoogleInteractions
             | Operation::OpenAiAlphaSearch
             | Operation::ChatGptCodexResponses
             | Operation::AntigravityStreamGenerateContent
@@ -103,15 +105,27 @@ pub(crate) fn egress_binding_guard(
             detail,
         )
     };
-    let model = body.get("model").and_then(|value| value.as_str());
+    let model = if operation == Operation::GoogleInteractions {
+        body.get("model")
+            .or_else(|| body.get("agent"))
+            .and_then(|value| value.as_str())
+    } else {
+        body.get("model").and_then(|value| value.as_str())
+    };
     if model.as_deref() != Some(request.model().as_str()) {
         return Err(invalid("final model differs from the bound execution"));
     }
     if is_api_key || is_cpa {
-        let stream = body
-            .get("stream")
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false);
+        let stream = if operation == Operation::OpenAiAudioSpeech {
+            body.get("stream_format")
+                .and_then(|value| value.as_str())
+                .as_deref()
+                == Some("sse")
+        } else {
+            body.get("stream")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false)
+        };
         if stream != request.client_response_stream {
             return Err(invalid("final stream differs from the bound execution"));
         }

@@ -13,7 +13,16 @@ pub mod operation {
     pub const OPENAI_RESPONSES_INPUT_TOKENS: &str = "openai.responses_input_tokens";
     pub const OPENAI_IMAGES_GENERATIONS: &str = "openai.images_generations";
     pub const OPENAI_IMAGES_EDITS: &str = "openai.images_edits";
+    pub const OPENAI_AUDIO_SPEECH: &str = "openai.audio_speech";
+    pub const OPENAI_AUDIO_TRANSCRIPTIONS: &str = "openai.audio_transcriptions";
+    pub const OPENAI_AUDIO_TRANSLATIONS: &str = "openai.audio_translations";
+    pub const OPENAI_FILES: &str = "openai.files";
     pub const OPENAI_MODELS: &str = "openai.models";
+
+    pub const GOOGLE_GENERATE_CONTENT: &str = "google.generate_content";
+    pub const GOOGLE_STREAM_GENERATE_CONTENT: &str = "google.stream_generate_content";
+    pub const GOOGLE_INTERACTIONS: &str = "google.interactions";
+    pub const GOOGLE_MODELS: &str = "google.models";
 
     pub const CHATGPT_CODEX_RESPONSES: &str = "chatgpt.codex_responses";
     pub const CHATGPT_WHAM_USAGE: &str = "chatgpt.wham_usage";

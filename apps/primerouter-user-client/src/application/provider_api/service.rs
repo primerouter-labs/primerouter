@@ -88,7 +88,12 @@ fn execute_non_completion_json_endpoint(
             )?;
             (requested_model, reasoning_effort)
         };
-    let body_json = request.bound_json_text(&value, &requested_model, body_mutated)?;
+    let body_json = request.bound_json_text_for_operation(
+        inbound_operation,
+        &value,
+        &requested_model,
+        body_mutated,
+    )?;
     let upstream_headers = request.native_upstream_headers();
     let reasoning_intent = primerouter_core::relay::RequestReasoningIntent::from_request(
         inbound_operation.as_wire_name(),
@@ -118,6 +123,7 @@ fn execute_non_completion_json_endpoint(
             },
             inbound_operation,
             operation_path: None,
+            http_method: None,
             request_characteristics: direct_request_characteristics(inbound_operation),
             body_json: Some(body_json.as_ref()),
             body_bytes_base64: None,
@@ -131,6 +137,70 @@ fn execute_non_completion_json_endpoint(
             precomputed_reasoning_intent: Some(&reasoning_intent),
             precomputed_service_tier: Some(requested_service_tier.as_deref()),
             fallback_from_model: None,
+            referenced_file_ids: &[],
+            prepared_route_override: None,
+        },
+    )
+}
+
+pub(crate) fn execute_google_generate_content_endpoint(
+    service: &ClientProviderApiService<'_>,
+    config: &ClientServiceConfig,
+    request: &mut ProviderApiRequest<'_>,
+    requested_model: &str,
+    operation_path: &str,
+) -> UserClientResult<RelayCompletionResult> {
+    let value = request.take_json_body()?;
+    let inbound_operation = InboundOperation::GoogleGenerateContent;
+    request
+        .public_contract
+        .validate_envelope(inbound_operation.as_wire_name(), &value)
+        .map_err(crate::application::provider_api::public_request_error)?;
+    let resolved_model = config.resolve_effort_variant_model(requested_model, None)?;
+    let body_json = request.bound_json_text_for_operation(
+        inbound_operation,
+        &value,
+        &resolved_model,
+        false,
+    )?;
+    let reasoning_intent = primerouter_core::relay::RequestReasoningIntent::from_request(
+        inbound_operation.as_wire_name(),
+        &value,
+    );
+    let mut agent_context = request.agent_context.clone();
+    populate_local_home_if_missing(&mut agent_context, request.local_loopback);
+    let effective_operation_path = if resolved_model != requested_model {
+        format!("/{resolved_model}:generateContent")
+    } else {
+        operation_path.to_string()
+    };
+    execute_relay_completion(
+        service,
+        RelayCompletionRequest {
+            public_contract: &request.public_contract,
+            agent_context: Some(&agent_context),
+            config,
+            request_id: &request.request_id,
+            model: &resolved_model,
+            cache_session_key: None,
+            inbound_operation,
+            operation_path: Some(&effective_operation_path),
+            http_method: None,
+            request_characteristics: &[],
+            body_json: Some(body_json.as_ref()),
+            body_bytes_base64: None,
+            body_content_type: None,
+            upstream_headers: None,
+            completion_response_history: None,
+            reasoning_content_by_id: None,
+            retry_of_request_id: None,
+            request_type: RelayRequestType::Sync,
+            requested_reasoning_effort: None,
+            precomputed_reasoning_intent: Some(&reasoning_intent),
+            precomputed_service_tier: Some(None),
+            fallback_from_model: None,
+            referenced_file_ids: &[],
+            prepared_route_override: None,
         },
     )
 }
@@ -343,6 +413,14 @@ fn execute_json_completion_endpoint_with_options(
             Some(&request.headers),
             &active_model,
         );
+        let referenced_file_ids = if matches!(
+            inbound_operation,
+            InboundOperation::OpenAiResponses | InboundOperation::OpenAiChatCompletions
+        ) {
+            super::routing::extract_referenced_file_ids(&value)
+        } else {
+            Vec::new()
+        };
         let attempt_result = execute_relay_completion_with_sse_observer(
             service,
             RelayCompletionRequest {
@@ -354,6 +432,7 @@ fn execute_json_completion_endpoint_with_options(
                 cache_session_key: cache_session_key.as_deref(),
                 inbound_operation,
                 operation_path,
+                http_method: None,
                 request_characteristics: request_characteristics.as_slice(),
                 body_json: Some(body_json.as_ref()),
                 body_bytes_base64: None,
@@ -369,6 +448,8 @@ fn execute_json_completion_endpoint_with_options(
                 precomputed_reasoning_intent: Some(&reasoning_intent),
                 precomputed_service_tier: Some(requested_service_tier.as_deref()),
                 fallback_from_model: fallback_from_model.as_deref(),
+                referenced_file_ids: referenced_file_ids.as_slice(),
+                prepared_route_override: None,
             },
             observe_sse.as_deref_mut(),
         );

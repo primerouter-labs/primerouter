@@ -4,6 +4,16 @@ use crate::diagnostic::{
 use crate::schema::SUPPORTED_OPERATIONS;
 use serde_json::Value;
 
+fn operation_omits_body_model(operation: &str) -> bool {
+    matches!(
+        operation,
+        "openai.files"
+            | "google.generate_content"
+            | "google.stream_generate_content"
+            | "google.models"
+    )
+}
+
 /// Only fields consumed to select a route and response transport belong here.
 /// SDK-required nested fields and capability enums are not admission policy.
 pub(crate) fn validate_envelope(
@@ -46,13 +56,27 @@ pub(crate) fn validate_envelope(
     } else {
         (object, "")
     };
-    let model_path = format!("{prefix}/model");
-    let model = object
-        .get("model")
-        .ok_or_else(|| fail(&model_path, "required"))?;
-    let model = model.as_str().ok_or_else(|| fail(&model_path, "type"))?;
-    if model.trim().is_empty() {
-        return Err(fail(&model_path, "minLength"));
+    if !operation_omits_body_model(operation) {
+        if operation == "google.interactions" {
+            let model_or_agent = object
+                .get("model")
+                .map(|value| ("/model", value))
+                .or_else(|| object.get("agent").map(|value| ("/agent", value)));
+            let (field_path, target) = model_or_agent.ok_or_else(|| fail("/model", "required"))?;
+            let target = target.as_str().ok_or_else(|| fail(field_path, "type"))?;
+            if target.trim().is_empty() {
+                return Err(fail(field_path, "minLength"));
+            }
+        } else {
+            let model_path = format!("{prefix}/model");
+            let model = object
+                .get("model")
+                .ok_or_else(|| fail(&model_path, "required"))?;
+            let model = model.as_str().ok_or_else(|| fail(&model_path, "type"))?;
+            if model.trim().is_empty() {
+                return Err(fail(&model_path, "minLength"));
+            }
+        }
     }
     // Null already means non-streaming at both consumers. Do not coerce strings
     // or numbers into a transport choice, and never rewrite the admitted body.
@@ -61,6 +85,13 @@ pub(crate) fn validate_envelope(
         && !stream.is_null()
     {
         return Err(fail(&format!("{prefix}/stream"), "type"));
+    }
+    if operation == "openai.audio_speech"
+        && let Some(stream_format) = object.get("stream_format")
+        && !stream_format.is_string()
+        && !stream_format.is_null()
+    {
+        return Err(fail("/stream_format", "type"));
     }
     Ok(())
 }
@@ -103,19 +134,40 @@ pub(crate) fn validate_envelope_projection(
         .as_ref()
         .map(|body| (body, "/response"))
         .unwrap_or((body, ""));
-    let model_path = format!("{prefix}/model");
-    let model = body
-        .get("model")
-        .ok_or_else(|| fail(&model_path, "required"))?;
-    let model = model.as_str().ok_or_else(|| fail(&model_path, "type"))?;
-    if model.trim().is_empty() {
-        return Err(fail(&model_path, "minLength"));
+    if !operation_omits_body_model(operation) {
+        if operation == "google.interactions" {
+            let model_or_agent = body
+                .get("model")
+                .map(|value| ("/model", value))
+                .or_else(|| body.get("agent").map(|value| ("/agent", value)));
+            let (field_path, target) = model_or_agent.ok_or_else(|| fail("/model", "required"))?;
+            let target = target.as_str().ok_or_else(|| fail(field_path, "type"))?;
+            if target.trim().is_empty() {
+                return Err(fail(field_path, "minLength"));
+            }
+        } else {
+            let model_path = format!("{prefix}/model");
+            let model = body
+                .get("model")
+                .ok_or_else(|| fail(&model_path, "required"))?;
+            let model = model.as_str().ok_or_else(|| fail(&model_path, "type"))?;
+            if model.trim().is_empty() {
+                return Err(fail(&model_path, "minLength"));
+            }
+        }
     }
     if let Some(stream) = body.get("stream")
         && stream.as_bool().is_none()
         && !stream.is_null()
     {
         return Err(fail(&format!("{prefix}/stream"), "type"));
+    }
+    if operation == "openai.audio_speech"
+        && let Some(stream_format) = body.get("stream_format")
+        && stream_format.as_str().is_none()
+        && !stream_format.is_null()
+    {
+        return Err(fail("/stream_format", "type"));
     }
     Ok(())
 }

@@ -509,3 +509,20 @@ export const KIRO_AUTH_METHOD = {
   API_KEY: "api_key",
 } as const;
 export type KiroAuthMethod = (typeof KIRO_AUTH_METHOD)[keyof typeof KIRO_AUTH_METHOD];
+
+export const MODEL_TYPE = {
+  TEXT: "TEXT",
+  IMAGE_GENERATION: "IMAGE_GENERATION",
+  AUDIO: "AUDIO",
+} as const;
+export type ModelType = (typeof MODEL_TYPE)[keyof typeof MODEL_TYPE];
+
+export const API_KEY_ENDPOINT_AUTH = {
+  BEARER: "bearer",
+  X_API_KEY: "x-api-key",
+  X_GOOG_API_KEY: "x-goog-api-key",
+  API_KEY: "api-key",
+  NONE: "none",
+  CPA_SIDECAR: "cpa_sidecar",
+} as const;
+export type ApiKeyEndpointAuth = (typeof API_KEY_ENDPOINT_AUTH)[keyof typeof API_KEY_ENDPOINT_AUTH];

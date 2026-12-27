@@ -92,6 +92,16 @@ impl RawUsageObservation {
         self.searches.enrich(&mut value);
         let mut image_metadata = self.image_request_context;
         image_metadata.extend(self.image_metadata);
+        if !self.image_outputs.is_empty()
+            && !image_metadata.contains_key("actualModel")
+            && let Some(model) = self
+                .response_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+        {
+            image_metadata.insert("actualModel".to_string(), serde_json::json!(model));
+        }
         enrich_image_usage(&mut value, &self.image_outputs, &image_metadata);
         Usage::with_format(
             if observed {
@@ -607,6 +617,13 @@ fn aggregate_send_counters(
         "/cachedContentTokenCount",
         "/thoughtsTokenCount",
         "/toolUsePromptTokenCount",
+        "/total_input_tokens",
+        "/total_output_tokens",
+        "/total_thought_tokens",
+        "/total_cached_tokens",
+        "/total_cachedTokens",
+        "/input_characters",
+        "/audio_duration_millis",
         "/metadataEvent/tokenUsage/uncachedInputTokens",
         "/metadataEvent/tokenUsage/outputTokens",
         "/metadataEvent/tokenUsage/cacheReadInputTokens",

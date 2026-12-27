@@ -776,6 +776,7 @@ fn monitor_request(
                 partner_llm_account_key_type: Some(credential.partner_llm_account_key_type.clone()),
                 inbound_operation,
                 operation_path: is_compact.then(|| "/compact".to_string()),
+                http_method: None,
                 request_characteristics: Vec::new(),
                 body_json: Some(std::sync::Arc::new(body_json)),
                 body_bytes: None,

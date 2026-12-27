@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, ChevronDown, ImageIcon, Layers3, LayoutGrid, MessageSquareText, SearchX, Zap } from "lucide-react";
+import { ArrowRight, ChevronDown, ImageIcon, Layers3, LayoutGrid, MessageSquareText, SearchX, Volume2, Zap } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ModelIdCopy } from "../../components/ui/model-id-copy";
 import { SearchField } from "../../components/ui/search-field";
 import type { ClientEnterpriseCatalogSummary, ClientWorkspaceModel } from "../../shared/api/types";
+import { MODEL_TYPE } from "../../shared/constants/domain";
 import { CatalogCard, CatalogFilter, InputCapacity, Segment } from "../platform-routing/ModelCatalog";
 import { effortSortRank, groupRouteModels, matchesModel } from "../platform-routing/policy";
 
@@ -18,7 +19,8 @@ function groupModels(models: ClientWorkspaceModel[]) {
       // An effort-only group without a default needs an explicit upstream ID for copying.
       model: group.isVariantGroup && !defaultModel.effortVariant?.isDefault ? defaultModel.model : group.model,
       author: defaultModel.authorName,
-      image: defaultModel.imageSizes.length > 0,
+      audio: defaultModel.modelType === MODEL_TYPE.AUDIO,
+      image: defaultModel.modelType === MODEL_TYPE.IMAGE_GENERATION || defaultModel.imageSizes.length > 0,
       supportsImageInput: variants.some(item => item.supportsImageInput),
       speedModes: [...new Set(variants.flatMap(item => item.speedModes))],
       efforts: [...efforts].sort((a, b) => effortSortRank(a) - effortSortRank(b)),
@@ -34,12 +36,19 @@ export function WorkspaceModels({ enterprise }: { enterprise: ClientEnterpriseCa
   const { t } = useTranslation("app");
   const [search, setSearch] = useState("");
   const [author, setAuthor] = useState<string>();
-  const [kind, setKind] = useState<"all" | "text" | "image">("all");
+  const [kind, setKind] = useState<"all" | "text" | "image" | "audio">("all");
   const groups = useMemo(() => groupModels(enterprise.models), [enterprise.models]);
   const images = groups.filter(item => item.image).length;
-  const text = groups.length - images;
+  const audio = groups.filter(item => item.audio).length;
+  const text = groups.length - images - audio;
   const [currentPage, setPage] = useState(1);
-  const typed = kind === "all" ? groups : groups.filter(group => group.image === (kind === "image"));
+  const typed = kind === "all"
+    ? groups
+    : kind === "audio"
+      ? groups.filter(group => group.audio)
+      : kind === "image"
+        ? groups.filter(group => group.image)
+        : groups.filter(group => !group.image && !group.audio);
   const authors = new Map<string, number>();
   for (const item of typed) {
     if (item.author) authors.set(item.author, (authors.get(item.author) ?? 0) + 1);
@@ -57,6 +66,7 @@ export function WorkspaceModels({ enterprise }: { enterprise: ClientEnterpriseCa
     ["all", t("enterprise.allModels"), groups.length, LayoutGrid],
     ["text", t("enterprise.textModel"), text, MessageSquareText],
     ["image", t("enterprise.imageModel"), images, ImageIcon],
+    ...(audio > 0 ? [["audio", t("enterprise.audioModel"), audio, Volume2] as const] : []),
   ] as const;
   return (
     <section className="@container min-w-0 overflow-hidden rounded-xl border bg-card/50">
@@ -127,7 +137,9 @@ function WorkspaceCard({ group, fallbacks }: { group: Group; fallbacks: string[]
         <InputCapacity tokens={group.maxInputTokens} />
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2.5">
-        <Badge variant="outline" className="text-[10px] font-normal">{t(group.image ? "enterprise.imageModel" : "enterprise.textModel")}</Badge>
+        <Badge variant="outline" className="text-[10px] font-normal">
+          {t(group.audio ? "enterprise.audioModel" : group.image ? "enterprise.imageModel" : "enterprise.textModel")}
+        </Badge>
         {group.supportsImageInput && <Badge variant="secondary" className="text-[10px] font-normal">{t("enterprise.imageInput")}</Badge>}
         {group.defaultModel.imageSizes.map(size => <Badge key={size} variant="secondary" className="text-[10px] font-normal">{size}</Badge>)}
         {group.speedModes.map(speed => (

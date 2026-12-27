@@ -233,6 +233,7 @@ impl<'a> ClientTrustService<'a> {
         agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
         service_tier: Option<&str>,
         fallback_from_model: Option<&str>,
+        referenced_file_ids: &[String],
     ) -> UserClientResult<PreparedRelayCompletionRoute> {
         let mut local = crate::application::usage::local_request_record(
             config,
@@ -325,6 +326,9 @@ impl<'a> ClientTrustService<'a> {
         {
             request = request.with_fallback_from_model(fallback_from);
         }
+        if !referenced_file_ids.is_empty() {
+            request = request.with_referenced_file_ids(referenced_file_ids.to_vec());
+        }
         let mut prepared_route = self
             .completion_routes
             .prepare_completion_route(config, &request)
@@ -366,6 +370,216 @@ impl<'a> ClientTrustService<'a> {
                 request_id,
                 selected_provider_code,
                 selected_model,
+                &registry_scope,
+                cached_registry.as_deref(),
+                cached_verified.as_ref(),
+                &prepared_route.tee_registry_sha256,
+                prepared_route.tee_registry_json.as_deref(),
+                &prepared_route.attested_worker_tee_profile,
+                prepared_route
+                    .attested_worker_version
+                    .as_deref()
+                    .unwrap_or(""),
+                &prepared_route.attestation_document,
+                prepared_route.cpa_binary_sha256.as_deref(),
+                prepared_route.cpa_version.as_deref(),
+            )
+            .map_err(|error| error.with_diagnostic_context("Worker attestation verification"))
+            .map_err(record_failure)?;
+        prepared_route.buyer_allowed_upstream_domains = buyer_allowed_upstream_domains;
+        Ok(prepared_route)
+    }
+
+    pub(crate) fn list_upstream_files(
+        &self,
+        config: &ClientServiceConfig,
+        query: Option<&str>,
+    ) -> UserClientResult<serde_json::Value> {
+        self.completion_routes.list_upstream_files(config, query)
+    }
+
+    pub(crate) fn prepare_upstream_file_upload(
+        &self,
+        config: &ClientServiceConfig,
+        request_id: &str,
+        agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
+    ) -> UserClientResult<PreparedRelayCompletionRoute> {
+        let local = crate::application::usage::local_request_record(
+            config,
+            request_id,
+            "openai",
+            "",
+            RelayRequestType::Sync,
+        );
+        let scope = crate::application::usage::scope(config);
+        self.evidence_store.begin_record(&scope, &local)?;
+        let record_failure = |error: UserClientError| {
+            let _ = self
+                .evidence_store
+                .fail_preparation(&scope, request_id, &error);
+            error.with_request_id(request_id)
+        };
+        let registry_scope = route_registry_scope(config);
+        let cached_registry = self
+            .route_registry_store
+            .load_route_registry(&registry_scope)
+            .map_err(&record_failure)?;
+        let cached_verified = cached_registry.as_deref().and_then(|raw| {
+            lookup_verified_route_registry(
+                &registry_scope,
+                &config.tee_registry_public_key_b64,
+                raw,
+            )
+        });
+        let nonce_b64 = client_attestation_nonce_b64(request_id);
+        let cached_tee_registry_sha256 = cached_verified
+            .as_ref()
+            .map(|entry| entry.sha256_hex.clone())
+            .or_else(|| cached_registry.as_deref().map(sha256_hex))
+            .unwrap_or_default();
+        let request = crate::domain::provider_api::PrepareUpstreamFileUploadRequest {
+            request_id: request_id.to_string(),
+            nonce_b64,
+            cached_tee_registry_sha256,
+            user_client: Some(config.client_instance.clone()),
+            client_request_source: agent_context
+                .map(|ctx| ctx.source.clone())
+                .unwrap_or_default(),
+            client_request_source_version: agent_context
+                .and_then(|ctx| ctx.source_version.clone())
+                .unwrap_or_default(),
+            client_operating_system: agent_context
+                .map(|ctx| ctx.client_operating_system)
+                .unwrap_or_default(),
+        };
+        let mut prepared_route = self
+            .completion_routes
+            .prepare_upstream_file_upload(config, &request)
+            .and_then(|prepared| {
+                validate_prepared_completion_route(&prepared, request_id)?;
+                Ok(prepared)
+            })
+            .map_err(|error| {
+                error.with_diagnostic_context("Relay upstream file upload preparation")
+            })
+            .map_err(&record_failure)?;
+        let selected_provider_code = if prepared_route.provider_code.trim().is_empty() {
+            "openai"
+        } else {
+            prepared_route.provider_code.trim()
+        };
+        let (_, buyer_allowed_upstream_domains) = self
+            .verify_route_attestation(
+                config,
+                request_id,
+                selected_provider_code,
+                prepared_route.model.trim(),
+                &registry_scope,
+                cached_registry.as_deref(),
+                cached_verified.as_ref(),
+                &prepared_route.tee_registry_sha256,
+                prepared_route.tee_registry_json.as_deref(),
+                &prepared_route.attested_worker_tee_profile,
+                prepared_route
+                    .attested_worker_version
+                    .as_deref()
+                    .unwrap_or(""),
+                &prepared_route.attestation_document,
+                prepared_route.cpa_binary_sha256.as_deref(),
+                prepared_route.cpa_version.as_deref(),
+            )
+            .map_err(|error| error.with_diagnostic_context("Worker attestation verification"))
+            .map_err(record_failure)?;
+        prepared_route.buyer_allowed_upstream_domains = buyer_allowed_upstream_domains;
+        Ok(prepared_route)
+    }
+
+    pub(crate) fn prepare_upstream_file_access(
+        &self,
+        config: &ClientServiceConfig,
+        request_id: &str,
+        file_id: &str,
+        http_method: primerouter_core::protocol::HttpMethod,
+        content: bool,
+        agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
+    ) -> UserClientResult<PreparedRelayCompletionRoute> {
+        let local = crate::application::usage::local_request_record(
+            config,
+            request_id,
+            "openai",
+            "",
+            RelayRequestType::Sync,
+        );
+        let scope = crate::application::usage::scope(config);
+        self.evidence_store.begin_record(&scope, &local)?;
+        let record_failure = |error: UserClientError| {
+            let _ = self
+                .evidence_store
+                .fail_preparation(&scope, request_id, &error);
+            error.with_request_id(request_id)
+        };
+        let registry_scope = route_registry_scope(config);
+        let cached_registry = self
+            .route_registry_store
+            .load_route_registry(&registry_scope)
+            .map_err(&record_failure)?;
+        let cached_verified = cached_registry.as_deref().and_then(|raw| {
+            lookup_verified_route_registry(
+                &registry_scope,
+                &config.tee_registry_public_key_b64,
+                raw,
+            )
+        });
+        let nonce_b64 = client_attestation_nonce_b64(request_id);
+        let cached_tee_registry_sha256 = cached_verified
+            .as_ref()
+            .map(|entry| entry.sha256_hex.clone())
+            .or_else(|| cached_registry.as_deref().map(sha256_hex))
+            .unwrap_or_default();
+        let method_name = match http_method {
+            primerouter_core::protocol::HttpMethod::Get => "GET",
+            primerouter_core::protocol::HttpMethod::Delete => "DELETE",
+            primerouter_core::protocol::HttpMethod::Post => "POST",
+        };
+        let request = crate::domain::provider_api::PrepareUpstreamFileAccessRequest {
+            request_id: request_id.to_string(),
+            nonce_b64,
+            cached_tee_registry_sha256,
+            http_method: method_name.to_string(),
+            content,
+            user_client: Some(config.client_instance.clone()),
+            client_request_source: agent_context
+                .map(|ctx| ctx.source.clone())
+                .unwrap_or_default(),
+            client_request_source_version: agent_context
+                .and_then(|ctx| ctx.source_version.clone())
+                .unwrap_or_default(),
+            client_operating_system: agent_context
+                .map(|ctx| ctx.client_operating_system)
+                .unwrap_or_default(),
+        };
+        let mut prepared_route = self
+            .completion_routes
+            .prepare_upstream_file_access(config, file_id, &request)
+            .and_then(|prepared| {
+                validate_prepared_completion_route(&prepared, request_id)?;
+                Ok(prepared)
+            })
+            .map_err(|error| {
+                error.with_diagnostic_context("Relay upstream file access preparation")
+            })
+            .map_err(&record_failure)?;
+        let selected_provider_code = if prepared_route.provider_code.trim().is_empty() {
+            "openai"
+        } else {
+            prepared_route.provider_code.trim()
+        };
+        let (_, buyer_allowed_upstream_domains) = self
+            .verify_route_attestation(
+                config,
+                request_id,
+                selected_provider_code,
+                prepared_route.model.trim(),
                 &registry_scope,
                 cached_registry.as_deref(),
                 cached_verified.as_ref(),
@@ -855,6 +1069,7 @@ impl ClientCompletionTrustVerifier for ClientTrustService<'_> {
         agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
         service_tier: Option<&str>,
         fallback_from_model: Option<&str>,
+        referenced_file_ids: &[String],
     ) -> UserClientResult<PreparedRelayCompletionRoute> {
         ClientTrustService::prepare_completion_route(
             self,
@@ -874,6 +1089,49 @@ impl ClientCompletionTrustVerifier for ClientTrustService<'_> {
             agent_context,
             service_tier,
             fallback_from_model,
+            referenced_file_ids,
+        )
+    }
+
+    fn list_upstream_files(
+        &self,
+        config: &ClientServiceConfig,
+        query: Option<&str>,
+    ) -> UserClientResult<serde_json::Value> {
+        ClientTrustService::list_upstream_files(self, config, query)
+    }
+
+    fn prepare_upstream_file_upload(
+        &self,
+        config: &ClientServiceConfig,
+        request_id: &str,
+        agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
+    ) -> UserClientResult<PreparedRelayCompletionRoute> {
+        ClientTrustService::prepare_upstream_file_upload(
+            self,
+            config,
+            request_id,
+            agent_context,
+        )
+    }
+
+    fn prepare_upstream_file_access(
+        &self,
+        config: &ClientServiceConfig,
+        request_id: &str,
+        file_id: &str,
+        http_method: primerouter_core::protocol::HttpMethod,
+        content: bool,
+        agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
+    ) -> UserClientResult<PreparedRelayCompletionRoute> {
+        ClientTrustService::prepare_upstream_file_access(
+            self,
+            config,
+            request_id,
+            file_id,
+            http_method,
+            content,
+            agent_context,
         )
     }
 }

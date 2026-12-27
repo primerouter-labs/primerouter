@@ -50,6 +50,31 @@ impl ClientCompletionRoutePreparer for HttpClientCompletionRoutePreparer {
     ) -> UserClientResult<PreparedRelayCompletionRoute> {
         service::prepare_completion_route(config, request)
     }
+
+    fn list_upstream_files(
+        &self,
+        config: &ClientServiceConfig,
+        query: Option<&str>,
+    ) -> UserClientResult<serde_json::Value> {
+        service::list_upstream_files(config, query)
+    }
+
+    fn prepare_upstream_file_upload(
+        &self,
+        config: &ClientServiceConfig,
+        request: &crate::domain::provider_api::PrepareUpstreamFileUploadRequest,
+    ) -> UserClientResult<PreparedRelayCompletionRoute> {
+        service::prepare_upstream_file_upload(config, request)
+    }
+
+    fn prepare_upstream_file_access(
+        &self,
+        config: &ClientServiceConfig,
+        file_id: &str,
+        request: &crate::domain::provider_api::PrepareUpstreamFileAccessRequest,
+    ) -> UserClientResult<PreparedRelayCompletionRoute> {
+        service::prepare_upstream_file_access(config, file_id, request)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

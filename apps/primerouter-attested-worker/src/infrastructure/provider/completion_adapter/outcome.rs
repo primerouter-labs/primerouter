@@ -165,10 +165,15 @@ pub(super) fn track_completion_stream_outcome(
             observer: if completion.raw_observed_at_transport {
                 None
             } else {
+                use crate::infrastructure::provider::error_identity::ObservationSource;
+                let proto = match protocol {
+                    Some(_) => observation_protocol(protocol),
+                    None => request.response_protocol(),
+                };
                 Some(RawHttpStreamObserver::for_request(
                     request,
                     credential,
-                    observation_protocol(protocol),
+                    proto,
                     completion.content_type.as_deref().unwrap_or(""),
                     meta.response_headers.clone(),
                 )?)

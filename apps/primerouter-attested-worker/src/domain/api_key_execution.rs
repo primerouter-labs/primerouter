@@ -15,8 +15,16 @@ pub(crate) enum ApiKeyProtocol {
     Completions,
     ImagesGenerations,
     ImagesEdits,
+    AudioSpeech,
+    AudioTranscriptions,
+    AudioTranslations,
+    OpenaiFiles,
     OpenaiModels,
     ClaudeModels,
+    GoogleGenerateContent,
+    GoogleStreamGenerateContent,
+    GoogleInteractions,
+    GoogleModels,
 }
 
 impl ApiKeyProtocol {
@@ -29,26 +37,53 @@ impl ApiKeyProtocol {
             Self::Completions => "completions",
             Self::ImagesGenerations => "images_generations",
             Self::ImagesEdits => "images_edits",
+            Self::AudioSpeech => "audio_speech",
+            Self::AudioTranscriptions => "audio_transcriptions",
+            Self::AudioTranslations => "audio_translations",
+            Self::OpenaiFiles => "openai_files",
             Self::OpenaiModels => "openai_models",
             Self::ClaudeModels => "claude_models",
+            Self::GoogleGenerateContent => "google_generate_content",
+            Self::GoogleStreamGenerateContent => "google_stream_generate_content",
+            Self::GoogleInteractions => "google_interactions",
+            Self::GoogleModels => "google_models",
         }
     }
 
     pub(crate) const fn is_default_candidate(self) -> bool {
         matches!(
             self,
-            Self::ChatCompletions | Self::Responses | Self::Messages
+            Self::ChatCompletions
+                | Self::Responses
+                | Self::Messages
+                | Self::GoogleGenerateContent
+                | Self::GoogleStreamGenerateContent
+                | Self::GoogleInteractions
         )
     }
 
     pub(crate) const fn is_models(self) -> bool {
-        matches!(self, Self::OpenaiModels | Self::ClaudeModels)
+        matches!(
+            self,
+            Self::OpenaiModels | Self::ClaudeModels | Self::GoogleModels
+        )
     }
 
     pub(crate) const fn is_separate_operation(self) -> bool {
         matches!(
             self,
-            Self::ImagesGenerations | Self::ImagesEdits | Self::OpenaiModels | Self::ClaudeModels
+            Self::ImagesGenerations
+                | Self::ImagesEdits
+                | Self::AudioSpeech
+                | Self::AudioTranscriptions
+                | Self::AudioTranslations
+                | Self::OpenaiFiles
+                | Self::OpenaiModels
+                | Self::ClaudeModels
+                | Self::GoogleGenerateContent
+                | Self::GoogleStreamGenerateContent
+                | Self::GoogleInteractions
+                | Self::GoogleModels
         )
     }
 
@@ -56,9 +91,16 @@ impl ApiKeyProtocol {
         match self {
             Self::ChatCompletions => "chat.completions",
             Self::ResponsesWebsocket => "responses.websocket",
-            Self::OpenaiModels | Self::ClaudeModels => "models",
+            Self::OpenaiModels | Self::ClaudeModels | Self::GoogleModels => "models",
             Self::ImagesGenerations => "images.generations",
             Self::ImagesEdits => "images.edits",
+            Self::AudioSpeech => "audio.speech",
+            Self::AudioTranscriptions => "audio.transcriptions",
+            Self::AudioTranslations => "audio.translations",
+            Self::OpenaiFiles => "files",
+            Self::GoogleGenerateContent => "generateContent",
+            Self::GoogleStreamGenerateContent => "streamGenerateContent",
+            Self::GoogleInteractions => "interactions",
             Self::Responses => "responses",
             Self::Messages => "messages",
             Self::Completions => "completions",
@@ -73,8 +115,16 @@ impl ApiKeyProtocol {
             Self::Completions => Operation::OpenAiCompletions,
             Self::ImagesGenerations => Operation::OpenAiImagesGenerations,
             Self::ImagesEdits => Operation::OpenAiImagesEdits,
+            Self::AudioSpeech => Operation::OpenAiAudioSpeech,
+            Self::AudioTranscriptions => Operation::OpenAiAudioTranscriptions,
+            Self::AudioTranslations => Operation::OpenAiAudioTranslations,
+            Self::OpenaiFiles => Operation::OpenAiFiles,
             Self::OpenaiModels => Operation::OpenAiModels,
             Self::ClaudeModels => Operation::ClaudeModels,
+            Self::GoogleGenerateContent => Operation::GoogleGenerateContent,
+            Self::GoogleStreamGenerateContent => Operation::GoogleStreamGenerateContent,
+            Self::GoogleInteractions => Operation::GoogleInteractions,
+            Self::GoogleModels => Operation::GoogleModels,
         }
     }
 }
@@ -91,6 +141,8 @@ pub(crate) enum ApiKeyEndpointAuth {
     Bearer,
     #[serde(rename = "x-api-key")]
     XApiKey,
+    #[serde(rename = "x-goog-api-key")]
+    XGoogApiKey,
     #[serde(rename = "api-key")]
     ApiKey,
     #[serde(rename = "none")]
@@ -153,6 +205,7 @@ impl ApiKeyExecutionConfig {
                 endpoint.auth,
                 ApiKeyEndpointAuth::Bearer
                     | ApiKeyEndpointAuth::XApiKey
+                    | ApiKeyEndpointAuth::XGoogApiKey
                     | ApiKeyEndpointAuth::ApiKey
             ) || endpoint.is_cpa_sidecar();
             if !protocols.insert(endpoint.protocol) || endpoint.url.is_empty() || !valid_auth {
@@ -175,6 +228,7 @@ impl ApiKeyExecutionConfig {
                         auth,
                         ApiKeyEndpointAuth::Bearer
                             | ApiKeyEndpointAuth::XApiKey
+                            | ApiKeyEndpointAuth::XGoogApiKey
                             | ApiKeyEndpointAuth::ApiKey
                             | ApiKeyEndpointAuth::None
                     ) => {}

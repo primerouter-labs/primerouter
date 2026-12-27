@@ -107,11 +107,13 @@ pub(crate) use completion::{
 pub(crate) use raw_body::{
     CompletionSseEvent, RelayCompletionOpenedStream, RelayCompletionPrefetch,
     RelayCompletionRequest, direct_request_characteristics, execute_raw_body_endpoint,
-    execute_relay_completion, inbound_operation, next_completion_sse_event, open_relay_completion,
+    execute_relay_completion, execute_upstream_file_access, execute_upstream_file_upload,
+    inbound_operation, multipart_text_field, next_completion_sse_event, open_relay_completion,
 };
 pub(crate) use routing::{
     admit_completion_request, completion_route_hints_with_history, expand_request_model_in_body,
-    expand_request_model_in_body_tracking, expansion_reasoning_effort, is_background_title_request,
+    expand_request_model_in_body_tracking, expansion_reasoning_effort,
+    extract_referenced_file_ids, is_background_title_request,
     prepare_alpha_search_model_and_effort_tracking, requested_reasoning_effort,
     resolve_completion_request_model_in_body, resolve_completion_request_model_in_body_tracking,
 };
@@ -120,10 +122,10 @@ pub(crate) use service::{
     borrow_response_history_items, cache_session_key_from_request_json,
     completion_response_history_items, conversation_prefix_cache_session_key_from_json,
     estimate_local_token_count, execute_chat_completions_endpoint, execute_completions_endpoint,
-    execute_messages_endpoint, execute_raw_json_endpoint, execute_responses_bridge_endpoint,
-    execute_responses_endpoint_with_operation_path_and_history, recover_agent_context_from_history,
-    responses_failed_stream_body, responses_subpath_suffix, semantic_error_kind_from_biz_code,
-    semantic_error_kind_from_error, sse_data_payloads,
+    execute_google_generate_content_endpoint, execute_messages_endpoint, execute_raw_json_endpoint,
+    execute_responses_bridge_endpoint, execute_responses_endpoint_with_operation_path_and_history,
+    recover_agent_context_from_history, responses_failed_stream_body, responses_subpath_suffix,
+    semantic_error_kind_from_biz_code, semantic_error_kind_from_error, sse_data_payloads,
     stored_response_from_upstream_response_with_request,
 };
 pub(crate) use util::unix_now;
@@ -228,6 +230,7 @@ pub(crate) struct ProviderApiRequest<'a> {
     pub(crate) agent_context: primerouter_compat_contract::agent::AgentRequestContext,
     pub(crate) agent_rules: std::sync::Arc<primerouter_agent_context::rules::AgentRuleDocument>,
     pub(crate) local_loopback: bool,
+    pub(crate) query: Option<String>,
 }
 
 impl<'a> ProviderApiRequest<'a> {
@@ -278,7 +281,13 @@ impl<'a> ProviderApiRequest<'a> {
             agent_context,
             agent_rules,
             local_loopback: false,
+            query: None,
         }
+    }
+
+    pub(crate) fn with_query(mut self, query: Option<String>) -> Self {
+        self.query = query;
+        self
     }
 
     pub(crate) fn with_request_type(mut self, request_type: RelayRequestType) -> Self {
@@ -303,6 +312,50 @@ impl<'a> ProviderApiRequest<'a> {
             .map(String::as_str)
             .map(str::trim)
             .filter(|value| !value.is_empty())
+    }
+
+    pub(crate) fn bound_json_text_for_operation(
+        &self,
+        operation: InboundOperation,
+        value: &serde_json::Value,
+        bound_model: &str,
+        mutated: bool,
+    ) -> UserClientResult<std::borrow::Cow<'_, str>> {
+        if matches!(
+            operation,
+            InboundOperation::GoogleGenerateContent | InboundOperation::GoogleStreamGenerateContent
+        ) {
+            let was_mutated = self.body_mutated || mutated;
+            if !was_mutated && let Ok(text) = std::str::from_utf8(self.body) {
+                return Ok(std::borrow::Cow::Borrowed(text));
+            }
+            let text = serde_json::to_string(value).map_err(|error| {
+                UserClientError::new(
+                    UserClientApiStatus::CompletionRequestBodySerializationFailed,
+                    "serialize constructed request body",
+                )
+                .with_source(error)
+            })?;
+            return Ok(std::borrow::Cow::Owned(text));
+        }
+        if operation == InboundOperation::GoogleInteractions
+            && value.get("model").is_none()
+            && value.get("agent").and_then(serde_json::Value::as_str) == Some(bound_model)
+        {
+            let was_mutated = self.body_mutated || mutated;
+            if !was_mutated && let Ok(text) = std::str::from_utf8(self.body) {
+                return Ok(std::borrow::Cow::Borrowed(text));
+            }
+            let text = serde_json::to_string(value).map_err(|error| {
+                UserClientError::new(
+                    UserClientApiStatus::CompletionRequestBodySerializationFailed,
+                    "serialize constructed request body",
+                )
+                .with_source(error)
+            })?;
+            return Ok(std::borrow::Cow::Owned(text));
+        }
+        self.bound_json_text(value, bound_model, mutated)
     }
 
     /// Retain raw UTF-8 when the parsed JSON value has not been mutated;

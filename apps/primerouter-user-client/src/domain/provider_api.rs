@@ -70,6 +70,14 @@ pub(crate) enum InboundOperation {
     OpenAiImagesGenerations,
     #[serde(rename = "openai.images_edits")]
     OpenAiImagesEdits,
+    #[serde(rename = "openai.audio_speech")]
+    OpenAiAudioSpeech,
+    #[serde(rename = "openai.audio_transcriptions")]
+    OpenAiAudioTranscriptions,
+    #[serde(rename = "openai.audio_translations")]
+    OpenAiAudioTranslations,
+    #[serde(rename = "openai.files")]
+    OpenAiFiles,
 
     #[serde(rename = "openai.models")]
     OpenAiModels,
@@ -84,6 +92,15 @@ pub(crate) enum InboundOperation {
     ClaudeOrganizations,
     #[serde(rename = "claude.oauth_usage")]
     ClaudeOauthUsage,
+
+    #[serde(rename = "google.generate_content")]
+    GoogleGenerateContent,
+    #[serde(rename = "google.stream_generate_content")]
+    GoogleStreamGenerateContent,
+    #[serde(rename = "google.interactions")]
+    GoogleInteractions,
+    #[serde(rename = "google.models")]
+    GoogleModels,
 }
 
 #[derive(Debug, Clone)]
@@ -107,12 +124,20 @@ impl InboundOperation {
             operation::OPENAI_RESPONSES_WEBSOCKET => Self::OpenAiResponsesWebsocket,
             operation::OPENAI_IMAGES_GENERATIONS => Self::OpenAiImagesGenerations,
             operation::OPENAI_IMAGES_EDITS => Self::OpenAiImagesEdits,
+            operation::OPENAI_AUDIO_SPEECH => Self::OpenAiAudioSpeech,
+            operation::OPENAI_AUDIO_TRANSCRIPTIONS => Self::OpenAiAudioTranscriptions,
+            operation::OPENAI_AUDIO_TRANSLATIONS => Self::OpenAiAudioTranslations,
+            operation::OPENAI_FILES => Self::OpenAiFiles,
             operation::OPENAI_MODELS => Self::OpenAiModels,
             operation::CLAUDE_MESSAGES => Self::ClaudeMessages,
             operation::CLAUDE_COUNT_TOKENS => Self::ClaudeCountTokens,
             operation::CLAUDE_MODELS => Self::ClaudeModels,
             operation::CLAUDE_ORGANIZATIONS => Self::ClaudeOrganizations,
             operation::CLAUDE_OAUTH_USAGE => Self::ClaudeOauthUsage,
+            operation::GOOGLE_GENERATE_CONTENT => Self::GoogleGenerateContent,
+            operation::GOOGLE_STREAM_GENERATE_CONTENT => Self::GoogleStreamGenerateContent,
+            operation::GOOGLE_INTERACTIONS => Self::GoogleInteractions,
+            operation::GOOGLE_MODELS => Self::GoogleModels,
             _ => return None,
         })
     }
@@ -129,6 +154,10 @@ impl InboundOperation {
             Self::OpenAiResponsesWebsocket => operation::OPENAI_RESPONSES_WEBSOCKET,
             Self::OpenAiImagesGenerations => operation::OPENAI_IMAGES_GENERATIONS,
             Self::OpenAiImagesEdits => operation::OPENAI_IMAGES_EDITS,
+            Self::OpenAiAudioSpeech => operation::OPENAI_AUDIO_SPEECH,
+            Self::OpenAiAudioTranscriptions => operation::OPENAI_AUDIO_TRANSCRIPTIONS,
+            Self::OpenAiAudioTranslations => operation::OPENAI_AUDIO_TRANSLATIONS,
+            Self::OpenAiFiles => operation::OPENAI_FILES,
 
             Self::OpenAiModels => operation::OPENAI_MODELS,
 
@@ -137,6 +166,11 @@ impl InboundOperation {
             Self::ClaudeModels => operation::CLAUDE_MODELS,
             Self::ClaudeOrganizations => operation::CLAUDE_ORGANIZATIONS,
             Self::ClaudeOauthUsage => operation::CLAUDE_OAUTH_USAGE,
+
+            Self::GoogleGenerateContent => operation::GOOGLE_GENERATE_CONTENT,
+            Self::GoogleStreamGenerateContent => operation::GOOGLE_STREAM_GENERATE_CONTENT,
+            Self::GoogleInteractions => operation::GOOGLE_INTERACTIONS,
+            Self::GoogleModels => operation::GOOGLE_MODELS,
         }
     }
 }
@@ -153,6 +187,8 @@ pub(crate) struct LocalAttestedWorkerCompletionStartPayload<'a> {
     pub(crate) inbound_operation: InboundOperation,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) operation_path: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) http_method: Option<primerouter_core::protocol::HttpMethod>,
     #[serde(skip_serializing_if = "<[RequestCharacteristic]>::is_empty")]
     pub(crate) request_characteristics: &'a [RequestCharacteristic],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -435,6 +471,8 @@ pub(crate) struct PrepareRelayCompletionRoute {
     pub(crate) service_tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) fallback_from_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) referenced_file_ids: Vec<String>,
 }
 
 impl PrepareRelayCompletionRoute {
@@ -471,7 +509,13 @@ impl PrepareRelayCompletionRoute {
             reasoning_intent: None,
             service_tier: None,
             fallback_from_model: None,
+            referenced_file_ids: Vec::new(),
         }
+    }
+
+    pub(crate) fn with_referenced_file_ids(mut self, referenced_file_ids: Vec<String>) -> Self {
+        self.referenced_file_ids = referenced_file_ids;
+        self
     }
 
     pub(crate) fn with_fallback_from_model(
@@ -541,4 +585,38 @@ pub(crate) struct PreparedRelayCompletionRoute {
     #[serde(skip)]
     pub(crate) buyer_allowed_upstream_domains:
         crate::domain::allowed_domains::BuyerAllowedDomainsResolution,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PrepareUpstreamFileUploadRequest {
+    pub(crate) request_id: String,
+    pub(crate) nonce_b64: String,
+    pub(crate) cached_tee_registry_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) user_client: Option<crate::domain::client_instance::UserClientInstance>,
+    #[serde(default)]
+    pub(crate) client_request_source: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) client_request_source_version: String,
+    #[serde(default)]
+    pub(crate) client_operating_system: primerouter_compat_contract::agent::ClientOperatingSystem,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PrepareUpstreamFileAccessRequest {
+    pub(crate) request_id: String,
+    pub(crate) nonce_b64: String,
+    pub(crate) cached_tee_registry_sha256: String,
+    pub(crate) http_method: String,
+    pub(crate) content: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) user_client: Option<crate::domain::client_instance::UserClientInstance>,
+    #[serde(default)]
+    pub(crate) client_request_source: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) client_request_source_version: String,
+    #[serde(default)]
+    pub(crate) client_operating_system: primerouter_compat_contract::agent::ClientOperatingSystem,
 }

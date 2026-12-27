@@ -289,6 +289,11 @@ impl UpstreamHttpRequest {
         self
     }
 
+    pub(crate) fn with_sent_model(mut self, model: String) -> Self {
+        self.sent_model = Some(model);
+        self
+    }
+
     /// A compiled body is sent as its own JSON text.
     pub(crate) fn json_source(
         self,

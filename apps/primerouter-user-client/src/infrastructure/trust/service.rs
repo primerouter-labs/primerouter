@@ -39,6 +39,72 @@ pub(crate) fn prepare_completion_route(
     decode_api_response(&prepare_body, "completion route")
 }
 
+pub(crate) fn list_upstream_files(
+    config: &ClientServiceConfig,
+    query: Option<&str>,
+) -> UserClientResult<serde_json::Value> {
+    let mut url = format!(
+        "{}/client/upstream-files",
+        config.relay_service_url.trim_end_matches('/'),
+    );
+    if let Some(raw_query) = query.filter(|q| !q.is_empty()) {
+        let mut forwarded = Vec::new();
+        for pair in raw_query.split('&') {
+            if let Some((key, value)) = pair.split_once('=')
+                && matches!(key, "purpose" | "limit" | "after" | "order")
+                && !value.is_empty()
+            {
+                forwarded.push(format!("{key}={value}"));
+            }
+        }
+        if !forwarded.is_empty() {
+            url.push('?');
+            url.push_str(&forwarded.join("&"));
+        }
+    }
+    let body = get_json_from_relay(config, &url)?;
+    decode_api_response(&body, "upstream files")
+}
+
+pub(crate) fn prepare_upstream_file_upload(
+    config: &ClientServiceConfig,
+    request: &crate::domain::provider_api::PrepareUpstreamFileUploadRequest,
+) -> UserClientResult<PreparedRelayCompletionRoute> {
+    let prepare_url = format!(
+        "{}/client/upstream-files/prepare-upload",
+        config.relay_service_url.trim_end_matches('/'),
+    );
+    let payload = serde_json::to_vec(request).map_err(|error| {
+        UserClientError::new(
+            UserClientApiStatus::CompletionRouteRequestSerializationFailed,
+            error.to_string(),
+        )
+        .with_source(error)
+    })?;
+    let body = post_json_to_relay(config, &prepare_url, &payload)?;
+    decode_api_response(&body, "upstream file upload route")
+}
+
+pub(crate) fn prepare_upstream_file_access(
+    config: &ClientServiceConfig,
+    file_id: &str,
+    request: &crate::domain::provider_api::PrepareUpstreamFileAccessRequest,
+) -> UserClientResult<PreparedRelayCompletionRoute> {
+    let prepare_url = format!(
+        "{}/client/upstream-files/{file_id}/prepare-access",
+        config.relay_service_url.trim_end_matches('/'),
+    );
+    let payload = serde_json::to_vec(request).map_err(|error| {
+        UserClientError::new(
+            UserClientApiStatus::CompletionRouteRequestSerializationFailed,
+            error.to_string(),
+        )
+        .with_source(error)
+    })?;
+    let body = post_json_to_relay(config, &prepare_url, &payload)?;
+    decode_api_response(&body, "upstream file access route")
+}
+
 pub(crate) fn prepare_realtime_route_grpc(
     config: &ClientServiceConfig,
     request: &PrepareRelayRealtimeRoute,

@@ -1,7 +1,8 @@
 use crate::domain::client_config::ClientServiceConfig;
 use crate::domain::error::UserClientResult;
 use crate::domain::provider_api::{
-    InboundOperation, PrepareRelayCompletionRoute, PreparedRelayCompletionRoute, RelayRequestType,
+    InboundOperation, PrepareRelayCompletionRoute, PrepareUpstreamFileAccessRequest,
+    PrepareUpstreamFileUploadRequest, PreparedRelayCompletionRoute, RelayRequestType,
     RequestCharacteristic,
 };
 use crate::domain::trust::{
@@ -40,6 +41,25 @@ pub(crate) trait ClientCompletionRoutePreparer {
         config: &ClientServiceConfig,
         request: &PrepareRelayCompletionRoute,
     ) -> UserClientResult<PreparedRelayCompletionRoute>;
+
+    fn list_upstream_files(
+        &self,
+        config: &ClientServiceConfig,
+        query: Option<&str>,
+    ) -> UserClientResult<serde_json::Value>;
+
+    fn prepare_upstream_file_upload(
+        &self,
+        config: &ClientServiceConfig,
+        request: &PrepareUpstreamFileUploadRequest,
+    ) -> UserClientResult<PreparedRelayCompletionRoute>;
+
+    fn prepare_upstream_file_access(
+        &self,
+        config: &ClientServiceConfig,
+        file_id: &str,
+        request: &PrepareUpstreamFileAccessRequest,
+    ) -> UserClientResult<PreparedRelayCompletionRoute>;
 }
 
 pub(crate) trait ClientRealtimeRoutePreparer {
@@ -69,6 +89,30 @@ pub(crate) trait ClientCompletionTrustVerifier {
         agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
         service_tier: Option<&str>,
         fallback_from_model: Option<&str>,
+        referenced_file_ids: &[String],
+    ) -> UserClientResult<PreparedRelayCompletionRoute>;
+
+    fn list_upstream_files(
+        &self,
+        config: &ClientServiceConfig,
+        query: Option<&str>,
+    ) -> UserClientResult<serde_json::Value>;
+
+    fn prepare_upstream_file_upload(
+        &self,
+        config: &ClientServiceConfig,
+        request_id: &str,
+        agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
+    ) -> UserClientResult<PreparedRelayCompletionRoute>;
+
+    fn prepare_upstream_file_access(
+        &self,
+        config: &ClientServiceConfig,
+        request_id: &str,
+        file_id: &str,
+        http_method: primerouter_core::protocol::HttpMethod,
+        content: bool,
+        agent_context: Option<&primerouter_compat_contract::agent::AgentRequestContext>,
     ) -> UserClientResult<PreparedRelayCompletionRoute>;
 }
 

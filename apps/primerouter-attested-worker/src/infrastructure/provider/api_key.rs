@@ -57,6 +57,14 @@ pub(crate) fn validate_url_with_policy(
     url: &str,
     custom_endpoint: bool,
 ) -> AttestedWorkerResult<()> {
+    validate_url_with_policy_opts(url, custom_endpoint, false)
+}
+
+pub(crate) fn validate_url_with_policy_opts(
+    url: &str,
+    custom_endpoint: bool,
+    allow_sse_query: bool,
+) -> AttestedWorkerResult<()> {
     let parsed = reqwest::Url::parse(url).map_err(|error| {
         AttestedWorkerError::runtime(
             AttestedWorkerRuntimeStatus::AllowedUpstreamUrlInvalid,
@@ -89,8 +97,10 @@ pub(crate) fn validate_url_with_policy(
         }
         return Ok(());
     }
+    let query_allowed = parsed.query().is_none()
+        || (allow_sse_query && parsed.query() == Some("alt=sse"));
     if parsed.scheme() != "https"
-        || parsed.query().is_some()
+        || !query_allowed
         || parsed.port_or_known_default() != Some(443)
     {
         return Err(AttestedWorkerError::runtime_message(
@@ -154,7 +164,11 @@ pub(crate) fn validate_config(config: &ApiKeyExecutionConfig) -> AttestedWorkerR
         if endpoint.protocol == ApiKeyProtocol::ResponsesWebsocket {
             validate_websocket_url_with_policy(&endpoint.url, config.custom_endpoint)?;
         } else {
-            validate_url_with_policy(&endpoint.url, config.custom_endpoint)?;
+            validate_url_with_policy_opts(
+                &endpoint.url,
+                config.custom_endpoint,
+                endpoint.protocol == ApiKeyProtocol::GoogleStreamGenerateContent,
+            )?;
         }
     }
     if let Some(url) = &config.models_url {
@@ -203,6 +217,7 @@ fn authenticated(
     match auth {
         ApiKeyEndpointAuth::Bearer => request.header("authorization", &format!("Bearer {key}")),
         ApiKeyEndpointAuth::XApiKey => request.header("x-api-key", key),
+        ApiKeyEndpointAuth::XGoogApiKey => request.header("x-goog-api-key", key),
         ApiKeyEndpointAuth::ApiKey => request.header("api-key", key),
         ApiKeyEndpointAuth::None => Ok(request),
         ApiKeyEndpointAuth::CpaSidecar => Err(AttestedWorkerError::runtime_message(
@@ -278,13 +293,26 @@ fn generation_request(
     completion: &CompletionRequest,
 ) -> AttestedWorkerResult<UpstreamHttpRequest> {
     let url = operations::url(endpoint, completion)?;
-    let request = if endpoint.protocol.is_models() {
-        UpstreamHttpRequest::get(url)
+    let (request, has_request_body) = if endpoint.protocol == ApiKeyProtocol::OpenaiFiles {
+        match completion.http_method() {
+            Some(primerouter_core::protocol::HttpMethod::Get) => {
+                (UpstreamHttpRequest::get(url), false)
+            }
+            Some(primerouter_core::protocol::HttpMethod::Delete) => (
+                UpstreamHttpRequest::method_request(hyper::Method::DELETE, url),
+                false,
+            ),
+            Some(primerouter_core::protocol::HttpMethod::Post) | None => {
+                (UpstreamHttpRequest::post(url), true)
+            }
+        }
+    } else if endpoint.protocol.is_models() {
+        (UpstreamHttpRequest::get(url), false)
     } else {
-        UpstreamHttpRequest::post(url)
+        (UpstreamHttpRequest::post(url), true)
     };
     let mut request = authenticated(request, endpoint.auth, &credential.access_token)?;
-    if !endpoint.protocol.is_models() && completion.wire.body_bytes.is_none() {
+    if has_request_body && completion.wire.body_bytes.is_none() {
         request = request.header("content-type", "application/json")?;
     }
     let headers = if let Some(compiled) = completion.compiled_request.as_ref() {
@@ -720,10 +748,20 @@ pub(crate) async fn stream(
     let endpoint = endpoint(request)?;
     super::openai::service::record_image_request_context(request)?;
     if operations::separate_operation(endpoint) {
-        if matches!(
-            endpoint.protocol.as_str(),
-            "images_generations" | "images_edits"
-        ) {
+        let streams_live = matches!(
+            endpoint.protocol,
+            ApiKeyProtocol::ImagesGenerations
+                | ApiKeyProtocol::ImagesEdits
+                | ApiKeyProtocol::GoogleStreamGenerateContent
+        ) || (request.client_response_stream
+            && matches!(
+                endpoint.protocol,
+                ApiKeyProtocol::AudioSpeech
+                    | ApiKeyProtocol::AudioTranscriptions
+                    | ApiKeyProtocol::AudioTranslations
+                    | ApiKeyProtocol::GoogleInteractions
+            ));
+        if streams_live {
             return operations::stream(http, credential, request, endpoint).await;
         }
         return operations::complete(http, credential, request, endpoint)
@@ -907,6 +945,10 @@ pub(crate) async fn probe_key(
         }
         let response = http.send_probe(discovery).await?;
         let pinned = context.pinned_compatibility().ok();
+        let is_google_models = config
+            .endpoints
+            .iter()
+            .any(|endpoint| endpoint.protocol == ApiKeyProtocol::GoogleModels);
         let mut probe = shared::account_probe_from_response_with_capabilities(
             pinned.as_ref(),
             channel_id,
@@ -916,6 +958,23 @@ pub(crate) async fn probe_key(
             Some(key),
             response,
             |body| {
+                if is_google_models
+                    && let Some(models) = extract_google_models_list(body)
+                {
+                    if models.is_empty() {
+                        return Err(shared::CapabilitySnapshotError::EmptyModelList);
+                    }
+                    return Ok(json!({
+                        "schemaVersion": 1,
+                        "provider": provider,
+                        "models": models,
+                        "endpoints": endpoints_list,
+                        "source": "upstream-model-discovery",
+                        "credentialVerified": auth != ApiKeyEndpointAuth::None,
+                        "generationVerified": false,
+                    })
+                    .to_string());
+                }
                 let snapshot = shared::model_capability_snapshot_json(
                     context,
                     body,
@@ -941,4 +1000,20 @@ pub(crate) async fn probe_key(
     }
     .await;
     result.unwrap_or_else(shared::UpstreamAccountProbe::network_failure)
+}
+
+fn extract_google_models_list(body: &str) -> Option<Vec<String>> {
+    let parsed: Value = serde_json::from_str(body).ok()?;
+    let models = parsed.get("models")?.as_array()?;
+    let mut ids = Vec::new();
+    for item in models {
+        let Some(name) = item.get("name").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+        let model_id = name.strip_prefix("models/").unwrap_or(name).trim();
+        if !model_id.is_empty() && !ids.iter().any(|existing| existing == model_id) {
+            ids.push(model_id.to_string());
+        }
+    }
+    Some(ids)
 }

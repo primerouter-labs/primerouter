@@ -61,7 +61,19 @@ impl CompletionUpstreamPort for AttestedWorkerCompletionUpstreamAdapter {
         &self,
         request: &CompletionRequest,
     ) -> AttestedWorkerResult<usize> {
-        if request.cpa_passthrough() {
+        use crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint as Endpoint;
+        if matches!(
+            request.inbound_operation(),
+            Endpoint::OpenAiAudioTranscriptions
+                | Endpoint::OpenAiAudioTranslations
+                | Endpoint::OpenAiFiles
+                | Endpoint::OpenAiModels
+                | Endpoint::ClaudeModels
+                | Endpoint::GoogleModels
+        ) {
+            return Ok(0);
+        }
+        if request.cpa_passthrough() || request.inbound_operation().wire_protocol().is_none() {
             let total = request
                 .wire
                 .body_json
@@ -76,7 +88,11 @@ impl CompletionUpstreamPort for AttestedWorkerCompletionUpstreamAdapter {
                         })
                 })
                 .unwrap_or(0);
-            return Ok(total.max(1));
+            return Ok(if request.cpa_passthrough() {
+                total.max(1)
+            } else {
+                total
+            });
         }
         // Project only content inputs. Credential, quota and observed-usage state
         // are neither sent to the module nor supplied by its estimate result.

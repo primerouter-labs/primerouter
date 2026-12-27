@@ -22,7 +22,7 @@ impl UpstreamProtocol {
         match value {
             "messages" => Self::Messages,
             "chat" => Self::Chat,
-            "antigravity" => Self::Antigravity,
+            "antigravity" | "google" | "google_interactions" => Self::Antigravity,
             _ => Self::Responses,
         }
     }
