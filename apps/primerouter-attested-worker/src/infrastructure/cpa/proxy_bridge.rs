@@ -291,7 +291,9 @@ async fn open_egress_tunnel(
         "",
     )?;
     let url = format!("https://{host}:{port}");
-    let attempt = network.begin(&url, "HTTPS").await?;
+    let attempt = network
+        .begin(&url, primerouter_core::relay::NetworkTransportKind::Http)
+        .await?;
     let diagnostics = ConnectionMetrics::new(
         host,
         port,
@@ -435,11 +437,21 @@ async fn open_egress_tunnel(
 
     match &result {
         Ok(_) => {
-            attempt.finish("SUCCESS", true, "cpa.egress_bridge", None);
+            attempt.finish(
+                primerouter_core::relay::NetworkTransportOutcome::Success,
+                true,
+                "cpa.egress_bridge",
+                None,
+            );
             attempt.flush().await;
         }
         Err(error) => {
-            attempt.finish("FAILED", true, "cpa.egress_bridge", Some(error));
+            attempt.finish(
+                primerouter_core::relay::NetworkTransportOutcome::NetworkFailure,
+                false,
+                "cpa.egress_bridge",
+                Some(error),
+            );
             attempt.flush().await;
         }
     }

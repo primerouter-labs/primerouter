@@ -1,6 +1,7 @@
-use crate::domain::account_status::AccountProbeRouteObservation;
+use crate::domain::account_status::{AccountProbeRouteObservation, AccountSuccessScope};
 use crate::domain::error::AttestedWorkerResult;
 use crate::domain::error_classifier::{QuotaWindowSnapshot, UpstreamFailureDecision};
+use primerouter_core::account::AccountOperationType;
 use primerouter_trust::UsageReceiptLatencyMetrics;
 use std::future::Future;
 use std::pin::Pin;
@@ -22,7 +23,7 @@ pub(crate) struct PartnerLlmAccountStatusCommand {
     pub(crate) failure: Option<UpstreamFailureDecision>,
     pub(crate) quota_windows: Vec<QuotaWindowSnapshot>,
     pub(crate) quota_windows_authoritative: bool,
-    pub(crate) success_scope: &'static str,
+    pub(crate) success_scope: AccountSuccessScope,
     pub(crate) access_token_expires_at_unix: Option<u64>,
     pub(crate) credential_registration_id: String,
     pub(crate) binding_id: String,
@@ -30,7 +31,7 @@ pub(crate) struct PartnerLlmAccountStatusCommand {
     pub(crate) attested_worker_generation: u64,
     pub(crate) token_revision: u64,
     pub(crate) tier_map_version: u64,
-    pub(crate) operation_type: Option<String>,
+    pub(crate) operation_type: Option<AccountOperationType>,
     pub(crate) model: Option<String>,
     pub(crate) capabilities_json: Option<String>,
     pub(crate) route_observation: Option<AccountProbeRouteObservation>,

@@ -1,4 +1,4 @@
-use crate::domain::account_status::{SUCCESS_SCOPE_AUTH, SUCCESS_SCOPE_FULL};
+use crate::domain::account_status::AccountSuccessScope;
 use crate::domain::compatibility::PinnedFingerprintBundle;
 use crate::domain::error::{AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus};
 use crate::domain::error_classifier::{
@@ -50,7 +50,7 @@ pub(crate) struct UpstreamAccountProbe {
     pub(crate) quota_windows: Vec<QuotaWindowSnapshot>,
     pub(crate) quota_windows_authoritative: bool,
     pub(crate) observed_account_tier: Option<String>,
-    pub(crate) success_scope: &'static str,
+    pub(crate) success_scope: AccountSuccessScope,
     pub(crate) capabilities_json: Option<String>,
     pub(crate) project_id: Option<String>,
 }
@@ -63,14 +63,14 @@ impl UpstreamAccountProbe {
         Self::successful_with_scope(
             quota_windows,
             quota_windows_authoritative,
-            SUCCESS_SCOPE_AUTH,
+            AccountSuccessScope::Auth,
         )
     }
 
     pub(crate) fn successful_with_scope(
         quota_windows: Vec<QuotaWindowSnapshot>,
         quota_windows_authoritative: bool,
-        success_scope: &'static str,
+        success_scope: AccountSuccessScope,
     ) -> Self {
         Self {
             successful: true,
@@ -93,7 +93,7 @@ impl UpstreamAccountProbe {
             quota_windows,
             quota_windows_authoritative: false,
             observed_account_tier: None,
-            success_scope: SUCCESS_SCOPE_AUTH,
+            success_scope: AccountSuccessScope::Auth,
             capabilities_json: None,
             project_id: None,
         }
@@ -106,7 +106,7 @@ impl UpstreamAccountProbe {
             quota_windows: classified.quota_windows,
             quota_windows_authoritative: classified.quota_windows_authoritative,
             observed_account_tier: None,
-            success_scope: SUCCESS_SCOPE_AUTH,
+            success_scope: AccountSuccessScope::Auth,
             capabilities_json: None,
             project_id: None,
         }
@@ -123,7 +123,7 @@ impl UpstreamAccountProbe {
             quota_windows,
             quota_windows_authoritative,
             observed_account_tier: None,
-            success_scope: SUCCESS_SCOPE_AUTH,
+            success_scope: AccountSuccessScope::Auth,
             capabilities_json: None,
             project_id: None,
         }
@@ -176,7 +176,7 @@ pub(crate) async fn account_probe_from_response_with_capabilities(
             let mut probe = UpstreamAccountProbe::successful_with_scope(
                 quota_windows,
                 false,
-                SUCCESS_SCOPE_FULL,
+                AccountSuccessScope::Full,
             );
             probe.capabilities_json = Some(capabilities_json);
             probe

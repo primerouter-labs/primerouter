@@ -1,5 +1,5 @@
 use crate::application::config::AttestedWorkerConfig;
-use crate::domain::account_status::{AccountProbeRouteObservation, SUCCESS_SCOPE_AUTH};
+use crate::domain::account_status::{AccountProbeRouteObservation, AccountSuccessScope};
 use crate::domain::credential::StoredPartnerCredential;
 use crate::domain::error::{AttestedWorkerApiStatus, AttestedWorkerRuntimeStatus};
 use crate::domain::error_classifier::ErrorClassifier;
@@ -347,7 +347,7 @@ impl PartnerLlmAccountProbePort for AttestedWorkerPartnerLlmAccountProbeAdapter 
                     )),
                     quota_windows: Vec::new(),
                     quota_windows_authoritative: false,
-                    success_scope: crate::domain::account_status::SUCCESS_SCOPE_FULL,
+                    success_scope: AccountSuccessScope::Full,
                     capabilities_json: None,
                     route_observation: None,
                     route_latency_millis: None,
@@ -559,7 +559,7 @@ async fn probe_stored_account(
         .and_then(|metrics| metrics.upstream_connect_millis);
     report.connection_metrics = connection_metrics;
     if report.successful
-        && report.success_scope == crate::domain::account_status::SUCCESS_SCOPE_CONNECTIVITY
+        && report.success_scope == AccountSuccessScope::Connectivity
     {
         crate::ports::probe_progress::report(
             progress,
@@ -588,7 +588,7 @@ async fn probe_stored_account(
         crate::ports::probe_progress::report(
             progress,
             ProbeStage::Capabilities,
-            if report.success_scope == crate::domain::account_status::SUCCESS_SCOPE_CONNECTIVITY {
+            if report.success_scope == AccountSuccessScope::Connectivity {
                 ProbeState::Skipped
             } else {
                 ProbeState::Succeeded
@@ -684,7 +684,7 @@ fn failed_proxy_probe(error: crate::domain::error::AttestedWorkerError) -> Partn
         failure: Some(decision),
         quota_windows,
         quota_windows_authoritative: false,
-        success_scope: SUCCESS_SCOPE_AUTH,
+        success_scope: AccountSuccessScope::Auth,
         capabilities_json: None,
         route_observation: None,
         route_latency_millis: None,
@@ -739,7 +739,7 @@ fn antigravity_profile_probe_to_port(
         failure,
         quota_windows: Vec::new(),
         quota_windows_authoritative: false,
-        success_scope: SUCCESS_SCOPE_AUTH,
+        success_scope: AccountSuccessScope::Auth,
         capabilities_json: probe.capabilities_json,
         route_observation: None,
         route_latency_millis: None,
@@ -772,7 +772,7 @@ fn claude_profile_probe_to_port(probe: ClaudeAccountProfileProbe) -> PartnerLlmA
         failure,
         quota_windows: Vec::new(),
         quota_windows_authoritative: false,
-        success_scope: SUCCESS_SCOPE_AUTH,
+        success_scope: AccountSuccessScope::Auth,
         capabilities_json: None,
         route_observation: None,
         route_latency_millis: None,
@@ -804,7 +804,7 @@ fn account_profile_probe_to_port(probe: OpenAiAccountProfileProbe) -> PartnerLlm
         failure,
         quota_windows: Vec::new(),
         quota_windows_authoritative: false,
-        success_scope: SUCCESS_SCOPE_AUTH,
+        success_scope: AccountSuccessScope::Auth,
         capabilities_json: None,
         route_observation: None,
         route_latency_millis: None,

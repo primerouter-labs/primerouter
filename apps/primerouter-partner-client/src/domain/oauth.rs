@@ -1,3 +1,4 @@
+use primerouter_trust::PartnerCredentialAuthMode;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -122,7 +123,7 @@ pub struct LlmProviderOAuthCredential {
     pub refresh_token: Option<String>,
     pub id_token: Option<String>,
     pub account_id: Option<String>,
-    pub auth_mode: String,
+    pub auth_mode: PartnerCredentialAuthMode,
     pub cpa_provider: Option<String>,
     pub cpa_auth_json: Option<String>,
     pub organization_id: Option<String>,
@@ -185,6 +186,44 @@ pub struct KiroDeviceAuthPollRequest {
 pub struct KiroDeviceAuthPollView {
     pub status: String,
     pub account: Option<crate::domain::oauth_account::OAuthAccountView>,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KiroAuthMethod {
+    Idc,
+    Social,
+    ExternalIdp,
+    ApiKey,
+}
+
+impl KiroAuthMethod {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Idc => "idc",
+            Self::Social => "social",
+            Self::ExternalIdp => "external_idp",
+            Self::ApiKey => "api_key",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "idc" | "builder-id" | "builderid" | "iam" => Some(Self::Idc),
+            "social" => Some(Self::Social),
+            "external_idp" | "externalidp" | "azuread" | "entra" => Some(Self::ExternalIdp),
+            "api_key" | "apikey" => Some(Self::ApiKey),
+            _ => None,
+        }
+    }
+
+    pub const fn is_idc(self) -> bool {
+        matches!(self, Self::Idc)
+    }
+
+    pub const fn is_api_key_or_external_idp(self) -> bool {
+        matches!(self, Self::ApiKey | Self::ExternalIdp)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Eq, PartialEq)]

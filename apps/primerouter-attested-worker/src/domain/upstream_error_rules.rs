@@ -280,7 +280,7 @@ impl ActiveUpstreamErrorRules {
                     .auth_modes
                     .iter()
                     .map(|raw| {
-                        parse_auth_mode(raw).ok_or_else(|| {
+                        PartnerCredentialAuthMode::from_wire_name(raw).ok_or_else(|| {
                             rules_error(
                                 AttestedWorkerRuntimeStatus::UpstreamErrorRulesInvalid,
                                 ErrorCause::message(format!(
@@ -627,19 +627,6 @@ fn compile_action(
             doc.record_account_error_event,
         ),
     })
-}
-
-fn parse_auth_mode(raw: &str) -> Option<PartnerCredentialAuthMode> {
-    match raw {
-        "apiKey" => Some(PartnerCredentialAuthMode::ApiKey),
-        "codex" => Some(PartnerCredentialAuthMode::Codex),
-        "codexPat" => Some(PartnerCredentialAuthMode::CodexPat),
-        "claudeOAuth" => Some(PartnerCredentialAuthMode::ClaudeOAuth),
-        "claudeSetupToken" => Some(PartnerCredentialAuthMode::ClaudeSetupToken),
-        "antigravity_oauth" => Some(PartnerCredentialAuthMode::AntigravityOAuth),
-        "kiroCpaOAuth" => Some(PartnerCredentialAuthMode::KiroCpaOAuth),
-        _ => None,
-    }
 }
 
 fn parse_disposition(raw: &str) -> Option<FailureDisposition> {

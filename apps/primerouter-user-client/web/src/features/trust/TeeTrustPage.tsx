@@ -39,6 +39,11 @@ import {
   type TrustReleaseHistoryStatusFilter
 } from "../../shared/api/client";
 import { ClientEmptyState, ClientSurface } from "../../shared/ui/Workspace";
+import {
+  TEE_TRUST_MODE,
+  TEE_TRUST_PROFILE_STATE,
+  TRUST_RELEASE_STATUS,
+} from "../../shared/constants/domain";
 import { CpaReleaseInfoDialog, TeeReleaseInfoDialog, TeeTrustOverview } from "./TeeTrustOverview";
 
 type TrustTab = "runtime" | "history";
@@ -129,14 +134,14 @@ export function TeeTrustPage({
   }, [activeTab, historyQuery, historyRefreshNonce]);
 
   const verified = status?.registry.verified === true;
-  const trustAllTee = status?.policy.mode !== "manualAllowlist";
-  const trustAllCpa = status?.cpaPolicy?.mode !== "manualAllowlist";
+  const trustAllTee = status?.policy.mode !== TEE_TRUST_MODE.MANUAL_ALLOWLIST;
+  const trustAllCpa = status?.cpaPolicy?.mode !== TEE_TRUST_MODE.MANUAL_ALLOWLIST;
 
   const selectedProfile = status?.profiles.find(profile => profile.id === selectedProfileId) ?? null;
   const claimsText = selectedProfile?.claims.map(claim => `${claim.name}=${claim.value}`).join("\n") ?? "";
 
   const activeCpaReleases = useMemo(
-    () => (status?.cpaReleases ?? []).filter(item => item.status.trim().toUpperCase() === "ACTIVE"),
+    () => (status?.cpaReleases ?? []).filter(item => item.status.trim().toUpperCase() === TRUST_RELEASE_STATUS.ACTIVE),
     [status?.cpaReleases]
   );
 
@@ -270,7 +275,7 @@ export function TeeTrustPage({
     if (!status || !verified) return;
     const policy = status.policy;
     void onSavePolicy({
-      policy: policy.mode === "manualAllowlist"
+      policy: policy.mode === TEE_TRUST_MODE.MANUAL_ALLOWLIST
         ? {
             ...policy,
             trustedProfileIds: checked
@@ -294,7 +299,7 @@ export function TeeTrustPage({
     const cpaPolicy = status.cpaPolicy;
     const withoutSha = (values: string[]) => values.filter(value => value.trim().toLowerCase() !== normalized);
     void onSavePolicy({
-      cpaPolicy: cpaPolicy.mode === "manualAllowlist"
+      cpaPolicy: cpaPolicy.mode === TEE_TRUST_MODE.MANUAL_ALLOWLIST
         ? {
             ...cpaPolicy,
             trustedCpaSha256s: checked
@@ -428,7 +433,7 @@ export function TeeTrustPage({
                         onCheckedChange={checked =>
                           status &&
                           void onSavePolicy({
-                            policy: { ...status.policy, mode: checked ? "trustRegistryAll" : "manualAllowlist" }
+                            policy: { ...status.policy, mode: checked ? TEE_TRUST_MODE.TRUST_REGISTRY_ALL : TEE_TRUST_MODE.MANUAL_ALLOWLIST }
                           })
                         }
                       />
@@ -571,7 +576,7 @@ export function TeeTrustPage({
                           void onSavePolicy({
                             cpaPolicy: {
                               ...status.cpaPolicy,
-                              mode: checked ? "trustRegistryAll" : "manualAllowlist"
+                              mode: checked ? TEE_TRUST_MODE.TRUST_REGISTRY_ALL : TEE_TRUST_MODE.MANUAL_ALLOWLIST
                             }
                           })
                         }
@@ -1709,22 +1714,22 @@ function formatReleaseStatus(status: string, t: (key: string) => string) {
 
 function cpaTrustStateForSha(cpaPolicy: CpaTrustPolicy, sha256: string): TeeTrustProfileState {
   const normalized = sha256.trim().toLowerCase();
-  if (!normalized) return "untrusted";
+  if (!normalized) return TEE_TRUST_PROFILE_STATE.UNTRUSTED;
   if (cpaPolicy.blockedCpaSha256s.some(item => item.trim().toLowerCase() === normalized)) {
-    return "blocked";
+    return TEE_TRUST_PROFILE_STATE.BLOCKED;
   }
-  if (cpaPolicy.mode !== "manualAllowlist") {
-    return "trusted";
+  if (cpaPolicy.mode !== TEE_TRUST_MODE.MANUAL_ALLOWLIST) {
+    return TEE_TRUST_PROFILE_STATE.TRUSTED;
   }
   if (cpaPolicy.trustedCpaSha256s.some(item => item.trim().toLowerCase() === normalized)) {
-    return "trusted";
+    return TEE_TRUST_PROFILE_STATE.TRUSTED;
   }
-  return "untrusted";
+  return TEE_TRUST_PROFILE_STATE.UNTRUSTED;
 }
 
 function stateColor(state: TeeTrustProfileState) {
-  if (state === "trusted") return "text-emerald-700 dark:text-emerald-400";
-  if (state === "blocked") return "text-destructive";
+  if (state === TEE_TRUST_PROFILE_STATE.TRUSTED) return "text-emerald-700 dark:text-emerald-400";
+  if (state === TEE_TRUST_PROFILE_STATE.BLOCKED) return "text-destructive";
   return "text-muted-foreground";
 }
 

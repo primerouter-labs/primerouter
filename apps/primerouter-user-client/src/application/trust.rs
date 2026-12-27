@@ -9,7 +9,7 @@ use crate::domain::trust::{
     ClientCpaReleaseHistoryItem, ClientCpaRuntimeStatus, ClientTeeRegistry,
     ClientTeeReleaseHistoryItem, ClientTrustPolicyBundle, ClientTrustReleaseHistoryPage,
     ClientTrustReleaseHistoryQuery, PrepareRelayRealtimeRoute, PreparedRelayRealtimeRoute,
-    TeeTrustPolicy, TeeTrustProfileState,
+    TeeTrustPolicy, TeeTrustProfileState, TrustReleaseHistoryKind, TrustReleaseStatus,
 };
 use crate::ports::trust::{
     ClientCompletionRoutePreparer, ClientCompletionTrustVerifier, ClientRealtimeRoutePreparer,
@@ -124,8 +124,8 @@ impl<'a> ClientTrustService<'a> {
             }
         };
         let active_cpa_query = ClientTrustReleaseHistoryQuery {
-            kind: "cpa".to_string(),
-            status: Some("ACTIVE".to_string()),
+            kind: TrustReleaseHistoryKind::Cpa,
+            status: Some(TrustReleaseStatus::Active),
             page_no: 1,
             page_size: 10,
         };
@@ -136,7 +136,7 @@ impl<'a> ClientTrustService<'a> {
             Ok(page) => page
                 .items
                 .into_iter()
-                .filter(|item| item.status.eq_ignore_ascii_case("ACTIVE"))
+                .filter(|item| item.status == TrustReleaseStatus::Active)
                 .map(|item| {
                     let state = Some(cpa_policy.cpa_state(&item.digest));
                     ClientCpaReleaseHistoryItem {
@@ -180,23 +180,9 @@ impl<'a> ClientTrustService<'a> {
         config: &ClientServiceConfig,
         query: &ClientTrustReleaseHistoryQuery,
     ) -> UserClientResult<ClientTrustReleaseHistoryPage> {
-        let kind = {
-            let normalized = query.kind.trim().to_ascii_lowercase();
-            if normalized.is_empty() {
-                "all".to_string()
-            } else {
-                normalized
-            }
-        };
-        let status = query
-            .status
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(|value| value.to_ascii_uppercase());
         let normalized_query = ClientTrustReleaseHistoryQuery {
-            kind,
-            status,
+            kind: query.kind,
+            status: query.status,
             page_no: query.page_no.max(1),
             page_size: if query.page_size == 0 {
                 20
@@ -249,14 +235,12 @@ impl<'a> ClientTrustService<'a> {
         fallback_from_model: Option<&str>,
     ) -> UserClientResult<PreparedRelayCompletionRoute> {
         let mut local = crate::application::usage::local_request_record(
-            config, request_id, provider, model, "SYNC",
+            config,
+            request_id,
+            provider,
+            model,
+            request_type,
         );
-        local["requestType"] = serde_json::to_value(request_type).map_err(|_| {
-            UserClientError::new(
-                UserClientApiStatus::UsageSyncInvalid,
-                "Request type could not be recorded",
-            )
-        })?;
         local["requestedReasoningEffort"] = serde_json::json!(reasoning_effort);
         if let Some(tier) = service_tier.map(str::trim).filter(|it| !it.is_empty()) {
             local["requestedServiceTier"] = serde_json::json!(tier);
@@ -816,7 +800,7 @@ fn build_cpa_runtime_status(
 ) -> ClientCpaRuntimeStatus {
     let active = cpa_releases
         .iter()
-        .find(|item| item.status.eq_ignore_ascii_case("ACTIVE"));
+        .find(|item| item.status == TrustReleaseStatus::Active);
     let observed = observed_cpa_runtime_map()
         .lock()
         .ok()

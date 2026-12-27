@@ -73,7 +73,7 @@ fn import_refresh_token(
         refresh_token: final_refresh_token,
         id_token,
         account_id: Some(account_id),
-        auth_mode: "antigravity_oauth".to_string(),
+        auth_mode: primerouter_trust::PartnerCredentialAuthMode::AntigravityOAuth,
         cpa_provider: None,
         cpa_auth_json: None,
         organization_id: None,

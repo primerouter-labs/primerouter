@@ -1,5 +1,8 @@
 //! Shared wire operation, protocol, and channel identifiers across PrimeRouter bounded contexts.
-use serde::{Deserialize, Serialize};
+pub use primerouter_compat_contract::protocol::{
+    ChannelKind, HttpMethod, ProviderId, ReasoningEffort, ServiceTier, ServingMode,
+    TargetTransportKind, ThinkingMode, WireProtocol,
+};
 
 pub mod operation {
     pub const OPENAI_CHAT_COMPLETIONS: &str = "openai.chat_completions";
@@ -36,121 +39,4 @@ pub mod channel {
     pub const CLAUDE_OAUTH: &str = "claude_oauth";
     pub const ANTIGRAVITY_OAUTH: &str = "antigravity_oauth";
     pub const PROTOCOL_API_KEY: &str = "protocol_api_key";
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WireProtocol {
-    AnthropicMessages,
-    OpenAiChatCompletions,
-    OpenAiResponses,
-    GeminiCcpa,
-}
-
-impl WireProtocol {
-    pub fn parse_operation(op: &str) -> Option<Self> {
-        match op.trim() {
-            operation::CLAUDE_MESSAGES | operation::CLAUDE_COUNT_TOKENS => {
-                Some(Self::AnthropicMessages)
-            }
-            operation::OPENAI_CHAT_COMPLETIONS => Some(Self::OpenAiChatCompletions),
-            operation::OPENAI_RESPONSES
-            | operation::OPENAI_RESPONSES_WEBSOCKET
-            | operation::OPENAI_RESPONSES_INPUT_TOKENS
-            | operation::CHATGPT_CODEX_RESPONSES => Some(Self::OpenAiResponses),
-            operation::ANTIGRAVITY_STREAM_GENERATE_CONTENT
-            | operation::ANTIGRAVITY_GENERATE_CONTENT => Some(Self::GeminiCcpa),
-            _ => None,
-        }
-    }
-
-    pub const fn default_operation(self) -> &'static str {
-        match self {
-            Self::AnthropicMessages => operation::CLAUDE_MESSAGES,
-            Self::OpenAiChatCompletions => operation::OPENAI_CHAT_COMPLETIONS,
-            Self::OpenAiResponses => operation::OPENAI_RESPONSES,
-            Self::GeminiCcpa => operation::ANTIGRAVITY_STREAM_GENERATE_CONTENT,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ChannelKind {
-    Codex,
-    ClaudeOauth,
-    AntigravityOauth,
-    ApiKey,
-}
-
-impl ChannelKind {
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim() {
-            channel::CODEX => Some(Self::Codex),
-            channel::CLAUDE_OAUTH => Some(Self::ClaudeOauth),
-            channel::ANTIGRAVITY_OAUTH => Some(Self::AntigravityOauth),
-            channel::PROTOCOL_API_KEY | "api_key" => Some(Self::ApiKey),
-            _ => None,
-        }
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Codex => channel::CODEX,
-            Self::ClaudeOauth => channel::CLAUDE_OAUTH,
-            Self::AntigravityOauth => channel::ANTIGRAVITY_OAUTH,
-            Self::ApiKey => channel::PROTOCOL_API_KEY,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ProviderId {
-    OpenAi,
-    Anthropic,
-    Google,
-    Antigravity,
-    Compatible,
-}
-
-impl ProviderId {
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "openai" | "open_ai" => Some(Self::OpenAi),
-            "anthropic" => Some(Self::Anthropic),
-            "google" => Some(Self::Google),
-            "antigravity" => Some(Self::Antigravity),
-            "compatible" => Some(Self::Compatible),
-            _ => None,
-        }
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::OpenAi => "openai",
-            Self::Anthropic => "anthropic",
-            Self::Google => "google",
-            Self::Antigravity => "antigravity",
-            Self::Compatible => "compatible",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TargetTransportKind {
-    Http,
-    WebSocket,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ServingMode {
-    OpenAiApi,
-    CodexOauth,
-    ClaudeApi,
-    ClaudeOauth,
-    AntigravityOauth,
-    Compatible,
 }

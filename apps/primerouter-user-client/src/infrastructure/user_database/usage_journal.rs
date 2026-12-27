@@ -5,11 +5,15 @@ use super::{
 use crate::domain::{
     client_config::{ClientServiceConfig, ClientStorageDriver},
     error::UserClientResult,
-    request_diagnostic::ClientRequestRecord,
+    provider_api::RelayRequestType,
+    request_diagnostic::{ClientRequestRecord, ClientRequestStatus},
     trust::HistoricalTeeProof,
-    usage::{UsageScope, merge_record},
+    usage::{
+        LocalEvidenceKind, ModerationFeeStatus, UsageRecordSource, UsageScope, merge_record,
+    },
 };
 use crate::ports::usage::ClientRequestEvidenceStore;
+use primerouter_core::relay::RelayRequestStatus;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{
@@ -119,16 +123,14 @@ pub(super) async fn write_index(
     };
     let status = text(&["status"]);
     let remote_status = relay.and_then(|v| v["status"].as_str()).unwrap_or_default();
-    let pending = matches!(
-        remote_status,
-        "RECEIVED" | "CHARGE_PENDING" | "ATTESTED_WORKER_FORWARDING" | "WAITING_USAGE_RECEIPT"
-    ) || relay.is_some_and(|v| {
-        v["moderation"]["status"] == "PENDING"
-            || matches!(
-                v["moderation"]["feeStatus"].as_str(),
-                Some("PENDING" | "AWAITING_REQUEST_OUTCOME")
-            )
-    });
+    let pending = RelayRequestStatus::parse(remote_status).is_some_and(RelayRequestStatus::is_pending)
+        || relay.is_some_and(|v| {
+            v["moderation"]["status"] == "PENDING"
+                || v["moderation"]["feeStatus"]
+                    .as_str()
+                    .and_then(ModerationFeeStatus::parse)
+                    .is_some_and(ModerationFeeStatus::is_pending)
+        });
     let columns = "user_id,instance_id,login_key_id,request_id,revision,record_json,created_at_ms,status,pending,provider_id,provider_label,channel_id,channel_label,model,model_label,api_key_id,api_key_label,request_type,route_source_type,private_space_id,private_space_label,search_text,local_record_json,relay_record_json";
     let updates = columns
         .split(',')
@@ -249,7 +251,7 @@ async fn evidence_insert(
     tx: &mut Transaction<'_, Any>,
     scope: &UsageScope,
     id: &str,
-    kind: &str,
+    kind: LocalEvidenceKind,
     payload: &str,
     verified: bool,
 ) -> io::Result<()> {
@@ -271,7 +273,7 @@ async fn evidence_insert(
         .bind(&scope.instance_id)
         .bind(&scope.login_key_id)
         .bind(id)
-        .bind(kind)
+        .bind(kind.as_str())
         .bind(hash)
         .bind("")
         .bind(i32::from(verified))
@@ -354,8 +356,10 @@ fn has_local_receipt_flag(record: &Value) -> bool {
 
 fn is_local_only_received(local: Option<&Value>, relay: Option<&Value>) -> bool {
     relay.is_none()
-        && local
-            .is_some_and(|record| record["status"] == "RECEIVED" && !has_local_receipt_flag(record))
+        && local.is_some_and(|record| {
+            record["status"] == RelayRequestStatus::Received.as_str()
+                && !has_local_receipt_flag(record)
+        })
 }
 
 async fn has_usage_receipt_evidence(
@@ -471,7 +475,7 @@ pub(super) async fn reconcile_orphaned_local_records(
             continue;
         }
         let mut local = local.expect("checked local-only received record");
-        local["status"] = json!("CANCELLED");
+        local["status"] = json!(RelayRequestStatus::Cancelled.as_str());
         if local["errorReason"].is_null() {
             local["errorReason"] = json!("Request interrupted by User Client restart");
         }
@@ -516,19 +520,19 @@ async fn observe_request_in_tx(
             &record.provider,
             record.model.as_deref().unwrap_or_default(),
             if record.protocol.contains("websocket") {
-                "WEBSOCKET"
+                RelayRequestType::Websocket
             } else {
-                "SYNC"
+                RelayRequestType::Sync
             },
         )
     });
     let has_signed_receipt = has_local_receipt_flag(&local);
     if !has_signed_receipt {
         local["status"] = json!(match record.status {
-            crate::domain::request_diagnostic::ClientRequestStatus::InProgress => "RECEIVED",
-            crate::domain::request_diagnostic::ClientRequestStatus::Succeeded => "COMPLETED",
-            crate::domain::request_diagnostic::ClientRequestStatus::Failed => "FAILED",
-            crate::domain::request_diagnostic::ClientRequestStatus::Canceled => "CANCELLED",
+            ClientRequestStatus::InProgress => RelayRequestStatus::Received.as_str(),
+            ClientRequestStatus::Succeeded => RelayRequestStatus::Completed.as_str(),
+            ClientRequestStatus::Failed => RelayRequestStatus::Failed.as_str(),
+            ClientRequestStatus::Canceled => RelayRequestStatus::Cancelled.as_str(),
         });
         local["errorCode"] = json!(record.error_code);
         local["bizCode"] = json!(record.biz_code);
@@ -634,7 +638,16 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
         self.execute(async move {
             let mut wtx = db.begin_write().await?;
             let id = upsert_local_record(&db, wtx.tx(), &scope, &record).await?;
-            evidence_insert(&db, wtx.tx(), &scope, &id, "TEE_PROOF", &payload, verified).await?;
+            evidence_insert(
+                &db,
+                wtx.tx(),
+                &scope,
+                &id,
+                LocalEvidenceKind::TeeProof,
+                &payload,
+                verified,
+            )
+            .await?;
             wtx.commit().await?;
             db.caches.invalidate_usage_scope(&scope);
             Ok(())
@@ -716,7 +729,7 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
                 && !has_usage_receipt_evidence(wtx.tx(), &scope, &id).await?
             {
                 let mut local = local.expect("checked local-only received record");
-                local["status"] = json!("FAILED");
+                local["status"] = json!(RelayRequestStatus::Failed.as_str());
                 local["errorCode"] = json!(error_code);
                 local["bizCode"] = json!(biz_code);
                 local["errorReason"] = json!(error_reason);
@@ -753,7 +766,7 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
                 && !has_usage_receipt_evidence(wtx.tx(), &scope, &id).await?
             {
                 let mut local = local.expect("checked local-only received record");
-                local["status"] = json!("CANCELLED");
+                local["status"] = json!(RelayRequestStatus::Cancelled.as_str());
                 if let Some(reason) = reason {
                     local["errorReason"] = json!(reason);
                 }
@@ -821,7 +834,16 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
         self.execute(async move {
             let payload = serde_json::to_string(&proof).map_err(io::Error::other)?;
             let mut wtx = db.begin_write().await?;
-            evidence_insert(&db, wtx.tx(), &scope, &id, "TEE_PROOF", &payload, verified).await?;
+            evidence_insert(
+                &db,
+                wtx.tx(),
+                &scope,
+                &id,
+                LocalEvidenceKind::TeeProof,
+                &payload,
+                verified,
+            )
+            .await?;
             wtx.commit().await
         })
     }
@@ -832,16 +854,36 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
         let original = original.to_string();
         self.execute(async move {
             let mut wtx = db.begin_write().await?;
-            evidence_insert(&db, wtx.tx(), &scope, &id, "USAGE_RECEIPT", &original, true).await?;
+            evidence_insert(
+                &db,
+                wtx.tx(),
+                &scope,
+                &id,
+                LocalEvidenceKind::UsageReceipt,
+                &original,
+                true,
+            )
+            .await?;
             let (local, relay) = components(&db, wtx.tx(), &scope, &id).await?;
-            let mut local = local.or_else(|| relay.clone()).unwrap_or_else(|| json!({"requestId":id,"userId":scope.user_id,"userClient":{"id":scope.instance_id},"createdAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),"status":"COMPLETED","requestType":"WEBSOCKET","llmProvider":{"id":"","code":"","name":""},"model":{"id":"","model":"","displayName":""}}));
+            let mut local = local.or_else(|| relay.clone()).unwrap_or_else(|| {
+                json!({
+                    "requestId": id,
+                    "userId": scope.user_id,
+                    "userClient": {"id": scope.instance_id},
+                    "createdAt": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                    "status": RelayRequestStatus::Completed.as_str(),
+                    "requestType": RelayRequestType::Websocket.as_wire_name(),
+                    "llmProvider": {"id": "", "code": "", "name": ""},
+                    "model": {"id": "", "model": "", "displayName": ""}
+                })
+            });
             if local["recordSource"].is_null() {
-                local["recordSource"] = json!("RESTORED");
+                local["recordSource"] = json!(UsageRecordSource::Restored.as_str());
             }
             let receipt_status =
                 crate::application::usage::apply_receipt_facts(&mut local, &original)
                     .map_err(io::Error::other)?;
-            local["status"] = json!(receipt_status);
+            local["status"] = json!(receipt_status.as_str());
             local["updatedAt"] = json!(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
             write_index(&db, wtx.tx(), &scope, &id, Some(&local), relay.as_ref()).await?;
             wtx.commit().await?;
@@ -867,7 +909,7 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
                 wtx.tx(),
                 &scope,
                 &id,
-                "MODERATION_RECEIPT",
+                LocalEvidenceKind::ModerationReceipt,
                 &original,
                 verified,
             )
@@ -921,23 +963,28 @@ impl ClientRequestEvidenceStore for ClientUserDatabase {
                 };
                 let verified =
                     row.try_get::<i64, _>("locally_verified").map_err(database_error)? != 0;
-                if kind == "TEE_PROOF" {
-                    proofs.push(json!({
-                        "proof": serde_json::from_str::<Value>(&payload).map_err(io::Error::other)?,
-                        "locallyVerified": verified
-                    }));
-                } else if kind == "USAGE_RECEIPT" {
-                    receipts.push(json!({
-                        "signedReceiptJson": payload,
-                        "locallyVerified": verified,
-                        "recordedAtMs": row.try_get::<i64, _>("recorded_at_ms").map_err(database_error)?
-                    }));
-                } else if kind == "MODERATION_RECEIPT" {
-                    moderation.push(json!({
-                        "signedReceiptJson": payload,
-                        "locallyVerified": verified,
-                        "recordedAtMs": row.try_get::<i64, _>("recorded_at_ms").map_err(database_error)?
-                    }));
+                match LocalEvidenceKind::parse(&kind) {
+                    Some(LocalEvidenceKind::TeeProof) => {
+                        proofs.push(json!({
+                            "proof": serde_json::from_str::<Value>(&payload).map_err(io::Error::other)?,
+                            "locallyVerified": verified
+                        }));
+                    }
+                    Some(LocalEvidenceKind::UsageReceipt) => {
+                        receipts.push(json!({
+                            "signedReceiptJson": payload,
+                            "locallyVerified": verified,
+                            "recordedAtMs": row.try_get::<i64, _>("recorded_at_ms").map_err(database_error)?
+                        }));
+                    }
+                    Some(LocalEvidenceKind::ModerationReceipt) => {
+                        moderation.push(json!({
+                            "signedReceiptJson": payload,
+                            "locallyVerified": verified,
+                            "recordedAtMs": row.try_get::<i64, _>("recorded_at_ms").map_err(database_error)?
+                        }));
+                    }
+                    None => {}
                 }
             }
             Ok(json!({"proofs": proofs, "receipts": receipts, "moderationReceipts": moderation}))

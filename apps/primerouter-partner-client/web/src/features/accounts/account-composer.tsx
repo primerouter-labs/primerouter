@@ -43,6 +43,13 @@ import type {
   LlmProviderChannelView,
   LlmProviderOAuthAuthUrl
 } from "../../api";
+import {
+  ACCOUNT_PURPOSE,
+  CHANNEL_TYPE_CODE,
+  CREDENTIAL_AUTH_MODE,
+  type AccountPurpose,
+  type PartnerCredentialAuthMode,
+} from "../../constants/domain";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { UploadWorkerSelect } from "./upload-worker-select";
 import { AccountEgressFields, needsProxy, type EgressFields } from "./account-egress-fields";
@@ -59,7 +66,7 @@ export type ClaudeCredentialMethod = "oauth" | "setupToken" | "refreshToken";
 export type AntigravityCredentialMethod = "oauth" | "refreshToken";
 export type CodexCredentialMethod = "oauth" | "token" | "refreshToken";
 export type KiroCredentialMethod = "deviceAuth" | "refreshToken";
-export type AccountPurpose = "STANDARD" | "MODERATION" | "BYOK";
+export type { AccountPurpose };
 
 export type CredentialPreviewState = {
   count: number;
@@ -96,7 +103,7 @@ function providerMark(llmProviderCode: string): string | null {
 function channelOptionLabel(channel: LlmProviderChannelView, t: Translate): string {
   const name = channel.displayName.trim();
   if (
-    channel.channelTypeCode.trim().toUpperCase() === "SUBSCRIPTION"
+    channel.channelTypeCode.trim().toUpperCase() === CHANNEL_TYPE_CODE.SUBSCRIPTION
     && !/(订阅|subscription|подписка)/i.test(name)
   ) {
     return t("upload:subscriptionChannelLabel", { name });
@@ -235,8 +242,8 @@ export function AccountComposerDialog({
 }: AccountComposerDialogProps) {
   const [step, setStep] = useState<1 | 2>(1);
   useEffect(() => {
-    if (!replacementMode && !moderationAccountProvisioning && accountPurpose === "MODERATION") {
-      onAccountPurposeChange("STANDARD");
+    if (!replacementMode && !moderationAccountProvisioning && accountPurpose === ACCOUNT_PURPOSE.MODERATION) {
+      onAccountPurposeChange(ACCOUNT_PURPOSE.STANDARD);
     }
   }, [accountPurpose, moderationAccountProvisioning, onAccountPurposeChange, replacementMode]);
 
@@ -244,26 +251,26 @@ export function AccountComposerDialog({
   const channels = providerChannels.find((provider) => provider.llmProviderCode === llmProviderCode)?.channels ?? [];
   const selectedChannel = channels.find((channel) => channel.channelId === channelId);
   const selectedChannelDomains = channelAllowedOutboundDomains(selectedChannel, enterpriseByok);
-  const openLocalLogin = selectedChannel?.channelTypeCode === "SUBSCRIPTION"
+  const openLocalLogin = selectedChannel?.channelTypeCode === CHANNEL_TYPE_CODE.SUBSCRIPTION
     ? onOpenLocalLogin
     : undefined;
   const sourceOptions = sourceTypesForChannel(selectedChannel);
-  const authMode =
+  const authMode: PartnerCredentialAuthMode =
     sourceType === "apiKey"
-      ? "apiKey"
+      ? CREDENTIAL_AUTH_MODE.API_KEY
       : sourceType === "codexAuth"
         ? codexCredentialMethod === "token"
-          ? "codexPat"
-          : "codex"
+          ? CREDENTIAL_AUTH_MODE.CODEX_PAT
+          : CREDENTIAL_AUTH_MODE.CODEX
         : sourceType === "claudeAuth"
           ? claudeCredentialMethod === "setupToken"
-            ? "claudeSetupToken"
-            : "claudeOAuth"
+            ? CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
+            : CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH
           : sourceType === "antigravityAuth"
-            ? "antigravity_oauth"
+            ? CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH
             : sourceType === "kiroAuth"
-              ? "kiroCpaOAuth"
-              : "codex";
+              ? CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH
+              : CREDENTIAL_AUTH_MODE.CODEX;
   const authModeSupported = selectedChannel?.credentialAuthModes.includes(authMode) ?? false;
   const hasAccountDisplayName = Boolean(label.trim());
   const canSaveCredential = sourceType === "apiKey"
@@ -341,11 +348,11 @@ export function AccountComposerDialog({
                       type="button"
                       className={cn(
                         "flex min-h-11 items-center justify-center gap-2 rounded-sm px-3 py-2 text-center text-sm font-medium transition-all",
-                        accountPurpose === "STANDARD"
+                        accountPurpose === ACCOUNT_PURPOSE.STANDARD
                           ? "bg-background text-foreground shadow-sm ring-1 ring-border/70"
                           : "text-muted-foreground hover:text-foreground"
                       )}
-                      onClick={() => onAccountPurposeChange("STANDARD")}
+                      onClick={() => onAccountPurposeChange(ACCOUNT_PURPOSE.STANDARD)}
                     >
                       <Route className="size-4" />
                       {t("upload:standardAccount")}
@@ -354,11 +361,11 @@ export function AccountComposerDialog({
                       type="button"
                       className={cn(
                         "flex min-h-11 items-center justify-center gap-2 rounded-sm px-3 py-2 text-center text-sm font-medium transition-all",
-                        accountPurpose === "MODERATION"
+                        accountPurpose === ACCOUNT_PURPOSE.MODERATION
                           ? "bg-background text-foreground shadow-sm ring-1 ring-border/70"
                           : "text-muted-foreground hover:text-foreground"
                       )}
-                      onClick={() => onAccountPurposeChange("MODERATION")}
+                      onClick={() => onAccountPurposeChange(ACCOUNT_PURPOSE.MODERATION)}
                     >
                       <ShieldCheck className="size-4" />
                       {t("upload:moderationAccount")}
@@ -415,7 +422,7 @@ export function AccountComposerDialog({
                   {channels.map((channel) => {
                     const supported = sourceTypesForChannel(channel).length > 0;
                     const selected = channelId === channel.channelId;
-                    const isSubscription = channel.channelTypeCode.trim().toUpperCase() === "SUBSCRIPTION";
+                    const isSubscription = channel.channelTypeCode.trim().toUpperCase() === CHANNEL_TYPE_CODE.SUBSCRIPTION;
                     return (
                       <button
                         key={channel.channelId}
@@ -462,7 +469,7 @@ export function AccountComposerDialog({
                 <OutboundDomainNotice domains={selectedChannelDomains} t={t} />
               </div>
 
-              {!enterpriseByok && !replacementMode && selectedChannel?.channelTypeCode === "SUBSCRIPTION" && !openLocalLogin && (
+              {!enterpriseByok && !replacementMode && selectedChannel?.channelTypeCode === CHANNEL_TYPE_CODE.SUBSCRIPTION && !openLocalLogin && (
                 <p className="text-xs leading-5 text-muted-foreground">{t("accounts:webLoginHint")}</p>
               )}
               {!replacementMode && (sourceOptions.length > 1 || Boolean(openLocalLogin)) ? (
@@ -524,7 +531,7 @@ export function AccountComposerDialog({
               ) : (
                 <AccountEgressFields egress={egress} onEgressChange={onEgressChange} busy={busy} oauth={isMultiStepSource} t={t}/>
               )}
-              {!replacementMode && accountPurpose === "STANDARD" ? (
+              {!replacementMode && accountPurpose === ACCOUNT_PURPOSE.STANDARD ? (
                 <div className="flex items-start justify-between gap-5 rounded-md border border-border bg-background px-4 py-3">
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-foreground">
@@ -608,7 +615,7 @@ export function AccountComposerDialog({
           )}
         </div>
 
-        {authenticated && moderationAccountProvisioning && accountPurpose === "MODERATION" ? <div className="px-5 pb-4 sm:px-6"><UploadWorkerSelect value={targetWorkerName} onChange={onTargetWorkerChange} disabled={busy} t={t} /></div> : null}
+        {authenticated && moderationAccountProvisioning && accountPurpose === ACCOUNT_PURPOSE.MODERATION ? <div className="px-5 pb-4 sm:px-6"><UploadWorkerSelect value={targetWorkerName} onChange={onTargetWorkerChange} disabled={busy} t={t} /></div> : null}
         <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border/70 bg-muted/20 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
           {step === 2 ? (
             <Button variant="outline" className="sm:mr-auto" onClick={() => setStep(1)} disabled={busy}>
@@ -633,7 +640,7 @@ export function AccountComposerDialog({
                   {t("upload:saveLocal")}
                 </Button>
               ) : null}
-              <Button onClick={onSaveAndUpload} disabled={busy || !canSave || !authenticated || (accountPurpose === "MODERATION" && !targetWorkerName) || needsProxy(egress)}>
+              <Button onClick={onSaveAndUpload} disabled={busy || !canSave || !authenticated || (accountPurpose === ACCOUNT_PURPOSE.MODERATION && !targetWorkerName) || needsProxy(egress)}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
                 {t("upload:saveAndUpload")}
               </Button>

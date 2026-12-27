@@ -8,6 +8,7 @@ import {
   type PartnerProxyView,
   type SavePartnerProxyRequest,
 } from "../../api";
+import { ACCOUNT_EGRESS_SOURCE, PARTNER_PROXY_FALLBACK_MODE } from "../../constants/domain";
 import { isManagedMihomoProxy } from "../../api/desktop-mihomo";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -24,7 +25,7 @@ export type EgressFields = {
 };
 
 export function needsProxy({ egressSource, proxyId }: AccountEgress) {
-  return (egressSource === "PROXY" || egressSource === "PARTNER_PROXY") && !proxyId;
+  return (egressSource === ACCOUNT_EGRESS_SOURCE.PROXY || egressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY) && !proxyId;
 }
 
 export function AccountEgressFields({
@@ -47,7 +48,7 @@ export function AccountEgressFields({
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
-  const mode = egress.egressSource === "PARTNER_PROXY" ? "PROXY" : egress.egressSource;
+  const mode = egress.egressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY ? ACCOUNT_EGRESS_SOURCE.PROXY : egress.egressSource;
   const target = items.find((item) => item.proxyId === egress.proxyId);
   const selectable = (p: PartnerProxyView, all: PartnerProxyView[]) =>
     p.enabled &&
@@ -68,7 +69,7 @@ export function AccountEgressFields({
       ].some((field) => field?.toLowerCase().includes(query.trim().toLowerCase())),
   );
   useEffect(() => {
-    if (mode !== "PROXY") return;
+    if (mode !== ACCOUNT_EGRESS_SOURCE.PROXY) return;
     let active = true;
     setLoading(true);
     void partnerProxies()
@@ -76,7 +77,7 @@ export function AccountEgressFields({
         if (!active) return;
         setItems(list);
         if (egress.proxyId && !list.some((item) => item.proxyId === egress.proxyId && selectable(item, list)))
-          onEgressChange({ egressSource: "PROXY" });
+          onEgressChange({ egressSource: ACCOUNT_EGRESS_SOURCE.PROXY });
       })
       .catch((cause) => {
         if (active) setError(displayApiErrorMessage(cause));
@@ -90,7 +91,7 @@ export function AccountEgressFields({
   }, [mode, localLogin]);
   const disabled = busy || loading || !!testing;
   function choose(proxy: PartnerProxyView) {
-    onEgressChange({ egressSource: "PROXY", proxyId: proxy.proxyId });
+    onEgressChange({ egressSource: ACCOUNT_EGRESS_SOURCE.PROXY, proxyId: proxy.proxyId });
     setOpen(false);
     setQuery("");
     setError("");
@@ -134,12 +135,12 @@ export function AccountEgressFields({
         disabled={disabled}
         onChange={(egressSource) => {
           onEgressChange({ egressSource });
-          setOpen(egressSource === "PROXY");
+          setOpen(egressSource === ACCOUNT_EGRESS_SOURCE.PROXY);
           setQuery("");
           setError("");
         }}
       />
-      {mode === "PROXY" && (
+      {mode === ACCOUNT_EGRESS_SOURCE.PROXY && (
         <>
           <div className="flex min-w-0 items-center gap-2">
             <Button
@@ -214,9 +215,9 @@ export function AccountEgressFields({
               {isManagedMihomoProxy(target) ? t("accounts:egressModePartner") : t("accounts:egressModeWorker")} →{" "}
               {target.displayName} · {proxyExitSummary(target) || t("proxies:notObserved")} ·{" "}
               {t("proxies:fallbackMode")}{" "}
-              {target.fallbackMode === "proxy"
+              {target.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.PROXY
                 ? target.fallbackProxyName
-                : target.fallbackMode === "direct"
+                : target.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.DIRECT
                   ? t("proxies:fallbackDirect")
                   : t("proxies:fallbackNone")}
             </p>
@@ -236,9 +237,9 @@ export function AccountEgressFields({
       <p className="text-xs leading-5 text-muted-foreground">
         {localLogin
           ? t("accounts:syncExitHint")
-          : mode === "PARTNER_CLIENT"
+          : mode === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT
             ? t("accounts:partnerExitHint")
-            : mode === "ATTESTED_WORKER"
+            : mode === ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER
               ? t("accounts:workerExitHint")
               : t("accounts:egressProxyDescription")}
         {oauth && " " + t("accounts:authorizationExit")}

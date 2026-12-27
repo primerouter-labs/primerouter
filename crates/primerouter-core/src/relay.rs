@@ -99,12 +99,377 @@ pub enum RelayRouteScopeType {
     OrgByokPool,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum RouteSelectionMode {
     #[default]
     Smart,
     Ordered,
+}
+
+impl RouteSelectionMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Smart => "SMART",
+            Self::Ordered => "ORDERED",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "SMART" => Some(Self::Smart),
+            "ORDERED" => Some(Self::Ordered),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, Hash, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum RelayCompletionFrameKind {
+    SessionStart,
+    RequestStart,
+    RequestStartChunk,
+    RequestBodyChunk,
+    RequestBodyEnd,
+    AccountRetry,
+    ResponseHandshake,
+    ResponseChunk,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, Hash, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum RelayCompletionPayloadPartKind {
+    ContentType,
+    HeaderName,
+    HeaderValue,
+    MetadataEnd,
+    Body,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, Ord, PartialEq, PartialOrd, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum RequestCharacteristic {
+    Compaction,
+    ImageGeneration,
+}
+
+impl RequestCharacteristic {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Compaction => "COMPACTION",
+            Self::ImageGeneration => "IMAGE_GENERATION",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "COMPACTION" => Some(Self::Compaction),
+            "IMAGE_GENERATION" => Some(Self::ImageGeneration),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum RelayRequestStatus {
+    Received,
+    ChargePending,
+    AttestedWorkerForwarding,
+    WaitingUsageReceipt,
+    RouteStale,
+    Completed,
+    Cancelled,
+    NotCharged,
+    ChargeFailed,
+    Failed,
+}
+
+impl RelayRequestStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Received => "RECEIVED",
+            Self::ChargePending => "CHARGE_PENDING",
+            Self::AttestedWorkerForwarding => "ATTESTED_WORKER_FORWARDING",
+            Self::WaitingUsageReceipt => "WAITING_USAGE_RECEIPT",
+            Self::RouteStale => "ROUTE_STALE",
+            Self::Completed => "COMPLETED",
+            Self::Cancelled => "CANCELLED",
+            Self::NotCharged => "NOT_CHARGED",
+            Self::ChargeFailed => "CHARGE_FAILED",
+            Self::Failed => "FAILED",
+        }
+    }
+
+    pub const fn is_pending(self) -> bool {
+        matches!(
+            self,
+            Self::Received
+                | Self::ChargePending
+                | Self::AttestedWorkerForwarding
+                | Self::WaitingUsageReceipt
+        )
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "RECEIVED" => Some(Self::Received),
+            "CHARGE_PENDING" => Some(Self::ChargePending),
+            "ATTESTED_WORKER_FORWARDING" => Some(Self::AttestedWorkerForwarding),
+            "WAITING_USAGE_RECEIPT" => Some(Self::WaitingUsageReceipt),
+            "ROUTE_STALE" => Some(Self::RouteStale),
+            "COMPLETED" => Some(Self::Completed),
+            "CANCELLED" => Some(Self::Cancelled),
+            "NOT_CHARGED" => Some(Self::NotCharged),
+            "CHARGE_FAILED" => Some(Self::ChargeFailed),
+            "FAILED" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum RelayRequestType {
+    Sync,
+    Stream,
+    Websocket,
+}
+
+impl RelayRequestType {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::Sync => "SYNC",
+            Self::Stream => "STREAM",
+            Self::Websocket => "WEBSOCKET",
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        self.as_wire_name()
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "SYNC" => Some(Self::Sync),
+            "STREAM" => Some(Self::Stream),
+            "WEBSOCKET" => Some(Self::Websocket),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, Hash, PartialEq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ModerationExecutionMode {
+    #[default]
+    Disabled,
+    SyncModel,
+    AsyncModel,
+}
+
+impl ModerationExecutionMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Disabled => "DISABLED",
+            Self::SyncModel => "SYNC_MODEL",
+            Self::AsyncModel => "ASYNC_MODEL",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "DISABLED" => Some(Self::Disabled),
+            "SYNC_MODEL" => Some(Self::SyncModel),
+            "ASYNC_MODEL" => Some(Self::AsyncModel),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PrivateSpaceRouteStatus {
+    Routable,
+    Partial,
+    Unroutable,
+}
+
+impl PrivateSpaceRouteStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Routable => "ROUTABLE",
+            Self::Partial => "PARTIAL",
+            Self::Unroutable => "UNROUTABLE",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "ROUTABLE" => Some(Self::Routable),
+            "PARTIAL" => Some(Self::Partial),
+            "UNROUTABLE" => Some(Self::Unroutable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CircuitState {
+    Closed,
+    Open,
+    HalfOpen,
+}
+
+impl CircuitState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Closed => "CLOSED",
+            Self::Open => "OPEN",
+            Self::HalfOpen => "HALF_OPEN",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "CLOSED" => Some(Self::Closed),
+            "OPEN" => Some(Self::Open),
+            "HALF_OPEN" => Some(Self::HalfOpen),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum NetworkTransportKind {
+    Http,
+    Ws,
+    Bind,
+}
+
+impl NetworkTransportKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Http => "HTTP",
+            Self::Ws => "WS",
+            Self::Bind => "BIND",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "HTTP" => Some(Self::Http),
+            "WS" => Some(Self::Ws),
+            "BIND" => Some(Self::Bind),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum NetworkTransportOutcome {
+    Success,
+    NetworkFailure,
+    Neutral,
+    InProgress,
+}
+
+impl NetworkTransportOutcome {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "SUCCESS",
+            Self::NetworkFailure => "NETWORK_FAILURE",
+            Self::Neutral => "NEUTRAL",
+            Self::InProgress => "IN_PROGRESS",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "SUCCESS" => Some(Self::Success),
+            "NETWORK_FAILURE" => Some(Self::NetworkFailure),
+            "NEUTRAL" => Some(Self::Neutral),
+            "IN_PROGRESS" => Some(Self::InProgress),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ProbeStage {
+    Credential,
+    Egress,
+    Authorization,
+    Quota,
+    Capabilities,
+    Persist,
+    Routing,
+}
+
+impl ProbeStage {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Credential => "CREDENTIAL",
+            Self::Egress => "EGRESS",
+            Self::Authorization => "AUTHORIZATION",
+            Self::Quota => "QUOTA",
+            Self::Capabilities => "CAPABILITIES",
+            Self::Persist => "PERSIST",
+            Self::Routing => "ROUTING",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "CREDENTIAL" => Some(Self::Credential),
+            "EGRESS" => Some(Self::Egress),
+            "AUTHORIZATION" => Some(Self::Authorization),
+            "QUOTA" => Some(Self::Quota),
+            "CAPABILITIES" => Some(Self::Capabilities),
+            "PERSIST" => Some(Self::Persist),
+            "ROUTING" => Some(Self::Routing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ProbeStepState {
+    Waiting,
+    Running,
+    Succeeded,
+    Failed,
+    Skipped,
+}
+
+impl ProbeStepState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "WAITING",
+            Self::Running => "RUNNING",
+            Self::Succeeded => "SUCCEEDED",
+            Self::Failed => "FAILED",
+            Self::Skipped => "SKIPPED",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "WAITING" => Some(Self::Waiting),
+            "RUNNING" => Some(Self::Running),
+            "SUCCEEDED" => Some(Self::Succeeded),
+            "FAILED" => Some(Self::Failed),
+            "SKIPPED" => Some(Self::Skipped),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Eq, PartialEq)]

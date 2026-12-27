@@ -72,7 +72,7 @@ fn import_refresh_token(
         refresh_token: final_refresh_token,
         id_token: None,
         account_id: Some(account_id),
-        auth_mode: "claudeOAuth".to_string(),
+        auth_mode: primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth,
         cpa_provider: None,
         cpa_auth_json: None,
         organization_id,

@@ -1,7 +1,7 @@
 use primerouter_error_contract::RemoteErrorIdentity;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ClientRequestStatus {
     InProgress,
@@ -98,7 +98,7 @@ pub(crate) struct ClientDiagnosticQuery {
     pub page_no: u64,
     pub page_size: u64,
     pub keyword: Option<String>,
-    pub status: Option<String>,
+    pub status: Option<ClientRequestStatus>,
     pub endpoint: Option<String>,
     pub local_key_id: Option<String>,
     pub started_from: Option<u64>,

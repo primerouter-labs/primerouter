@@ -1,3 +1,4 @@
+use crate::domain::moderation_config::ModerationAction;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -36,7 +37,7 @@ pub(crate) struct UpstreamSignalRule {
     pub(crate) kind: UpstreamSignalKind,
     pub(crate) pattern: String,
     pub(crate) category: String,
-    pub(crate) action: String,
+    pub(crate) action: ModerationAction,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -61,7 +62,7 @@ impl UpstreamSignalRule {
             && self.pattern.chars().count() <= 1000
             && !self.category.trim().is_empty()
             && self.category.chars().count() <= 64
-            && matches!(self.action.as_str(), "SUSPEND" | "FLAG")
+            && self.action.is_upstream_signal_action()
     }
 
     pub(crate) fn matches(&self, observation: &SignalObservation) -> bool {

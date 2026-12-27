@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub const AGENT_RECONNECT_INITIAL_DELAY: Duration = Duration::from_secs(2);
@@ -13,8 +14,9 @@ pub struct PartnerUpstreamConnectTarget {
     pub target_port: u32,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PartnerInstanceAccess {
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PartnerInstanceAccess {
     Checking,
     Available,
     Unavailable,

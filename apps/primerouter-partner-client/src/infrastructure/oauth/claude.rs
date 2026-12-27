@@ -104,11 +104,10 @@ pub fn exchange_claude_code(
         id_token: None,
         account_id: Some(account_id),
         auth_mode: if is_setup_token {
-            "claudeSetupToken"
+            primerouter_trust::PartnerCredentialAuthMode::ClaudeSetupToken
         } else {
-            "claudeOAuth"
-        }
-        .to_string(),
+            primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth
+        },
         cpa_provider: None,
         cpa_auth_json: None,
         organization_id,

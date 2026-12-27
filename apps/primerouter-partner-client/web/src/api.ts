@@ -1,6 +1,115 @@
 import { webErrorStatus, type FailureRecord, type RemoteErrorIdentity } from "./i18n/generated/resolve-error";
 import browserStatuses from "./browser-statuses.json";
 import type { ErrorParameters } from "./i18n/generated/resolve-error";
+import {
+  ACCOUNT_COMMAND_PHASE,
+  TRUST_RELEASE_HISTORY_KIND,
+  type AccountCommandPhase,
+  type AccountCommandType,
+  type AccountConnectionTestMode,
+  type AccountConnectionTestStatus,
+  type AccountEgressSource,
+  type AccountMaintenanceProbeStatus,
+  type AccountProblemImpact,
+  type AccountProblemKind,
+  type AccountProblemRecovery,
+  type AccountProblemScopeType,
+  type AccountPurpose,
+  type AccountRecovery,
+  type AuthorizationState,
+  type AvailabilityState,
+  type ChannelTypeCode,
+  type ClientCleanupStatus,
+  type ClientProduct,
+  type ConcurrencyState,
+  type CredentialKind,
+  type CredentialState,
+  type DeploymentState,
+  type KiroAuthMethod,
+  type LifecycleRowIntent,
+  type LifecycleSummaryPhase,
+  type LocalAccountIntent,
+  type MaintenanceOwner,
+  type ModelCapabilityStatus,
+  type NetworkRouteCircuitState,
+  type NetworkRouteTransport,
+  type PartnerAccountCircuitState,
+  type PartnerAccountEventStatus,
+  type PartnerAccountEventType,
+  type PartnerAccountKeyType,
+  type PartnerCredentialAuthMode,
+  type PartnerCredentialRefreshOwner,
+  type PartnerInstanceAccess,
+  type PartnerProxyFallbackMode,
+  type PartnerProxyProbeStatus,
+  type PartnerProxyProtocol,
+  type PartnerProxyQualityStatus,
+  type QuotaState,
+  type QuotaWindowObservationStatus,
+  type QuotaWindowScopeType,
+  type RateLimitState,
+  type RegistrationState,
+  type ServingReasonDimension,
+  type ServingReasonEffect,
+  type ServingReasonSource,
+  type ServingState,
+  type TeeTrustMode,
+  type TeeTrustProfileState,
+  type TrustReleaseHistoryKind,
+  type TrustReleaseStatus,
+  type WorkerCredentialStatus,
+  type WorkerRuntimeState,
+  type WorkerRuntimeStatus,
+} from "./constants/domain";
+
+export type {
+  AccountCommandPhase,
+  AccountCommandType,
+  AccountConnectionTestMode,
+  AccountConnectionTestStatus,
+  AccountEgressSource,
+  AccountMaintenanceProbeStatus,
+  AccountProblemImpact,
+  AccountProblemKind,
+  AccountProblemRecovery,
+  AccountProblemScopeType,
+  AccountPurpose,
+  AccountRecovery,
+  ChannelTypeCode,
+  ClientCleanupStatus,
+  ClientProduct,
+  CredentialKind,
+  KiroAuthMethod,
+  LifecycleRowIntent,
+  LifecycleSummaryPhase,
+  LocalAccountIntent,
+  ModelCapabilityStatus,
+  NetworkRouteCircuitState,
+  NetworkRouteTransport,
+  PartnerAccountCircuitState,
+  PartnerAccountEventStatus,
+  PartnerAccountEventType,
+  PartnerAccountKeyType,
+  PartnerCredentialAuthMode,
+  PartnerCredentialRefreshOwner,
+  PartnerInstanceAccess,
+  PartnerProxyFallbackMode,
+  PartnerProxyProbeStatus,
+  PartnerProxyProtocol,
+  PartnerProxyQualityStatus,
+  QuotaWindowObservationStatus,
+  QuotaWindowScopeType,
+  ServingReasonDimension,
+  ServingReasonEffect,
+  ServingReasonSource,
+  ServingState,
+  TeeTrustMode,
+  TeeTrustProfileState,
+  TrustReleaseHistoryKind,
+  TrustReleaseStatus,
+  WorkerCredentialStatus,
+  WorkerRuntimeStatus,
+};
 
 type ApiSuccessResponse<T> = { bizCode: number; success: true; message: string; data: T };
 type ApiFailureResponse = { success: false; failure: FailureRecord; remoteError?: RemoteErrorIdentity };
@@ -37,7 +146,7 @@ export type PartnerWebStatus = {
 export type ClientUpdateSnapshot = {
   autoUpdateEnabled: boolean;
   build: {
-    product: "USER_CLIENT" | "PARTNER_CLIENT";
+    product: ClientProduct;
     distributionKind: "SOURCE_BUILD" | "STANDALONE" | "DESKTOP" | "DOCKER_COMPOSE";
     version: string;
     targetOs: string;
@@ -76,8 +185,6 @@ export type PartnerSessionView = {
   };
 };
 
-export type TeeTrustMode = "trustRegistryAll" | "manualAllowlist";
-
 export type TeeTrustPolicy = {
   mode: TeeTrustMode;
   trustedProfileIds: string[];
@@ -100,7 +207,7 @@ export type TeeTrustProfile = {
   gitCommit?: string | null;
   claimCount: number;
   claims: TeeTrustClaim[];
-  state: "trusted" | "blocked" | "untrusted";
+  state: TeeTrustProfileState;
 };
 
 export type TeeTrustClaim = {
@@ -120,7 +227,7 @@ export type CpaRuntimeStatus = {
   previousObservedBinarySha256: string | null;
   hotSwapDetected: boolean;
   lastObservedAtUnix: number | null;
-  state: "trusted" | "blocked" | "untrusted" | null;
+  state: TeeTrustProfileState | null;
 };
 
 export type TeeReleaseHistoryEntry = {
@@ -130,7 +237,7 @@ export type TeeReleaseHistoryEntry = {
   gitCommit: string;
   bundleSha256: string;
   registrySha256: string;
-  status: string;
+  status: TrustReleaseStatus;
   issuedAtUnixMillis: number;
   publishedAtUnixMillis: number | null;
 };
@@ -140,24 +247,23 @@ export type CpaReleaseHistoryEntry = {
   version: string;
   gitCommit: string;
   binarySha256: string;
-  status: string;
+  status: TrustReleaseStatus;
   activatedAtUnixMillis: number | null;
   createdAtUnixMillis: number;
-  state: "trusted" | "blocked" | "untrusted" | null;
+  state: TeeTrustProfileState | null;
 };
 
-export type TrustReleaseHistoryKind = "all" | "tee" | "cpa";
 export type TrustReleaseHistoryStatusFilter = "" | "ACTIVE" | "RETIRED";
 
 export type TrustReleaseHistoryPageItem = {
-  kind: "tee" | "cpa" | string;
+  kind: TrustReleaseHistoryKind;
   releaseId: string;
   version: string;
   releaseSequence: number | null;
   gitCommit: string | null;
   digest: string;
   registrySha256: string | null;
-  status: string;
+  status: TrustReleaseStatus;
   timestampUnixMillis: number;
   issuedAtUnixMillis: number | null;
   publishedAtUnixMillis: number | null;
@@ -215,7 +321,7 @@ export type PartnerCredentialRequest = AccountEgress & {
   refreshToken?: string;
   idToken?: string;
   accountId?: string;
-  authMode?: string;
+  authMode?: PartnerCredentialAuthMode;
   cpaProvider?: string;
   cpaAuthJson?: string;
   accessTokenExpiresAtUnix?: number;
@@ -287,14 +393,14 @@ export type LlmProviderChannelView = {
   channelId: string;
   llmProviderCode: string;
   channelTypeId: string;
-  channelTypeCode: "API_KEY" | "SUBSCRIPTION";
+  channelTypeCode: ChannelTypeCode;
   channelTypeDisplayName: string;
   channelCode: string;
   displayName: string;
   status: string;
   sortOrder: number;
   plans: LlmProviderChannelPlanView[];
-  credentialAuthModes: string[];
+  credentialAuthModes: PartnerCredentialAuthMode[];
   allowedUpstreamDomains?: string[];
 };
 
@@ -309,12 +415,12 @@ export type OAuthAccountView = {
   egressSource: AccountEgressSource | null;
   localLogin: { provider: LocalLoginProvider; enabled: boolean; status: string } | null;
   takeoverPending: boolean;
-  refreshOwner: "worker" | "officialClient";
+  refreshOwner: PartnerCredentialRefreshOwner;
   localAccountId: string;
   accountKey: string;
-  desiredIntent: "LOCAL_ONLY" | "ACTIVE" | "DELETE_REQUESTED";
+  desiredIntent: LocalAccountIntent;
   llmProviderCode: string;
-  accountPurpose: string;
+  accountPurpose: AccountPurpose;
   orgId?: string | null;
   customChannelId?: string | null;
   moderationModel: string | null;
@@ -324,9 +430,9 @@ export type OAuthAccountView = {
   label: string;
   email: string | null;
   accountId: string | null;
-  credentialKind: string;
+  credentialKind: CredentialKind;
   credentialHint: string | null;
-  authMode: string | null;
+  authMode: PartnerCredentialAuthMode | null;
   refreshTokenPresent: boolean;
   idTokenPresent: boolean;
   accessTokenPresent: boolean;
@@ -339,13 +445,11 @@ export type OAuthAccountView = {
   runtimeConfigRevisionId: string;
   tokenRevision: number;
   credentialIdentity: string;
-  credentialIdentityType: string;
+  credentialIdentityType: PartnerAccountKeyType;
   proxy: PartnerProxyConfig | null;
   allowedUpstreamDomains?: string[];
   allowedUpstreamDomainsExact?: boolean;
 };
-
-export type PartnerProxyProtocol = "http" | "https" | "socks5" | "socks5h";
 
 export type PartnerProxyConfig = {
   proxyId: string;
@@ -356,7 +460,7 @@ export type PartnerProxyConfig = {
   username: string | null;
   password?: string | null;
   expiresAtUnix: number | null;
-  fallbackMode: "none" | "direct" | "proxy";
+  fallbackMode: PartnerProxyFallbackMode;
   fallbackProxy?: PartnerProxyConfig | null;
 };
 
@@ -365,7 +469,7 @@ export type PartnerProxyView = PartnerProxyConfig & {
   passwordConfigured: boolean;
   accountCount: number;
   enabled: boolean;
-  probeStatus: "untested" | "success" | "failed";
+  probeStatus: PartnerProxyProbeStatus;
   observedExitIp: string | null;
   country: string | null;
   countryCode: string | null;
@@ -377,7 +481,7 @@ export type PartnerProxyView = PartnerProxyConfig & {
   expiryWarnDays: number;
   fallbackProxyId: string | null;
   fallbackProxyName: string | null;
-  qualityStatus: "healthy" | "warning" | "failed" | "challenge" | null;
+  qualityStatus: PartnerProxyQualityStatus | null;
   qualitySummary: string | null;
   qualityCheckedAtUnix: number | null;
   qualityItems: PartnerProxyQualityItem[];
@@ -409,7 +513,7 @@ export type PartnerProxyQualityItem = {
 
 export type PartnerProxyQualityReport = {
   proxyId: string;
-  status: "healthy" | "warning" | "failed" | "challenge";
+  status: PartnerProxyQualityStatus;
   summary: string;
   observedExitIp: string | null;
   country: string | null;
@@ -444,7 +548,7 @@ export type PartnerProxyDataItem = {
   enabled: boolean;
   expiresAtUnix: number | null;
   expiryWarnDays: number;
-  fallbackMode: "none" | "direct" | "proxy";
+  fallbackMode: PartnerProxyFallbackMode;
   fallbackProxyId: string | null;
 };
 
@@ -486,7 +590,7 @@ export type PartnerProxyBatchUpdateRequest = {
   setExpiresAt?: boolean;
   expiresAtUnix?: number | null;
   expiryWarnDays?: number;
-  fallbackMode?: "none" | "direct" | "proxy";
+  fallbackMode?: PartnerProxyFallbackMode;
   fallbackProxyId?: string | null;
 };
 
@@ -500,7 +604,7 @@ export type PartnerProxyUrlView = {
 };
 
 export type PartnerLlmAccountCircuitView = {
-  state: string;
+  state: PartnerAccountCircuitState;
   available: boolean;
   errorCode: string | null;
   failureCount: number;
@@ -510,7 +614,7 @@ export type PartnerLlmAccountCircuitView = {
 };
 
 export type PartnerLlmAccountServingView = {
-  state: "READY" | "PENDING" | "BLOCKED";
+  state: ServingState;
   routingEffective: boolean;
   primaryReason: PartnerLlmAccountServingReason | null;
   blockers: PartnerLlmAccountServingReason[];
@@ -520,9 +624,9 @@ export type PartnerLlmAccountServingView = {
 
 export type PartnerLlmAccountServingReason = {
   code: string;
-  dimension: "REGISTRATION" | "ROUTING_POLICY" | "AUTHORIZATION" | "PARTNER_RUNTIME" | "WORKER_RUNTIME" | "WORKER_BINDING" | "PROBE" | "EGRESS" | "QUOTA" | "RATE_LIMIT" | "CONCURRENCY" | "CIRCUIT" | "ROUTE_SCOPE";
-  source: "ERROR_EVENT" | "RUNTIME_FACT" | "INCONSISTENT_STATE";
-  effect: "BLOCK" | "PENDING" | "WARNING";
+  dimension: ServingReasonDimension;
+  source: ServingReasonSource;
+  effect: ServingReasonEffect;
   evidence: PartnerLlmAccountProblem | null;
 };
 
@@ -545,13 +649,13 @@ export type PartnerLlmAccountStatusSnapshotView = {
 };
 
 export type PartnerLlmAccountProblem = {
-  scopeType: "ACCOUNT" | "MODEL" | "MODEL_FAMILY" | "CAPABILITY" | "MODEL_CAPABILITY";
+  scopeType: AccountProblemScopeType;
   scopeKey: string | null;
-  impact: string;
-  recovery: string;
+  impact: AccountProblemImpact;
+  recovery: AccountProblemRecovery;
   eventId: string;
   operationType: string;
-  kind: string;
+  kind: AccountProblemKind;
   model: string | null;
   errorCode: string;
   bizCode: number | null;
@@ -590,10 +694,10 @@ export type PartnerLlmAccountSubscriptionQuotaWindowStatusView = {
   usedPercent: string | number | null;
   remainingPercent: string | number | null;
   resetAt: string | null;
-  status: string | null;
+  status: QuotaWindowObservationStatus | null;
   thresholdExceeded: boolean | null;
   reservePercent: string | number | null;
-  scopeType: "ACCOUNT" | "MODEL" | "SURFACE" | "MODEL_SURFACE" | "MODEL_GROUP";
+  scopeType: QuotaWindowScopeType;
   scopeModelId: string | null;
   scopeModelName: string | null;
   scopeSurface: string | null;
@@ -626,7 +730,7 @@ export type ModelEffortVariant = {
 export type PartnerLlmAccountModelCapabilityView = {
   model: string;
   displayName: string;
-  status: "DISCOVERED" | "VERIFIED_AVAILABLE" | "RESTRICTED" | "UNAVAILABLE";
+  status: ModelCapabilityStatus;
   errorCode: string | null;
   reason: string | null;
   lastVerifiedAt: string | null;
@@ -655,15 +759,15 @@ export type PartnerLlmAccountRemoteView = {
   channelId: string;
   channelCode: string;
   channelName?: string | null;
-  channelTypeCode?: string | null;
+  channelTypeCode?: ChannelTypeCode | null;
   channelTypeDisplayName?: string | null;
   upstreamAccountId: string;
   partnerLlmAccountKey: string;
-  partnerLlmAccountKeyType: string;
-  credentialAuthMode: string;
-  refreshOwner: "worker" | "officialClient";
+  partnerLlmAccountKeyType: PartnerAccountKeyType;
+  credentialAuthMode: PartnerCredentialAuthMode;
+  refreshOwner: PartnerCredentialRefreshOwner;
   estimatedOAuthRefreshAt: string | null;
-  accountPurpose: string;
+  accountPurpose: AccountPurpose;
   orgId?: string | null;
   customChannelId?: string | null;
   moderationModel: string | null;
@@ -712,9 +816,9 @@ export type PartnerLlmAccountRemoteView = {
   tokenRevision: number;
   registrationStatus: string;
   bindingStatus: string | null;
-  workerCredentialStatus: "LOADED" | "UNCONFIRMED" | "MISSING" | "PENDING" | "SUPERSEDED" | "DELETE_PENDING" | "REMOVED";
+  workerCredentialStatus: WorkerCredentialStatus;
   attestedWorkerGeneration: number | null;
-  workerRuntimeStatus: "ONLINE" | "OFFLINE" | "GENERATION_STALE" | null;
+  workerRuntimeStatus: WorkerRuntimeStatus | null;
   workerRuntimeGeneration: number | null;
   plaintextVisible: boolean;
   createdAt: string;
@@ -723,7 +827,7 @@ export type PartnerLlmAccountRemoteView = {
 };
 
 export type PartnerLlmAccountDeletionView = {
-  clientCleanupStatus: "PENDING" | "ACKED" | "REJECTED";
+  clientCleanupStatus: ClientCleanupStatus;
   workerCleanupPending: boolean;
   attemptCount: number;
   operationId: string;
@@ -734,7 +838,7 @@ export type PartnerLlmAccountDeletionView = {
 };
 
 export type PartnerLlmAccountMaintenanceView = {
-  probeStatus: "READY" | "RUNNING" | "FAILED";
+  probeStatus: AccountMaintenanceProbeStatus;
   errorCode: string | null;
   bizCode: number | null;
   httpCode: number | null;
@@ -761,59 +865,59 @@ export type PartnerLlmAccountLifecycleView = {
   channelCode: string | null;
   upstreamAccountId: string | null;
   remoteFactsCurrent: boolean;
-  maintenanceOwner: "THIS_CLIENT" | "OTHER_CLIENT";
-  intent: "LOCAL_ONLY" | "ACTIVE" | "DELETE_REQUESTED" | "REMOTE_ONLY";
+  maintenanceOwner: MaintenanceOwner;
+  intent: LifecycleRowIntent;
   credential: {
-    state: "PRESENT" | "ABSENT" | "REAUTHORIZATION_REQUIRED";
-    kind: string | null;
+    state: CredentialState;
+    kind: CredentialKind | null;
     runtimeConfigRevision: number | null;
     runtimeConfigRevisionId: string | null;
     tokenRevision: number | null;
   };
   registration: {
-    state: "UNREGISTERED" | "ACTIVE" | "DELETE_PENDING" | "DELETED";
+    state: RegistrationState;
     credentialRegistrationId: string | null;
     runtimeConfigRevision: number | null;
   };
   deployment: {
-    state: "NOT_REQUESTED" | "LOADED" | "STALE" | "PENDING" | "MISSING" | "SUPERSEDED" | "DELETE_PENDING" | "REMOVED";
+    state: DeploymentState;
     bindingId: string | null;
     attestedWorkerGeneration: number | null;
     reasons: PartnerLlmAccountServingReason[];
   };
   authorization: {
-    state: "PENDING_CHECK" | "OK" | "REFRESHING" | "ACCESS_BLOCKED" | "AUTH_ERROR";
+    state: AuthorizationState;
     observedAt: string | null;
     reasonCode: string | null;
     reasons: PartnerLlmAccountServingReason[];
   };
   quota: {
-    state: "PENDING_CHECK" | "OK" | "EXHAUSTED" | "NOT_APPLICABLE" | "UNAVAILABLE";
+    state: QuotaState;
     observedAt: string | null;
     reasons: PartnerLlmAccountServingReason[];
   };
   rateLimit: {
-    state: "PENDING_CHECK" | "OK" | "RATE_LIMITED" | "UNAVAILABLE";
+    state: RateLimitState;
     observedAt: string | null;
     reasons: PartnerLlmAccountServingReason[];
   };
   concurrency: {
-    state: "PENDING_CHECK" | "OK" | "LIMITED" | "UNAVAILABLE";
+    state: ConcurrencyState;
     observedAt: string | null;
     reasons: PartnerLlmAccountServingReason[];
   };
   workerRuntime: {
-    state: "UNOBSERVED" | "ONLINE" | "OFFLINE" | "GENERATION_STALE";
+    state: WorkerRuntimeState;
     generation: number | null;
     reasons: PartnerLlmAccountServingReason[];
   };
   availability: {
-    state: "UNREGISTERED" | "READY" | "PENDING" | "BLOCKED";
+    state: AvailabilityState;
     effective: boolean;
     evaluatedAt: string | null;
   };
   summary: {
-    phase: "LOCAL_ONLY" | "DELETING" | "READY" | "PENDING" | "ACTION_REQUIRED" | "BLOCKED";
+    phase: LifecycleSummaryPhase;
     code: string;
     message: string | null;
     recovery: AccountRecovery;
@@ -886,16 +990,16 @@ export type PartnerLlmAccountConnectionTestModel = {
 export type PartnerLlmAccountConnectionTestOptions = {
   providerCode: string;
   models: PartnerLlmAccountConnectionTestModel[];
-  modes: string[];
+  modes: AccountConnectionTestMode[];
   defaultModel: string;
-  defaultMode: string;
+  defaultMode: AccountConnectionTestMode;
 };
 
 export type PartnerLlmAccountConnectionTestResult = {
   successful: boolean;
-  status: string;
+  status: AccountConnectionTestStatus;
   model: string;
-  apiMode: string;
+  apiMode: AccountConnectionTestMode;
   latencyMillis: number;
   firstContentLatencyMillis: number;
   pingLatencyMillis: number | null;
@@ -932,9 +1036,9 @@ export type PartnerLlmAccountErrorEvent = {
   routeAttemptId: string | null;
   attemptNo: number | null;
   model: string | null;
-  problemKind: "AUTH" | "ACCESS" | "IDENTITY_VERIFICATION" | "UNCLASSIFIED" | "AUTH_REFRESH" | "QUOTA" | "RATE_LIMIT" | "CONCURRENCY" | "ROUTE" | "MODEL" | "OPERATION";
-  impact: "CREDENTIAL" | "ACCOUNT_ACCESS" | "ACCOUNT_CAPACITY" | "EGRESS_ROUTE" | "MODEL" | "OPERATION";
-  recovery: "REAUTHORIZE" | "REFRESH_TOKEN" | "VERIFY_QUOTA" | "VERIFY_RATE_LIMIT" | "VERIFY_CONCURRENCY" | "VERIFY_ROUTE" | "VERIFY_MODEL" | "VERIFY_OPERATION";
+  problemKind: AccountProblemKind;
+  impact: AccountProblemImpact;
+  recovery: AccountProblemRecovery;
   errorCode: string;
   bizCode: number | null;
   httpCode: number | null;
@@ -970,8 +1074,6 @@ export type PartnerLlmAccountErrorEventQuery = {
   recovered?: boolean;
 };
 
-export type AccountRecovery = "none" | "timer" | "workerOnline" | "runtimeSession" | "relayReconciliation" | "policyChange" | "partnerAuthentication" | "reauthorize" | "replaceCredential" | "clientUpdate" | "operatorIntervention";
-
 export type AccountRoutingResult = Pick<PartnerLlmAccountRemoteView,
   "routingPolicyEnabled" | "publicRouteEnabled" | "routingMinimumOnlineSeconds" | "routingDisableAllowedAt" | "routingEffective">;
 
@@ -979,13 +1081,13 @@ export type AccountCommandView = {
   commandId: string;
   routingResult: AccountRoutingResult | null;
   targetWorkerName?: string | null;
-  commandType: "ENSURE_DEPLOYED" | "DELETE_ACCOUNT" | "SYNC_CONFIGURATION" | "TEE_ROLLOUT";
+  commandType: AccountCommandType;
   accountKey: string | null;
   credentialRegistrationId: string | null;
   runtimeConfigRevision: number | null;
   runtimeConfigRevisionId: string | null;
   tokenRevision: number | null;
-  phase: "queued" | "running" | "waiting" | "succeeded" | "superseded" | "cancelled" | "terminal";
+  phase: AccountCommandPhase;
   recovery: AccountRecovery;
   attemptCount: number;
   nextAttemptAt: number | null;
@@ -1012,14 +1114,14 @@ export type PartnerLlmAccountLifecycleUpdate = {
 export type PartnerLlmAccountEventView = {
   lifecycleUpdate?: PartnerLlmAccountLifecycleUpdate;
   eventId: string;
-  eventType: string;
+  eventType: PartnerAccountEventType | (string & {});
   requestId: string | null;
   accountId: string;
   llmProviderId: string;
   partnerLlmAccountKey: string;
   accountTier: string | null;
   accountEmail: string | null;
-  status: string;
+  status: PartnerAccountEventStatus | (string & {});
   errorCode: string | null;
   failureReason: string | null;
   observedAt: string;
@@ -1028,8 +1130,6 @@ export type PartnerLlmAccountEventView = {
 export function getPartnerWebStatus() {
   return apiGet<PartnerWebStatus>("/status");
 }
-
-export type PartnerInstanceAccess = "checking" | "available" | "unavailable" | "disabled" | "rechecking" | "unauthorized";
 
 export async function recheckPartnerInstanceAccess() {
   await apiPost<null>("/instance-access/recheck", {});
@@ -1156,8 +1256,6 @@ export type PartnerAccountConnectionMetrics = {
   targetPort: number | null;
 };
 
-export type AccountEgressSource = "ATTESTED_WORKER" | "PARTNER_CLIENT" | "PROXY" | "PARTNER_PROXY";
-
 export function configurePartnerAccountEgress(accountKey: string, egressSource: AccountEgressSource, proxyId: string | null) {
   return apiPost<unknown>(`/partner-llm-accounts/${encodeURIComponent(accountKey)}/egress`, { egressSource, proxyId });
 }
@@ -1273,7 +1371,7 @@ export type KiroCredentialImportRequest = AccountEgress & {
   startUrl?: string;
   clientId?: string;
   clientSecret?: string;
-  authMethod?: string;
+  authMethod?: KiroAuthMethod;
   label?: string;
   replacesAccountKey?: string;
   replacesRegistrationId?: string;
@@ -1364,9 +1462,14 @@ function waitForAccountConfiguration(commandId: string): Promise<AccountCommandV
         if (finished) return;
         const command = await apiGet<AccountCommandView>(`/account-commands/${encodeURIComponent(commandId)}`);
         if (finished) return;
-        if (command.phase === "succeeded") {
+        if (command.phase === ACCOUNT_COMMAND_PHASE.SUCCEEDED) {
           succeed(command);
-        } else if (["waiting", "terminal", "superseded", "cancelled"].includes(command.phase)) {
+        } else if (
+          command.phase === ACCOUNT_COMMAND_PHASE.WAITING
+          || command.phase === ACCOUNT_COMMAND_PHASE.TERMINAL
+          || command.phase === ACCOUNT_COMMAND_PHASE.SUPERSEDED
+          || command.phase === ACCOUNT_COMMAND_PHASE.CANCELLED
+        ) {
           const history = command.operationHistory;
           const failure = history.attempts.find(attempt => attempt.attemptId === history.currentFailureAttemptId)?.failure;
           fail(failure ? new PartnerWebApiError(failure, failure.identity.httpCode)
@@ -1724,7 +1827,7 @@ export function teeTrustStatus() {
 
 export function teeTrustReleaseHistory(query: TrustReleaseHistoryQuery = {}) {
   const search = new URLSearchParams();
-  search.set("kind", query.kind ?? "all");
+  search.set("kind", query.kind ?? TRUST_RELEASE_HISTORY_KIND.ALL);
   if (query.status) search.set("status", query.status);
   search.set("pageNo", String(query.pageNo ?? 1));
   search.set("pageSize", String(query.pageSize ?? 20));
@@ -1940,8 +2043,8 @@ export type NetworkRouteView = {
   partnerInstanceId: string;
   subjectType: "PARTNER" | "PROXY";
   target: string;
-  transport: "HTTP" | "WS";
-  state: "CLOSED" | "OPEN" | "HALF_OPEN";
+  transport: NetworkRouteTransport;
+  state: NetworkRouteCircuitState;
   healthEpoch: number;
   score: number | null;
   effectiveSamples: number;

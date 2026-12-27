@@ -4,14 +4,15 @@ use crate::domain::credential_key::{
     partner_llm_account_key, upstream_account_id_from_request,
 };
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult};
+use crate::domain::oauth_account::RuntimeConfigRevisionAction;
 use crate::domain::option_text::non_empty_optional;
 use crate::domain::partner_context::PartnerClientContext;
 use crate::domain::partner_llm_account::{
     LlmProviderChannelResponse, PartnerCredentialRegistrationPreparationResponse,
 };
-use crate::domain::provisioning::{
-    auth_mode_from_request, auth_mode_wire_name, channel_code_from_request,
-};
+use crate::domain::provisioning::{auth_mode_from_request, channel_code_from_request};
+use primerouter_core::account::{AccountPurpose, PartnerAccountKeyType};
+use primerouter_trust::PartnerCredentialAuthMode;
 use crate::infrastructure::coordination::store::AccountCommandStore;
 use crate::infrastructure::credential::{OAuthAccountStore, embedded_partner_client_error};
 use crate::infrastructure::credential_sync::load_or_create_partner_credential_sync_key;
@@ -123,7 +124,7 @@ fn provision_partner_credential_inner(
             )
         })?;
     let auth_mode = auth_mode_from_request(request.auth_mode.as_deref())?;
-    request.auth_mode = Some(auth_mode_wire_name(auth_mode).to_string());
+    request.auth_mode = Some(auth_mode.as_wire_name().to_string());
     normalize_request_expiry(&mut request, unix_now())?;
     let upstream_account_id = upstream_account_id_from_request(&request)?;
     let channel = channel_from_request(config, &llm_provider_code, &request)?;
@@ -257,25 +258,24 @@ fn provision_partner_credential_inner(
     trace.advance("PREPARE_REGISTRATION");
     let preparation_request = PreparePartnerCredentialRegistrationRequest {
         local_installation: upload_credential.local_installation.clone(),
-        account_purpose: (request.moderation || purpose_transition).then(|| {
+        account_purpose: (request.moderation || purpose_transition).then_some(
             if request.moderation {
-                "MODERATION"
+                AccountPurpose::Moderation
             } else {
-                "STANDARD"
-            }
-            .to_string()
-        }),
+                AccountPurpose::Standard
+            },
+        ),
         target_worker_name: target_worker_name.map(str::to_owned),
         partner_instance_id: config.client_instance_id.clone(),
         channel_id: channel.channel_id.clone(),
         partner_llm_account_key: credential_identity.clone(),
-        partner_llm_account_key_type: credential_identity_type.clone(),
-        credential_auth_mode: auth_mode_wire_name(auth_mode).to_string(),
+        partner_llm_account_key_type: credential_identity_type,
+        credential_auth_mode: auth_mode,
         refresh_owner: request.refresh_owner,
         configured_egress_source: egress_source,
         account_display_name: account_display_name.clone(),
         credential_registration_id: local_account.credential_registration_id.clone(),
-        runtime_config_revision_action: local_account.runtime_config_revision_action.clone(),
+        runtime_config_revision_action: local_account.runtime_config_revision_action,
         runtime_config_revision: local_account.runtime_config_revision,
         token_revision: local_account.token_revision,
         expected_runtime_config_revision: expected_runtime_config_revision(&local_account),
@@ -497,7 +497,7 @@ fn provision_partner_credential_inner(
             command_store
                 .enqueue_account_configuration_intent(
                     &preparation.credential_registration_id,
-                    "STANDARD",
+                    AccountPurpose::Standard,
                     false,
                     public_route_enabled,
                     &request.label,
@@ -671,17 +671,17 @@ struct PreparePartnerCredentialRegistrationRequest {
     configured_egress_source: primerouter_trust::PartnerAccountEgressSource,
     refresh_owner: primerouter_trust::PartnerCredentialRefreshOwner,
     #[serde(skip_serializing_if = "Option::is_none")]
-    account_purpose: Option<String>,
+    account_purpose: Option<AccountPurpose>,
     target_worker_name: Option<String>,
     partner_instance_id: String,
     channel_id: String,
     partner_llm_account_key: String,
-    partner_llm_account_key_type: String,
-    credential_auth_mode: String,
+    partner_llm_account_key_type: PartnerAccountKeyType,
+    credential_auth_mode: PartnerCredentialAuthMode,
     account_display_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     credential_registration_id: Option<String>,
-    runtime_config_revision_action: String,
+    runtime_config_revision_action: RuntimeConfigRevisionAction,
     runtime_config_revision: u64,
     token_revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -699,17 +699,14 @@ struct PreparePartnerCredentialRegistrationRequest {
 fn expected_runtime_config_revision(
     account: &crate::domain::oauth_account::StoredOAuthAccount,
 ) -> Option<u64> {
-    match account
-        .runtime_config_revision_action
-        .trim()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "register" => None,
-        "rotate" | "egress_change" | "takeover" => {
+    match account.runtime_config_revision_action {
+        RuntimeConfigRevisionAction::Register => None,
+        RuntimeConfigRevisionAction::Rotate
+        | RuntimeConfigRevisionAction::EgressChange
+        | RuntimeConfigRevisionAction::Takeover => {
             Some(account.runtime_config_revision.max(2).saturating_sub(1))
         }
-        _ => Some(account.runtime_config_revision),
+        RuntimeConfigRevisionAction::Restore => Some(account.runtime_config_revision),
     }
 }
 
@@ -831,7 +828,7 @@ fn channel_from_request(
     if !channel
         .credential_auth_modes
         .iter()
-        .any(|mode| mode == auth_mode_wire_name(auth_mode))
+        .any(|mode| mode == auth_mode.as_wire_name())
     {
         return Err(PartnerClientError::new(
             PartnerClientApiStatus::CredentialAuthModeUnsupported,

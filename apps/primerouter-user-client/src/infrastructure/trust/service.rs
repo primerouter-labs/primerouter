@@ -98,7 +98,9 @@ pub(crate) fn prepare_realtime_route_grpc(
                 .unwrap_or("")
                 .to_string(),
             route_scopes: Vec::new(),
-            route_selection_mode: "SMART".to_string(),
+            route_selection_mode: primerouter_core::relay::RouteSelectionMode::Smart
+                .as_str()
+                .to_string(),
             reasoning_effort: request.reasoning_effort.clone().unwrap_or_default(),
             reasoning_intent_json: request
                 .reasoning_intent
@@ -213,8 +215,11 @@ pub(crate) fn load_release_history_page_grpc(
             })?;
             let mut client = UserRealtimeServiceClient::new(tracked.channel);
             let mut grpc_request = Request::new(GetTrustReleaseHistoryPageRequest {
-                kind: query.kind.clone(),
-                status: query.status.clone().unwrap_or_default(),
+                kind: query.kind.as_wire_name().to_string(),
+                status: query
+                    .status
+                    .map(|status| status.as_wire_name().to_string())
+                    .unwrap_or_default(),
                 page_no: query.page_no,
                 page_size: query.page_size,
             });
@@ -250,12 +255,27 @@ pub(crate) fn load_release_history_page_grpc(
                 }
             }
         };
-        Ok(ClientTrustReleaseHistoryPage {
-            items: response
-                .items
-                .into_iter()
-                .map(|item| ClientTrustReleaseHistoryItem {
-                    kind: item.kind,
+        let items = response
+            .items
+            .into_iter()
+            .map(|item| {
+                let kind = crate::domain::trust::TrustReleaseHistoryKind::from_wire_name(&item.kind)
+                    .ok_or_else(|| {
+                        UserClientError::new(
+                            UserClientApiStatus::TeeRegistryInvalid,
+                            format!("unsupported trust release kind `{}`", item.kind),
+                        )
+                    })?;
+                let status =
+                    crate::domain::trust::TrustReleaseStatus::from_wire_name(&item.status)
+                        .ok_or_else(|| {
+                            UserClientError::new(
+                                UserClientApiStatus::TeeRegistryInvalid,
+                                format!("unsupported trust release status `{}`", item.status),
+                            )
+                        })?;
+                Ok(ClientTrustReleaseHistoryItem {
+                    kind,
                     release_id: item.release_id,
                     version: item.version,
                     release_sequence: (item.release_sequence > 0).then_some(item.release_sequence),
@@ -263,14 +283,17 @@ pub(crate) fn load_release_history_page_grpc(
                     digest: item.digest,
                     registry_sha256: (!item.registry_sha256.trim().is_empty())
                         .then_some(item.registry_sha256),
-                    status: item.status,
+                    status,
                     timestamp_unix_millis: item.timestamp_unix_millis,
                     issued_at_unix_millis: (item.issued_at_unix_millis > 0)
                         .then_some(item.issued_at_unix_millis),
                     published_at_unix_millis: (item.published_at_unix_millis > 0)
                         .then_some(item.published_at_unix_millis),
                 })
-                .collect(),
+            })
+            .collect::<UserClientResult<Vec<_>>>()?;
+        Ok(ClientTrustReleaseHistoryPage {
+            items,
             total: response.total,
             page_no: response.page_no,
             page_size: response.page_size,

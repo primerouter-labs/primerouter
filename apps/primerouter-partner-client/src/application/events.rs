@@ -1,12 +1,34 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use primerouter_core::account::AccountPurpose;
+use primerouter_core::relay::{ProbeStage, ProbeStepState};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 use tokio::sync::broadcast;
 
 const ACCOUNT_EVENT_CHANNEL_CAPACITY: usize = 256;
 const ACCOUNT_EVENT_HISTORY_LIMIT: usize = 100;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PartnerAccountEventType {
+    AccountUsed,
+    AccountFailure,
+    StatusReported,
+    CredentialInventoryChanged,
+    EgressObservationUpdated,
+    ProbeProgress,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PartnerAccountEventStatus {
+    Success,
+    Failure,
+    Running,
+    Completed,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,11 +37,11 @@ pub struct PartnerLlmAccountEventView {
     pub account: Option<crate::domain::partner_llm_account::PartnerLlmAccountResponse>,
     #[serde(default)]
     pub deletion: Option<crate::domain::account_deletion::PartnerAccountDeletionFact>,
-    pub account_purpose: String,
+    pub account_purpose: AccountPurpose,
     #[serde(default)]
     pub probe_progress: Option<ProbeProgressView>,
     pub event_id: String,
-    pub event_type: String,
+    pub event_type: PartnerAccountEventType,
     #[serde(default)]
     pub request_id: Option<String>,
     pub account_id: String,
@@ -29,7 +51,7 @@ pub struct PartnerLlmAccountEventView {
     pub account_tier: Option<String>,
     #[serde(default)]
     pub account_email: Option<String>,
-    pub status: String,
+    pub status: PartnerAccountEventStatus,
     pub error_code: Option<String>,
     pub failure_reason: Option<String>,
     pub observed_at: String,
@@ -48,8 +70,8 @@ pub struct ProbeProgressView {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeStepView {
-    pub stage: String,
-    pub state: String,
+    pub stage: ProbeStage,
+    pub state: ProbeStepState,
     pub error_code: Option<String>,
     pub message: Option<String>,
     pub upstream_status_code: Option<u16>,

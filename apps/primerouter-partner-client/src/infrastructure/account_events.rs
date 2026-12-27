@@ -318,7 +318,8 @@ fn handle_event(
             return;
         }
     };
-    let credential_inventory_changed = event.event_type == "CREDENTIAL_INVENTORY_CHANGED";
+    let credential_inventory_changed = event.event_type
+        == crate::application::events::PartnerAccountEventType::CredentialInventoryChanged;
     let worker_generation_changed = credential_inventory_changed
         && event.error_code.as_deref()
             == Some("PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED");

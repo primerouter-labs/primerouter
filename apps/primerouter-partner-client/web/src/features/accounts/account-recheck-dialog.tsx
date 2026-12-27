@@ -8,6 +8,7 @@ import { displayApiErrorMessage, displayErrorIdentity } from "../../domain/partn
 import { servingLabel } from "../../domain/account-lifecycle";
 import type { Translate } from "../../domain/llm-provider";
 import { cn } from "../../lib/utils";
+import { AVAILABILITY_STATE, SERVING_REASON_SOURCE, SERVING_STATE } from "../../constants/domain";
 import { formatUpstreamBody } from "./format-upstream-body";
 import { RecheckItems } from "./recheck-items";
 import { subscribeProbeProgress, subscribeProbeConnection, type ProbeProgress } from "../../domain/probe-progress";
@@ -43,7 +44,7 @@ export function AccountRecheckDialog({ row, t, onClose, onRecheck }: AccountRech
       setProgress(next);
       if (next.completed && next.outcome) {
         inFlightRef.current = false;
-        setStatus(next.outcome === "READY" ? "ready" : next.outcome === "PENDING" ? "pending" : next.outcome === "BLOCKED" ? "blocked" : "failed");
+        setStatus(next.outcome === SERVING_STATE.READY ? "ready" : next.outcome === SERVING_STATE.PENDING ? "pending" : next.outcome === SERVING_STATE.BLOCKED ? "blocked" : "failed");
       }
     });
     setStatus("running");
@@ -54,8 +55,8 @@ export function AccountRecheckDialog({ row, t, onClose, onRecheck }: AccountRech
       if (runNumberRef.current !== runNumber) return;
       if (!next?.remote) throw browserError("PARTNER_WEB_RECHECK_RESULT_UNAVAILABLE");
       setResult(next);
-      setStatus(next.availability.state === "READY"
-        ? "ready" : next.availability.state === "PENDING" ? "pending" : "blocked");
+      setStatus(next.availability.state === AVAILABILITY_STATE.READY
+        ? "ready" : next.availability.state === AVAILABILITY_STATE.PENDING ? "pending" : "blocked");
     } catch (cause) {
       if (runNumberRef.current !== runNumber) return;
       setError(displayApiErrorMessage(cause));
@@ -80,7 +81,7 @@ export function AccountRecheckDialog({ row, t, onClose, onRecheck }: AccountRech
   if (!row?.remote) return null;
   const reason = result?.remote?.serving.primaryReason;
   const evidence = reason?.evidence;
-  const detail = reason?.source === "INCONSISTENT_STATE"
+  const detail = reason?.source === SERVING_REASON_SOURCE.INCONSISTENT_STATE
     ? t("accounts:servingReasonEvidenceMissing")
     : reason ? displayErrorIdentity({ errorCode: reason.code, bizCode: evidence?.bizCode ?? null }) : null;
   const label = {

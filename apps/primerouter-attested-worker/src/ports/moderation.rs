@@ -1,4 +1,8 @@
 use crate::domain::error::AttestedWorkerResult;
+use crate::domain::moderation_config::{
+    ModerationAction, ModerationDecisionSource, ModerationExecutionStatus,
+    ModerationReportExecutionMode,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -15,21 +19,21 @@ pub(crate) struct ModerationResultCommand {
     pub(crate) moderation_decision_id: String,
     pub(crate) actual_calls_json: String,
     pub(crate) upstream_signal_rule_id: String,
-    pub(crate) execution_mode: String,
+    pub(crate) execution_mode: ModerationReportExecutionMode,
     pub(crate) request_id: String,
     pub(crate) execution_id: String,
     pub(crate) policy_version: u64,
     pub(crate) profile_key: String,
     pub(crate) moderation_account_id: String,
     pub(crate) moderation_model: String,
-    pub(crate) execution_status: String,
+    pub(crate) execution_status: ModerationExecutionStatus,
     pub(crate) violated: bool,
     pub(crate) category: Option<String>,
     pub(crate) confidence: Option<f64>,
     pub(crate) reason: Option<String>,
-    pub(crate) action: String,
+    pub(crate) action: ModerationAction,
     pub(crate) evidence_text: Option<String>,
-    pub(crate) decision_source: String,
+    pub(crate) decision_source: ModerationDecisionSource,
     pub(crate) evidence_media_type: String,
     pub(crate) evidence_sha256: Option<String>,
     pub(crate) evidence_start_char: Option<usize>,

@@ -76,7 +76,7 @@ impl PartnerAccountUseCases {
         if !moderation_allowed
             && accounts
                 .iter()
-                .any(|account| account.account_purpose == "MODERATION")
+                .any(|account| account.account_purpose == primerouter_core::account::AccountPurpose::Moderation)
         {
             return Err(request_error(
                 PartnerClientApiStatus::AccountPurposeForbidden,
@@ -89,7 +89,8 @@ impl PartnerAccountUseCases {
                 let mut credential = account.credential;
                 credential.llm_provider_code = Some(account.llm_provider_code);
                 credential.channel_code = account.channel_code;
-                credential.moderation = account.account_purpose == "MODERATION";
+                credential.moderation =
+                    account.account_purpose == primerouter_core::account::AccountPurpose::Moderation;
                 credential.access_token_expires_at_unix =
                     Some(account.access_token_expires_at_unix);
                 // Device bindings and Relay registration state do not travel with credentials.
@@ -693,12 +694,7 @@ impl PartnerAccountUseCases {
             .ok_or_else(|| {
                 request_error(PartnerClientApiStatus::ProxyNotFound, "proxy was not found")
             })?;
-        let protocol = match proxy.protocol {
-            primerouter_trust::PartnerProxyProtocol::Http => "http",
-            primerouter_trust::PartnerProxyProtocol::Https => "https",
-            primerouter_trust::PartnerProxyProtocol::Socks5 => "socks5",
-            primerouter_trust::PartnerProxyProtocol::Socks5h => "socks5h",
-        };
+        let protocol = proxy.protocol.as_wire_name();
         let display_host = if proxy.host.contains(':') && !proxy.host.starts_with('[') {
             format!("[{}]", proxy.host)
         } else {
@@ -798,7 +794,7 @@ impl PartnerAccountUseCases {
                 )
             })?;
             drop(store);
-            if account.desired_intent == "ACTIVE" {
+            if account.desired_intent == crate::domain::oauth_account::LocalAccountIntent::Active {
                 self.coordinator.enqueue_provision(
                     config,
                     &account.account_key,
@@ -1079,7 +1075,9 @@ impl PartnerAccountUseCases {
                     "saved account was not found",
                 )
             })?;
-        if account.desired_intent == "DELETE_REQUESTED" {
+        if account.desired_intent
+            == crate::domain::oauth_account::LocalAccountIntent::DeleteRequested
+        {
             return Err(request_error(
                 PartnerClientApiStatus::CredentialRegistrationDeleting,
                 "egress configuration cannot change while the account is being deleted",
@@ -1154,7 +1152,7 @@ impl PartnerAccountUseCases {
             self.clock.now_unix(),
         )?;
         self.reconcile_desktop_proxies();
-        if account.desired_intent == "ACTIVE" {
+        if account.desired_intent == crate::domain::oauth_account::LocalAccountIntent::Active {
             let command = self.coordinator.enqueue_provision(
                 config,
                 account_key,
@@ -1250,14 +1248,16 @@ impl PartnerAccountUseCases {
             .or(change.local_account_id.clone());
         let explicit_purpose = local_before
             .as_ref()
-            .map(|local| local.account_purpose.as_str())
-            .or(change.account_purpose.as_deref());
+            .map(|local| local.account_purpose)
+            .or(change.account_purpose);
         let purpose = explicit_purpose.unwrap_or(if config.org_id.is_some() {
-            "BYOK"
+            primerouter_core::account::AccountPurpose::Byok
         } else {
-            "STANDARD"
+            primerouter_core::account::AccountPurpose::Standard
         });
-        if purpose == "MODERATION" && !self.relay.moderation_inventory_access(config)? {
+        if purpose == primerouter_core::account::AccountPurpose::Moderation
+            && !self.relay.moderation_inventory_access(config)?
+        {
             return Err(request_error(
                 PartnerClientApiStatus::AccountPurposeInvalid,
                 "moderation inventory is not authorized for this Partner API key",
@@ -1275,7 +1275,11 @@ impl PartnerAccountUseCases {
                                 .moderation_inventory_access(config)
                                 .unwrap_or(false)
                         {
-                            match self.relay.account_projection(config, id, "MODERATION") {
+                            match self.relay.account_projection(
+                                config,
+                                id,
+                                primerouter_core::account::AccountPurpose::Moderation,
+                            ) {
                                 Ok(remote) => Some(remote),
                                 Err(mod_error) if mod_error.http_code() == 404 => None,
                                 Err(mod_error) => return Err(mod_error),
@@ -1418,7 +1422,7 @@ impl PartnerAccountUseCases {
         let row = lifecycle_row_by_registration(&lifecycle, &settings.credential_registration_id)?;
         require_account_action(row, row.actions.edit, AccountAction::Edit)?;
         let mut deployment = None;
-        if let Some(purpose) = settings.account_purpose.as_deref() {
+        if let Some(purpose) = settings.account_purpose {
             let mut store = self.local_accounts.load(config)?;
             let view = store.views()?.into_iter().find(|view| {
                 view.credential_registration_id.as_deref()
@@ -1438,22 +1442,24 @@ impl PartnerAccountUseCases {
                             "this Partner API key cannot change moderation account roles",
                         ));
                     }
-                    let target_worker_name = if purpose == "MODERATION" {
-                        Some(self.require_available_upload_worker(
-                            config,
-                            settings.target_worker_name.as_deref(),
-                        )?)
-                    } else {
-                        if settings.target_worker_name.is_some() {
-                            return Err(request_error(
-                                PartnerClientApiStatus::StandardUploadTargetForbidden,
-                                "standard account upload cannot target a moderation Worker",
-                            ));
-                        }
-                        None
-                    };
+                    let target_worker_name =
+                        if purpose == primerouter_core::account::AccountPurpose::Moderation {
+                            Some(self.require_available_upload_worker(
+                                config,
+                                settings.target_worker_name.as_deref(),
+                            )?)
+                        } else {
+                            if settings.target_worker_name.is_some() {
+                                return Err(request_error(
+                                    PartnerClientApiStatus::StandardUploadTargetForbidden,
+                                    "standard account upload cannot target a moderation Worker",
+                                ));
+                            }
+                            None
+                        };
                     let mut credential = account.credential.clone();
-                    credential.moderation = purpose == "MODERATION";
+                    credential.moderation =
+                        purpose == primerouter_core::account::AccountPurpose::Moderation;
                     let key = store.upsert_from_request(
                         &account.llm_provider_code,
                         credential,
@@ -1471,7 +1477,7 @@ impl PartnerAccountUseCases {
                     deployment = Some((updated.account_key, target_worker_name, true));
                     settings.routing_enabled = false;
                     settings.public_route_enabled = false;
-                } else if purpose == "MODERATION" {
+                } else if purpose == primerouter_core::account::AccountPurpose::Moderation {
                     let target_worker_name = self.require_available_upload_worker(
                         config,
                         settings.target_worker_name.as_deref(),
@@ -1541,7 +1547,7 @@ impl PartnerAccountUseCases {
             config,
             remote,
             PartnerLlmAccountConfigurationUpdate {
-                account_purpose: Some(remote.account_purpose.clone()),
+                account_purpose: Some(remote.account_purpose),
                 credential_registration_id: update.credential_registration_id,
                 routing_enabled: None,
                 public_route_enabled: None,
@@ -1687,7 +1693,7 @@ impl PartnerAccountUseCases {
                     if changes_remote {
                         let remote = row.remote.as_ref().expect("remote target was prevalidated");
                         let update = PartnerLlmAccountConfigurationUpdate {
-                            account_purpose: Some(remote.account_purpose.clone()),
+                            account_purpose: Some(remote.account_purpose),
                             credential_registration_id: remote.credential_registration_id.clone(),
                             routing_enabled: request.routing_enabled,
                             public_route_enabled: request.public_route_enabled,
@@ -1759,7 +1765,7 @@ impl PartnerAccountUseCases {
                 )
             })?;
             require_account_action(row, row.actions.recheck, AccountAction::Recheck)?;
-            let purpose = &row
+            let purpose = row
                 .remote
                 .as_ref()
                 .expect("remote lifecycle row was indexed")
@@ -1796,10 +1802,10 @@ impl PartnerAccountUseCases {
             .collect::<PortResult<Vec<_>>>()?;
         let has_moderation = accounts
             .iter()
-            .any(|account| account.account_purpose == "MODERATION");
+            .any(|account| account.account_purpose == primerouter_core::account::AccountPurpose::Moderation);
         let has_standard = accounts
             .iter()
-            .any(|account| account.account_purpose != "MODERATION");
+            .any(|account| account.account_purpose != primerouter_core::account::AccountPurpose::Moderation);
         if has_moderation && has_standard {
             return Err(request_error(
                 PartnerClientApiStatus::AccountPurposeBatchMixed,
@@ -1901,7 +1907,7 @@ impl PartnerAccountUseCases {
                         config,
                         local_account.as_ref(),
                         registration_id,
-                        &remote.account_purpose,
+                        remote.account_purpose,
                     )?;
                 }
                 return Ok(());
@@ -1962,12 +1968,11 @@ impl PartnerAccountUseCases {
             .remote
             .as_ref()
             .expect("remote lifecycle row was matched")
-            .account_purpose
-            .clone();
+            .account_purpose;
         self.relay.recheck_partner_llm_account(
             config,
             credential_registration_id,
-            &account_purpose,
+            account_purpose,
             request_id.as_deref(),
         )?;
         self.load_partner_llm_account_lifecycle(config)
@@ -1986,12 +1991,11 @@ impl PartnerAccountUseCases {
             .remote
             .as_ref()
             .expect("remote lifecycle row was matched")
-            .account_purpose
-            .clone();
+            .account_purpose;
         let refreshed = self.relay.refresh_partner_llm_account_usage(
             config,
             credential_registration_id,
-            &account_purpose,
+            account_purpose,
         )?;
         let local_accounts = lifecycle
             .iter()
@@ -2068,7 +2072,7 @@ impl PartnerAccountUseCases {
         self.relay.list_partner_llm_account_errors(
             config,
             credential_registration_id.trim(),
-            &account_purpose,
+            account_purpose,
             query,
         )
     }
@@ -2083,7 +2087,7 @@ impl PartnerAccountUseCases {
             return self.relay.list_partner_llm_account_errors(
                 config,
                 &account_id,
-                &account_purpose,
+                account_purpose,
                 query,
             );
         }
@@ -2101,7 +2105,7 @@ impl PartnerAccountUseCases {
         self.relay.partner_llm_account_connection_test_options(
             config,
             credential_registration_id.trim(),
-            &account_purpose,
+            account_purpose,
         )
     }
 
@@ -2110,19 +2114,15 @@ impl PartnerAccountUseCases {
         config: &PartnerClientContext,
         credential_registration_id: &str,
         mut request: PartnerLlmAccountConnectionTestRequest,
-    ) -> PortResult<(String, PartnerLlmAccountConnectionTestRequest)> {
+    ) -> PortResult<(
+        primerouter_core::account::AccountPurpose,
+        PartnerLlmAccountConnectionTestRequest,
+    )> {
         request.model = request.model.trim().to_string();
-        request.api_mode = request.api_mode.trim().to_ascii_lowercase();
         if request.model.is_empty() {
             return Err(request_error(
                 PartnerClientApiStatus::AccountConnectionTestModelRequired,
                 "account connection test model is required",
-            ));
-        }
-        if request.api_mode.is_empty() {
-            return Err(request_error(
-                PartnerClientApiStatus::AccountConnectionTestModeRequired,
-                "account connection test mode is required",
             ));
         }
         let credential_registration_id = credential_registration_id.trim();
@@ -2137,8 +2137,7 @@ impl PartnerAccountUseCases {
             .remote
             .as_ref()
             .expect("remote lifecycle row was matched")
-            .account_purpose
-            .clone();
+            .account_purpose;
         Ok((account_purpose, request))
     }
 
@@ -2157,7 +2156,7 @@ impl PartnerAccountUseCases {
         self.relay.test_partner_llm_account_connection(
             config,
             credential_registration_id,
-            &account_purpose,
+            account_purpose,
             &request,
         )
     }
@@ -2181,8 +2180,16 @@ impl PartnerAccountUseCases {
             && (request.refresh_token.is_some()
                 || request.id_token.is_some()
                 || !matches!(
-                    request.auth_mode.as_deref(),
-                    Some("codex" | "claudeOAuth" | "antigravity_oauth" | "kiroCpaOAuth")
+                    request
+                        .auth_mode
+                        .as_deref()
+                        .and_then(primerouter_trust::PartnerCredentialAuthMode::from_wire_name),
+                    Some(
+                        primerouter_trust::PartnerCredentialAuthMode::Codex
+                            | primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth
+                            | primerouter_trust::PartnerCredentialAuthMode::AntigravityOAuth
+                            | primerouter_trust::PartnerCredentialAuthMode::KiroCpaOAuth
+                    )
                 )
                 || request
                     .access_token_expires_at_unix
@@ -2314,7 +2321,9 @@ impl PartnerAccountUseCases {
                 if remote.llm_provider_code != llm_provider_code
                     || remote.partner_llm_account_key != identity
                     || remote.partner_llm_account_key_type != identity_type
-                    || (remote.account_purpose == "MODERATION") != request.moderation
+                    || (remote.account_purpose
+                        == primerouter_core::account::AccountPurpose::Moderation)
+                        != request.moderation
                 {
                     return Err(request_error(
                         PartnerClientApiStatus::CredentialTakeoverIdentityMismatch,
@@ -2334,14 +2343,16 @@ impl PartnerAccountUseCases {
                 if remote.llm_provider_code == llm_provider_code
                     && remote.partner_llm_account_key == identity
                     && remote.partner_llm_account_key_type == identity_type
-                    && (remote.account_purpose == "MODERATION") == request.moderation
+                    && (remote.account_purpose
+                        == primerouter_core::account::AccountPurpose::Moderation)
+                        == request.moderation
                 {
                     recovery = CredentialImportRecovery::ReplaceRemoteCredential {
                         credential_registration_id: registration_id,
                         current_runtime_config_revision: remote.runtime_config_revision,
                         current_token_revision: remote.token_revision,
                     };
-                } else if identity_type == "OAUTH_ACCOUNT_ID" {
+                } else if identity_type == primerouter_core::account::PartnerAccountKeyType::OAuthAccountId {
                     return Err(request_error(
                         PartnerClientApiStatus::CredentialTakeoverIdentityMismatch,
                         "credential replacement must authorize the same upstream account and purpose",
@@ -2370,7 +2381,7 @@ impl PartnerAccountUseCases {
             .into_iter()
             .find(|account| account.local_account_id == saved.local_account_id);
         let credential_revision_advanced = previous.as_ref().is_some_and(|account| {
-            account.desired_intent == "ACTIVE"
+            account.desired_intent == crate::domain::oauth_account::LocalAccountIntent::Active
                 && (account.token_revision != saved.token_revision
                     || (saved.refresh_owner
                         == primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient
@@ -2423,7 +2434,7 @@ impl PartnerAccountUseCases {
                 config,
                 Some(&account),
                 &credential_registration_id,
-                &account.account_purpose,
+                account.account_purpose,
             )?;
             return self.local_accounts.load(config)?.views();
         }
@@ -2451,7 +2462,7 @@ impl PartnerAccountUseCases {
         crate::application::events::publish_account_command_event(
             &config.user_id,
             crate::domain::partner_llm_account::PartnerAccountChange {
-                account_purpose: Some(account.account_purpose.clone()),
+                account_purpose: Some(account.account_purpose),
                 local_account_id: Some(account.local_account_id.clone()),
                 account_key: Some(account.account_key.clone()),
                 ..Default::default()
@@ -2540,7 +2551,7 @@ impl PartnerAccountUseCases {
             config,
             local_account.as_ref(),
             credential_registration_id,
-            &remote.account_purpose,
+            remote.account_purpose,
         )?;
         self.load_partner_llm_account_lifecycle(config)
     }
@@ -2575,7 +2586,7 @@ impl PartnerAccountUseCases {
             && remote.runtime_config_revision == account.runtime_config_revision
             && remote.runtime_config_revision_id == account.runtime_config_revision_id
         {
-            self.relay.refresh_partner_llm_account_token(config, &remote.credential_registration_id, &remote.account_purpose)?;
+            self.relay.refresh_partner_llm_account_token(config, &remote.credential_registration_id, remote.account_purpose)?;
             return Ok(PartnerTokenRefreshSubmission {
                 credential_registration_id: Some(remote.credential_registration_id.clone()), command: None,
             });
@@ -2611,7 +2622,8 @@ impl PartnerAccountUseCases {
         drop(store);
         let lifecycle = self.load_partner_llm_account_lifecycle(config)?;
         let row = lifecycle_row_by_account_key(&lifecycle, &account_key)?;
-        let moderation_account = account.account_purpose == "MODERATION";
+        let moderation_account =
+            account.account_purpose == primerouter_core::account::AccountPurpose::Moderation;
         if moderation_account && !self.relay.can_provision_moderation(config)? {
             return Err(request_error(
                 PartnerClientApiStatus::AccountPurposeForbidden,
@@ -2724,7 +2736,11 @@ impl PartnerAccountUseCases {
             .load(config)?
             .views()?
             .into_iter()
-            .filter(|account| moderation_allowed || account.account_purpose != "MODERATION")
+            .filter(|account| {
+                moderation_allowed
+                    || account.account_purpose
+                        != primerouter_core::account::AccountPurpose::Moderation
+            })
             .collect();
         let missing = crate::domain::lifecycle::missing_registration_ids(
             &local_accounts,
@@ -2737,7 +2753,11 @@ impl PartnerAccountUseCases {
             .load(config)?
             .views()?
             .into_iter()
-            .filter(|account| moderation_allowed || account.account_purpose != "MODERATION")
+            .filter(|account| {
+                moderation_allowed
+                    || account.account_purpose
+                        != primerouter_core::account::AccountPurpose::Moderation
+            })
             .collect();
         let mut lifecycle = merge_partner_llm_account_lifecycle(
             &config.client_instance_id,
@@ -2754,7 +2774,7 @@ impl PartnerAccountUseCases {
         &self,
         config: &PartnerClientContext,
         credential_registration_id: &str,
-    ) -> PortResult<String> {
+    ) -> PortResult<primerouter_core::account::AccountPurpose> {
         let registration_id = credential_registration_id.trim();
         if registration_id.is_empty() {
             return Err(request_error(
@@ -2797,11 +2817,13 @@ fn validate_upload_target(
 }
 
 fn normalize_account_settings(settings: &mut PartnerLlmAccountSettingsUpdate) -> PortResult<()> {
-    if settings
-        .account_purpose
-        .as_deref()
-        .is_some_and(|purpose| !matches!(purpose, "STANDARD" | "MODERATION"))
-    {
+    if settings.account_purpose.is_some_and(|purpose| {
+        !matches!(
+            purpose,
+            primerouter_core::account::AccountPurpose::Standard
+                | primerouter_core::account::AccountPurpose::Moderation
+        )
+    }) {
         return Err(request_error(
             PartnerClientApiStatus::AccountPurposeInvalid,
             "invalid account role",
@@ -2921,7 +2943,9 @@ fn require_account_action(
     if allowed {
         return Ok(());
     }
-    if row.intent == "DELETE_REQUESTED" || row.summary.phase == "DELETING" {
+    if row.intent == crate::domain::partner_llm_account::LifecycleRowIntent::DeleteRequested
+        || row.summary.phase == crate::domain::partner_llm_account::LifecycleSummaryPhase::Deleting
+    {
         return Err(request_error(
             PartnerClientApiStatus::CredentialRegistrationDeleting,
             format!(
@@ -2931,10 +2955,9 @@ fn require_account_action(
         ));
     }
     if action.standard_only()
-        && row
-            .remote
-            .as_ref()
-            .is_some_and(|remote| remote.account_purpose == "MODERATION")
+        && row.remote.as_ref().is_some_and(|remote| {
+            remote.account_purpose == primerouter_core::account::AccountPurpose::Moderation
+        })
     {
         return Err(request_error(
             PartnerClientApiStatus::AccountPurposeInvalid,
@@ -3084,18 +3107,13 @@ fn parse_proxy_import_line(line: &str) -> Result<SavePartnerProxyRequest, Partne
         )
         .with_source(error)
     })?;
-    let protocol = match url.scheme().to_ascii_lowercase().as_str() {
-        "http" => primerouter_trust::PartnerProxyProtocol::Http,
-        "https" => primerouter_trust::PartnerProxyProtocol::Https,
-        "socks5" => primerouter_trust::PartnerProxyProtocol::Socks5,
-        "socks5h" => primerouter_trust::PartnerProxyProtocol::Socks5h,
-        _ => {
-            return Err(PartnerClientError::new(
+    let protocol = primerouter_trust::PartnerProxyProtocol::from_wire_name(url.scheme())
+        .ok_or_else(|| {
+            PartnerClientError::new(
                 PartnerClientApiStatus::ProxyImportProtocolUnsupported,
                 format!("unsupported proxy protocol {}", url.scheme()),
-            ));
-        }
-    };
+            )
+        })?;
     let (host, display_host) = match url.host() {
         Some(url::Host::Domain(domain)) => {
             if domain.is_empty()

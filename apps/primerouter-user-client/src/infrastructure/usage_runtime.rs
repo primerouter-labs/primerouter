@@ -244,15 +244,14 @@ impl ClientUsageSyncScheduler for UsageSyncRuntime {
         let job = jobs.get(&scope);
         Ok(ClientUsageSyncStatus {
             phase: if job.is_some_and(|job| job.running || !job.detail_ids.is_empty()) {
-                "syncing"
+                crate::domain::usage::UsageSyncPhase::Syncing
             } else if job.is_some_and(|job| job.error.is_some()) {
-                "offline"
+                crate::domain::usage::UsageSyncPhase::Offline
             } else if job.is_some_and(|job| job.queued) {
-                "syncing"
+                crate::domain::usage::UsageSyncPhase::Syncing
             } else {
-                "idle"
-            }
-            .into(),
+                crate::domain::usage::UsageSyncPhase::Idle
+            },
             initial_complete: state.initial_complete,
             synced_at_ms: state.synced_at_ms,
             record_count: count,

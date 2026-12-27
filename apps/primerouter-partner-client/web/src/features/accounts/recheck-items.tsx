@@ -3,8 +3,8 @@ import { cn } from "../../lib/utils";
 import { displayErrorIdentity } from "../../domain/partner-web-errors";
 import type { Translate } from "../../domain/llm-provider";
 import type { ProbeProgress, ProbeStep } from "../../domain/probe-progress";
+import { PROBE_STAGE_ORDER, PROBE_STEP_STATE } from "../../constants/domain";
 import { formatUpstreamBody } from "./format-upstream-body";
-const stages = ["CREDENTIAL", "EGRESS", "AUTHORIZATION", "QUOTA", "CAPABILITIES", "PERSIST", "ROUTING"] as const;
 
 export function RecheckItems({ progress, running, t: translate }: { progress: ProbeProgress | null; running: boolean; t: Translate }) {
   const t = (key: string, values?: Record<string, string | number>) => translate(`accounts:${key}`, values);
@@ -17,18 +17,18 @@ export function RecheckItems({ progress, running, t: translate }: { progress: Pr
   return <div className="space-y-3">
     {progress && progress.attempt > 1 ? <p className="text-xs text-muted-foreground">{t("recheckLiveAttempt", { count: progress.attempt })}</p> : null}
     <dl className="divide-y divide-border/70">
-      {stages.map((stage) => {
+      {PROBE_STAGE_ORDER.map((stage) => {
         const item = progress?.items.find(i => i.stage === stage);
-        const state = item?.state ?? "WAITING";
-        const Icon = state === "RUNNING" ? LoaderCircle : state === "SUCCEEDED" ? CheckCircle2
-          : state === "FAILED" ? TriangleAlert : Circle;
-        const detail = state === "FAILED" ? failureLabel(item!)
-          : state === "SUCCEEDED" ? t("recheckLivePassed") : state === "RUNNING" ? t("recheckStatusRunning")
-          : state === "SKIPPED" ? t("recheckLiveSkipped") : running ? t("recheckItemWaiting") : t("recheckItemUnconfirmed");
+        const state = item?.state ?? PROBE_STEP_STATE.WAITING;
+        const Icon = state === PROBE_STEP_STATE.RUNNING ? LoaderCircle : state === PROBE_STEP_STATE.SUCCEEDED ? CheckCircle2
+          : state === PROBE_STEP_STATE.FAILED ? TriangleAlert : Circle;
+        const detail = state === PROBE_STEP_STATE.FAILED ? failureLabel(item!)
+          : state === PROBE_STEP_STATE.SUCCEEDED ? t("recheckLivePassed") : state === PROBE_STEP_STATE.RUNNING ? t("recheckStatusRunning")
+          : state === PROBE_STEP_STATE.SKIPPED ? t("recheckLiveSkipped") : running ? t("recheckItemWaiting") : t("recheckItemUnconfirmed");
         return <div key={stage} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-          <Icon className={cn("mt-0.5 size-4 shrink-0", state === "RUNNING" ? "animate-spin text-primary"
-            : state === "SUCCEEDED" ? "text-emerald-600 dark:text-emerald-400"
-            : state === "FAILED" ? "text-destructive" : "text-muted-foreground")} />
+          <Icon className={cn("mt-0.5 size-4 shrink-0", state === PROBE_STEP_STATE.RUNNING ? "animate-spin text-primary"
+            : state === PROBE_STEP_STATE.SUCCEEDED ? "text-emerald-600 dark:text-emerald-400"
+            : state === PROBE_STEP_STATE.FAILED ? "text-destructive" : "text-muted-foreground")} />
           <div className="min-w-0 flex-1">
             <dt className="text-sm font-medium">{labels[stage]}</dt>
             <dd className="mt-1 break-words text-xs leading-5 text-muted-foreground">

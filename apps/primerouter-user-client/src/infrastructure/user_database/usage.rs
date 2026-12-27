@@ -330,7 +330,7 @@ impl ClientUsageStore for ClientUserDatabase {
                     total_pages: (total as u64).div_ceil(query.page_size),
                 },
                 sync: ClientUsageSyncStatus {
-                    phase: "idle".into(),
+                    phase: crate::domain::usage::UsageSyncPhase::Idle,
                     initial_complete: false,
                     synced_at_ms: None,
                     record_count: 0,

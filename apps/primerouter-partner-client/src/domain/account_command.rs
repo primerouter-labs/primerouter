@@ -1,8 +1,40 @@
+use primerouter_core::account::AccountPurpose;
 use primerouter_operations::OperationHistory;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub(crate) enum AccountCommandPhase {
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AccountCommandType {
+    EnsureDeployed,
+    DeleteAccount,
+    SyncConfiguration,
+    TeeRollout,
+}
+
+impl AccountCommandType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EnsureDeployed => "ENSURE_DEPLOYED",
+            Self::DeleteAccount => "DELETE_ACCOUNT",
+            Self::SyncConfiguration => "SYNC_CONFIGURATION",
+            Self::TeeRollout => "TEE_ROLLOUT",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "ENSURE_DEPLOYED" => Some(Self::EnsureDeployed),
+            "DELETE_ACCOUNT" => Some(Self::DeleteAccount),
+            "SYNC_CONFIGURATION" => Some(Self::SyncConfiguration),
+            "TEE_ROLLOUT" => Some(Self::TeeRollout),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AccountCommandPhase {
     Queued,
     Running,
     Waiting,
@@ -37,23 +69,11 @@ impl AccountCommandPhase {
             _ => None,
         }
     }
-
-    fn wire_value(self) -> &'static str {
-        match self {
-            Self::Queued => "queued",
-            Self::Running => "running",
-            Self::Waiting => "waiting",
-            Self::Succeeded => "succeeded",
-            Self::Superseded => "superseded",
-            Self::Cancelled => "cancelled",
-            Self::Terminal => "terminal",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum AccountRecovery {
+#[serde(rename_all = "camelCase")]
+pub enum AccountRecovery {
     None,
     Timer,
     WorkerOnline,
@@ -98,22 +118,6 @@ impl AccountRecovery {
             "CLIENT_UPDATE" => Some(Self::ClientUpdate),
             "OPERATOR_INTERVENTION" => Some(Self::OperatorIntervention),
             _ => None,
-        }
-    }
-
-    pub(crate) fn wire_value(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Timer => "timer",
-            Self::WorkerOnline => "workerOnline",
-            Self::RuntimeSession => "runtimeSession",
-            Self::RelayReconciliation => "relayReconciliation",
-            Self::PolicyChange => "policyChange",
-            Self::PartnerAuthentication => "partnerAuthentication",
-            Self::Reauthorize => "reauthorize",
-            Self::ReplaceCredential => "replaceCredential",
-            Self::ClientUpdate => "clientUpdate",
-            Self::OperatorIntervention => "operatorIntervention",
         }
     }
 }
@@ -174,7 +178,7 @@ pub(crate) enum AccountCommandPayload {
     DeleteAccount {
         local_account_id: Option<String>,
         credential_registration_id: String,
-        account_purpose: String,
+        account_purpose: AccountPurpose,
         expected_runtime_config_revision_id: Option<String>,
         expected_runtime_config_revision: Option<u64>,
         expected_token_revision: Option<u64>,
@@ -182,7 +186,7 @@ pub(crate) enum AccountCommandPayload {
     },
     SyncConfiguration {
         credential_registration_id: String,
-        account_purpose: String,
+        account_purpose: AccountPurpose,
         desired_revision: u64,
         #[serde(default = "AccountConfigurationFields::all")]
         fields: AccountConfigurationFields,
@@ -207,12 +211,12 @@ pub(crate) enum AccountCommandPayload {
 }
 
 impl AccountCommandPayload {
-    pub(crate) fn command_type(&self) -> &'static str {
+    pub(crate) fn command_type(&self) -> AccountCommandType {
         match self {
-            Self::EnsureDeployed { .. } => "ENSURE_DEPLOYED",
-            Self::DeleteAccount { .. } => "DELETE_ACCOUNT",
-            Self::SyncConfiguration { .. } => "SYNC_CONFIGURATION",
-            Self::TeeRollout { .. } => "TEE_ROLLOUT",
+            Self::EnsureDeployed { .. } => AccountCommandType::EnsureDeployed,
+            Self::DeleteAccount { .. } => AccountCommandType::DeleteAccount,
+            Self::SyncConfiguration { .. } => AccountCommandType::SyncConfiguration,
+            Self::TeeRollout { .. } => AccountCommandType::TeeRollout,
         }
     }
 
@@ -225,14 +229,14 @@ impl AccountCommandPayload {
         }
     }
 
-    pub(crate) fn account_purpose(&self) -> Option<&str> {
+    pub(crate) fn account_purpose(&self) -> Option<AccountPurpose> {
         match self {
             Self::DeleteAccount {
                 account_purpose, ..
             }
             | Self::SyncConfiguration {
                 account_purpose, ..
-            } => Some(account_purpose),
+            } => Some(*account_purpose),
             _ => None,
         }
     }
@@ -274,7 +278,7 @@ impl AccountCommandPayload {
 #[derive(Debug, Clone)]
 pub(crate) struct AccountCommand {
     pub command_id: String,
-    pub command_type: String,
+    pub command_type: AccountCommandType,
     pub aggregate_key: String,
     pub account_key: Option<String>,
     pub credential_registration_id: Option<String>,
@@ -297,15 +301,15 @@ pub(crate) struct AccountCommand {
 #[serde(rename_all = "camelCase")]
 pub struct AccountCommandView {
     pub command_id: String,
-    pub command_type: String,
+    pub command_type: AccountCommandType,
     pub target_worker_name: Option<String>,
     pub account_key: Option<String>,
     pub credential_registration_id: Option<String>,
     pub runtime_config_revision: Option<u64>,
     pub runtime_config_revision_id: Option<String>,
     pub token_revision: Option<u64>,
-    pub phase: String,
-    pub recovery: String,
+    pub phase: AccountCommandPhase,
+    pub recovery: AccountRecovery,
     pub attempt_count: u32,
     pub next_attempt_at: Option<u64>,
     pub operation_history: OperationHistory,
@@ -318,15 +322,15 @@ impl From<&AccountCommand> for AccountCommandView {
     fn from(command: &AccountCommand) -> Self {
         Self {
             command_id: command.command_id.clone(),
-            command_type: command.command_type.clone(),
+            command_type: command.command_type,
             target_worker_name: command.target_worker_name.clone(),
             account_key: command.account_key.clone(),
             credential_registration_id: command.credential_registration_id.clone(),
             runtime_config_revision: command.runtime_config_revision,
             runtime_config_revision_id: command.runtime_config_revision_id.clone(),
             token_revision: command.token_revision,
-            phase: command.phase.wire_value().to_string(),
-            recovery: command.recovery.wire_value().to_string(),
+            phase: command.phase,
+            recovery: command.recovery,
             attempt_count: command.attempt_count,
             next_attempt_at: command.next_attempt_at,
             operation_history: command.operation_history.clone(),

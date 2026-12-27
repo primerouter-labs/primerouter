@@ -1748,7 +1748,7 @@ async fn execute_http_dispatch(spec: PreparedDispatch) -> (AuxHostEvent, bool) {
     let channel = spec.credential.channel_code.clone();
     let surface = spec.surface.as_str();
     let platform = spec.platform.map(PlatformKey::as_str).unwrap_or("none");
-    let refresh_owner = format!("{:?}", spec.credential.refresh_owner());
+    let refresh_owner = spec.credential.refresh_owner().as_wire_name();
     let has_web_session_cookie = spec
         .credential
         .web_session_cookie

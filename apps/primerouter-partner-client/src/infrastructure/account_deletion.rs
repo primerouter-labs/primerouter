@@ -84,7 +84,10 @@ pub(crate) fn reconcile_remote_account_deletions(
         .load(config)?
         .views()?
         .into_iter()
-        .filter(|account| inventory.moderation_allowed || account.account_purpose != "MODERATION")
+        .filter(|account| {
+            inventory.moderation_allowed
+                || account.account_purpose != primerouter_core::account::AccountPurpose::Moderation
+        })
         .collect();
     let missing = crate::domain::lifecycle::missing_registration_ids(&local, &inventory.accounts);
     let facts =

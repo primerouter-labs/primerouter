@@ -760,8 +760,13 @@ pub(super) fn handle_routed_connection(
         }
         ("GET", "/_primerouter/client/trust/history") => {
             let query = ClientTrustReleaseHistoryQuery {
-                kind: query_param(&request.path, "kind").unwrap_or_else(|| "all".to_string()),
-                status: query_param(&request.path, "status"),
+                kind: query_param(&request.path, "kind")
+                    .as_deref()
+                    .and_then(crate::domain::trust::TrustReleaseHistoryKind::from_wire_name)
+                    .unwrap_or(crate::domain::trust::TrustReleaseHistoryKind::All),
+                status: query_param(&request.path, "status")
+                    .as_deref()
+                    .and_then(crate::domain::trust::TrustReleaseStatus::from_wire_name),
                 page_no: u32::try_from(query_u64(&request.path, "pageNo", 1)).unwrap_or(1),
                 page_size: u32::try_from(query_u64(&request.path, "pageSize", 20)).unwrap_or(20),
             };
@@ -793,7 +798,9 @@ pub(super) fn handle_routed_connection(
                     page_no: query_u64(&request.path, "pageNo", 1),
                     page_size: query_u64(&request.path, "pageSize", 20),
                     keyword: query_param(&request.path, "keyword"),
-                    status: query_param(&request.path, "status"),
+                    status: query_param(&request.path, "status").as_deref().and_then(
+                        crate::domain::request_diagnostic::ClientRequestStatus::from_database,
+                    ),
                     endpoint: query_param(&request.path, "endpoint"),
                     local_key_id: query_param(&request.path, "localKeyId"),
                     started_from: query_param(&request.path, "startedFrom")

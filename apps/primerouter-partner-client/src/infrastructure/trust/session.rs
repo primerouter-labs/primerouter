@@ -94,8 +94,16 @@ pub(crate) fn partner_e2ee_session_for_credential(
         return partner_e2ee_session(config, policies, target_worker_name, preparation);
     }
     let active_cpa_query = PartnerTrustReleaseHistoryQuery {
-        kind: Some("cpa".to_string()),
-        status: Some("ACTIVE".to_string()),
+        kind: Some(
+            primerouter_trust::TrustReleaseHistoryKind::Cpa
+                .as_wire_name()
+                .to_string(),
+        ),
+        status: Some(
+            primerouter_trust::TrustReleaseStatus::Active
+                .as_wire_name()
+                .to_string(),
+        ),
         page_no: Some(1),
         page_size: Some(5),
     };
@@ -105,7 +113,7 @@ pub(crate) fn partner_e2ee_session_for_credential(
         .and_then(|page| {
             page.items
                 .into_iter()
-                .find(|release| release.status.eq_ignore_ascii_case("ACTIVE"))
+                .find(|release| release.status == primerouter_trust::TrustReleaseStatus::Active)
                 .map(|release| release.digest)
         });
     let session = partner_e2ee_session(config, policies, target_worker_name, preparation)?;

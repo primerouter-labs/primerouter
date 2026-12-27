@@ -352,16 +352,15 @@ pub fn import_kiro_credential(
             let method = request
                 .auth_method
                 .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
+                .and_then(crate::domain::oauth::KiroAuthMethod::parse)
                 .unwrap_or_else(|| {
                     if request.client_id.is_some() && request.client_secret.is_some() {
-                        "idc"
+                        crate::domain::oauth::KiroAuthMethod::Idc
                     } else {
-                        "social"
+                        crate::domain::oauth::KiroAuthMethod::Social
                     }
                 });
-            if is_idc_auth_method(method) {
+            if method.is_idc() {
                 let client_id = request
                     .client_id
                     .as_deref()
@@ -418,7 +417,7 @@ pub fn import_kiro_credential(
                     "refreshToken": refresh_token,
                     "profileArn": usage_identity.profile_arn,
                     "expiresAt": rfc3339_from_unix(expires_at),
-                    "authMethod": "idc",
+                    "authMethod": crate::domain::oauth::KiroAuthMethod::Idc.as_str(),
                     "kiroProvider": kiro_provider,
                     "authRegion": region,
                     "apiRegion": api_region,
@@ -463,7 +462,7 @@ pub fn import_kiro_credential(
                     "refreshToken": refresh_token,
                     "profileArn": profile_arn,
                     "expiresAt": rfc3339_from_unix(expires_at),
-                    "authMethod": "social",
+                    "authMethod": crate::domain::oauth::KiroAuthMethod::Social.as_str(),
                     "authRegion": region,
                     "apiRegion": api_region,
                     "email": usage_identity.email,
@@ -805,7 +804,8 @@ fn resolve_kiro_auth_object(
         let client_secret = json_str(object, &["clientSecret", "client_secret"]);
         let auth_method = json_str(object, &["authMethod", "auth_method"]);
         let use_idc = match auth_method.as_deref() {
-            Some(method) => is_idc_auth_method(method),
+            Some(method) => crate::domain::oauth::KiroAuthMethod::parse(method)
+                .is_some_and(crate::domain::oauth::KiroAuthMethod::is_idc),
             None => client_id.is_some() && client_secret.is_some(),
         };
         if use_idc {
@@ -827,7 +827,10 @@ fn resolve_kiro_auth_object(
             let ttl = token.expires_in.max(60);
             expires_in = Some(ttl);
             expires_at = Some(now_unix().saturating_add(ttl));
-            object.insert("authMethod".to_string(), json!("idc"));
+            object.insert(
+                "authMethod".to_string(),
+                json!(crate::domain::oauth::KiroAuthMethod::Idc.as_str()),
+            );
             object.insert("authRegion".to_string(), json!(region));
             object.insert("apiRegion".to_string(), json!(api_region));
             refreshed = true;
@@ -841,7 +844,10 @@ fn resolve_kiro_auth_object(
             if let Some(arn) = non_empty_string(token.profile_arn) {
                 profile_arn = Some(arn);
             }
-            object.insert("authMethod".to_string(), json!("social"));
+            object.insert(
+                "authMethod".to_string(),
+                json!(crate::domain::oauth::KiroAuthMethod::Social.as_str()),
+            );
             object.insert("authRegion".to_string(), json!(region));
             object.insert("apiRegion".to_string(), json!(api_region));
             refreshed = true;
@@ -850,16 +856,15 @@ fn resolve_kiro_auth_object(
 
     let (is_idc, is_enterprise_idc, is_api_key_or_external_idp) = {
         let auth_method = json_str(object, &["authMethod", "auth_method"]);
+        let parsed_method = auth_method
+            .as_deref()
+            .and_then(crate::domain::oauth::KiroAuthMethod::parse);
         let kiro_provider = json_str(object, &["kiroProvider", "provider"]);
         let start_url = json_str(object, &["startUrl", "start_url"]);
-        let normalized_method = auth_method
-            .as_deref()
-            .map(|value| value.trim().to_ascii_lowercase());
-        let api_key_or_external = matches!(
-            normalized_method.as_deref(),
-            Some("api_key" | "apikey" | "external_idp" | "externalidp" | "azuread" | "entra")
-        ) || json_str(object, &["kiroApiKey", "kiro_api_key"]).is_some();
-        let idc = auth_method.as_deref().is_some_and(is_idc_auth_method)
+        let api_key_or_external = parsed_method
+            .is_some_and(crate::domain::oauth::KiroAuthMethod::is_api_key_or_external_idp)
+            || json_str(object, &["kiroApiKey", "kiro_api_key"]).is_some();
+        let idc = parsed_method.is_some_and(crate::domain::oauth::KiroAuthMethod::is_idc)
             || (!api_key_or_external
                 && json_str(object, &["clientId", "client_id"]).is_some()
                 && json_str(object, &["clientSecret", "client_secret"]).is_some());
@@ -930,13 +935,6 @@ fn resolve_kiro_auth_object(
         user_id: final_user_id,
         profile_arn: final_profile_arn,
     })
-}
-
-fn is_idc_auth_method(method: &str) -> bool {
-    matches!(
-        method.trim().to_ascii_lowercase().as_str(),
-        "idc" | "builder-id" | "builderid" | "iam"
-    )
 }
 
 fn refresh_kiro_idc_token(
@@ -1214,7 +1212,7 @@ fn build_kiro_credential(
         refresh_token,
         id_token: None,
         account_id: Some(account_id),
-        auth_mode: "kiroCpaOAuth".to_string(),
+        auth_mode: primerouter_trust::PartnerCredentialAuthMode::KiroCpaOAuth,
         cpa_provider: Some("kiro".to_string()),
         cpa_auth_json: Some(auth_json),
         organization_id: None,

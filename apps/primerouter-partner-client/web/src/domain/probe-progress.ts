@@ -1,12 +1,18 @@
-export type ProbeStage = "CREDENTIAL" | "EGRESS" | "AUTHORIZATION" | "QUOTA" | "CAPABILITIES" | "PERSIST" | "ROUTING" | (string & {});
-export type ProbeStep = { stage: ProbeStage; state: "WAITING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "SKIPPED" | (string & {}); errorCode?: string | null; message?: string | null; upstreamStatusCode?: number | null; upstreamBody?: string | null };
+import {
+  PARTNER_ACCOUNT_EVENT_TYPE,
+  type ProbeStage as KnownProbeStage,
+  type ProbeStepState,
+} from "../constants/domain";
+
+export type ProbeStage = KnownProbeStage | (string & {});
+export type ProbeStep = { stage: ProbeStage; state: ProbeStepState | (string & {}); errorCode?: string | null; message?: string | null; upstreamStatusCode?: number | null; upstreamBody?: string | null };
 export type ProbeProgress = { requestId: string; sequence: number; attempt: number; completed: boolean; outcome?: string | null; items: ProbeStep[] };
 const listeners = new Set<{ accountId: string; requestId: string; receive: (value: ProbeProgress) => void }>();
 const latest = new Map<string, { accountId: string; value: ProbeProgress }>();
 export function receiveProbeProgress(data: string): boolean {
   try {
     const event = JSON.parse(data);
-    if (event?.eventType !== "PROBE_PROGRESS") return false;
+    if (event?.eventType !== PARTNER_ACCOUNT_EVENT_TYPE.PROBE_PROGRESS) return false;
     const p = event.probeProgress as ProbeProgress | undefined;
     if (!p || typeof p.requestId !== "string" || typeof event.accountId !== "string"
       || !Number.isSafeInteger(p.sequence) || !Array.isArray(p.items)) return true;

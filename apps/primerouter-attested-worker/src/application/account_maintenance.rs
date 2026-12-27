@@ -10,11 +10,8 @@ use crate::ports::account_status::{
     PartnerLlmAccountStatusCommand, PartnerLlmAccountStatusReporter,
 };
 use crate::ports::credential::PartnerCredentialRepository;
+use primerouter_core::account::AccountOperationType;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-pub(crate) const OPERATION_TYPE_PROBE: &str = "PARTNER_LLM_ACCOUNT_PROBE";
-pub(crate) const OPERATION_TYPE_USAGE_REFRESH: &str = "PARTNER_LLM_ACCOUNT_USAGE_REFRESH";
-pub(crate) const OPERATION_TYPE_PROFILE_REFRESH: &str = "PARTNER_LLM_ACCOUNT_PROFILE_REFRESH";
 
 pub(crate) struct ProbePartnerLlmAccountCommand {
     pub(crate) request_id: String,
@@ -40,7 +37,7 @@ pub(crate) async fn probe_partner_llm_account_job(
         status_reporter,
         command,
         progress,
-        OPERATION_TYPE_PROBE,
+        AccountOperationType::PartnerLlmAccountProbe,
         true,
     )
     .await
@@ -59,7 +56,7 @@ pub(crate) async fn refresh_partner_llm_account_profile_job(
         status_reporter,
         command,
         progress,
-        OPERATION_TYPE_PROFILE_REFRESH,
+        AccountOperationType::PartnerLlmAccountProfileRefresh,
         true,
     )
     .await
@@ -71,7 +68,7 @@ async fn run_profile_refresh_job(
     status_reporter: &dyn PartnerLlmAccountStatusReporter,
     command: ProbePartnerLlmAccountCommand,
     progress: &dyn crate::ports::probe_progress::ProbeProgress,
-    operation_type: &'static str,
+    operation_type: AccountOperationType,
     include_probe_context: bool,
 ) -> AttestedWorkerResult<()> {
     use crate::ports::probe_progress::{ProbeStage, ProbeState};
@@ -211,7 +208,7 @@ pub(crate) async fn refresh_partner_llm_account_usage_job(
         &credential,
         &probe,
         0,
-        OPERATION_TYPE_USAGE_REFRESH,
+        AccountOperationType::PartnerLlmAccountUsageRefresh,
         false,
         partner_credentials.verified_tier_map_version(),
     )
@@ -305,7 +302,7 @@ async fn report_probe(
     credential: &StoredPartnerCredential,
     probe: &PartnerLlmAccountProbe,
     probe_started_at_unix_millis: u64,
-    operation_type: &'static str,
+    operation_type: AccountOperationType,
     include_probe_context: bool,
     tier_map_version: u64,
 ) -> AttestedWorkerResult<()> {
@@ -333,7 +330,7 @@ async fn report_probe(
             attested_worker_generation: credential.attested_worker_generation(),
             token_revision: credential.token_revision(),
             tier_map_version,
-            operation_type: Some(operation_type.to_string()),
+            operation_type: Some(operation_type),
             model: None,
             capabilities_json: probe.capabilities_json.clone(),
             route_observation: probe.route_observation.clone(),

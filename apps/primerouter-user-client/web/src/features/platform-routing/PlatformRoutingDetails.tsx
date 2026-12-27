@@ -4,6 +4,7 @@ import { ArrowUpLeft, Check, CircleCheck, CircleMinus, GitCompareArrows, ShieldC
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import { cn } from "../../lib/utils";
+import { MODERATION_EXECUTION_MODE, REVIEW_DECISION_SOURCE } from "../../shared/constants/domain";
 import { ReviewStatusDetails } from "../local-keys/ReviewStatusDetails";
 import { percentage, type CapacityConflict, type Quote, type Ratio, type Route } from "./policy";
 
@@ -102,8 +103,8 @@ export function QuoteState({ minimum, limit, above, accountAvailable }: {
 export function ReviewBadge({ route }: { route: Route }) {
   const { t } = useTranslation("app");
   const decision = route.information?.moderation.defaultDecision;
-  const disabled = decision?.plan.mode === "DISABLED";
-  const exempt = disabled && (decision.source === "USER_RULE" || decision.source === "USER_DEFAULT");
+  const disabled = decision?.plan.mode === MODERATION_EXECUTION_MODE.DISABLED;
+  const exempt = disabled && (decision.source === REVIEW_DECISION_SOURCE.USER_RULE || decision.source === REVIEW_DECISION_SOURCE.USER_DEFAULT);
   const review = !decision ? "reviewUnknown" : exempt ? "reviewExempt" : disabled ? "reviewNo" : "reviewYes";
   const Icon = disabled ? ShieldOff : ShieldCheck;
   return <Dialog>

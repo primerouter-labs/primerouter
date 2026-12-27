@@ -1,4 +1,6 @@
-use crate::domain::api_key_execution::{ApiKeyExecutionConfig, ApiKeyProtocolEndpoint};
+use crate::domain::api_key_execution::{
+    ApiKeyEndpointAuth, ApiKeyExecutionConfig, ApiKeyProtocol, ApiKeyProtocolEndpoint,
+};
 use crate::domain::completion_request::CompletionRequest;
 use crate::domain::credential::StoredPartnerCredential;
 use crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint;
@@ -149,7 +151,7 @@ pub(crate) fn validate_websocket_url_with_policy(
 pub(crate) fn validate_config(config: &ApiKeyExecutionConfig) -> AttestedWorkerResult<()> {
     config.validate()?;
     for endpoint in &config.endpoints {
-        if endpoint.protocol == "responses_websocket" {
+        if endpoint.protocol == ApiKeyProtocol::ResponsesWebsocket {
             validate_websocket_url_with_policy(&endpoint.url, config.custom_endpoint)?;
         } else {
             validate_url_with_policy(&endpoint.url, config.custom_endpoint)?;
@@ -195,15 +197,15 @@ pub(crate) fn validate_config_against_allowed_domains(
 
 fn authenticated(
     request: UpstreamHttpRequest,
-    auth: &str,
+    auth: ApiKeyEndpointAuth,
     key: &str,
 ) -> AttestedWorkerResult<UpstreamHttpRequest> {
     match auth {
-        "bearer" => request.header("authorization", &format!("Bearer {key}")),
-        "x-api-key" => request.header("x-api-key", key),
-        "api-key" => request.header("api-key", key),
-        "none" => Ok(request),
-        _ => Err(AttestedWorkerError::runtime_message(
+        ApiKeyEndpointAuth::Bearer => request.header("authorization", &format!("Bearer {key}")),
+        ApiKeyEndpointAuth::XApiKey => request.header("x-api-key", key),
+        ApiKeyEndpointAuth::ApiKey => request.header("api-key", key),
+        ApiKeyEndpointAuth::None => Ok(request),
+        ApiKeyEndpointAuth::CpaSidecar => Err(AttestedWorkerError::runtime_message(
             AttestedWorkerRuntimeStatus::UpstreamHeaderInvalid,
             "authenticate API Key request",
             "unsupported authentication mode",
@@ -225,7 +227,7 @@ fn endpoint(request: &CompletionRequest) -> AttestedWorkerResult<&ApiKeyProtocol
 
 fn endpoint_for_protocol<'a>(
     request: &'a CompletionRequest,
-    protocol: &str,
+    protocol: ApiKeyProtocol,
 ) -> AttestedWorkerResult<&'a ApiKeyProtocolEndpoint> {
     let config = config(request).ok_or_else(|| {
         AttestedWorkerError::runtime_message(
@@ -240,15 +242,17 @@ fn endpoint_for_protocol<'a>(
 
 fn resolve_api_key_static_headers(
     pinned: &crate::domain::compatibility::PinnedFingerprintBundle,
-    protocol: &str,
+    protocol: ApiKeyProtocol,
 ) -> AttestedWorkerResult<reqwest::header::HeaderMap> {
     let (provider, operation) = match protocol {
-        "messages" => (ProviderId::Anthropic, AuxiliaryOperation::Messages),
-        "claude_models" => (ProviderId::Anthropic, AuxiliaryOperation::Models),
-        "responses" => (ProviderId::OpenAi, AuxiliaryOperation::ResponsesHttp),
-        "openai_models" => (ProviderId::OpenAi, AuxiliaryOperation::Models),
-        "images_generations" => (ProviderId::OpenAi, AuxiliaryOperation::ImagesGenerations),
-        "images_edits" => (ProviderId::OpenAi, AuxiliaryOperation::ImagesEdits),
+        ApiKeyProtocol::Messages => (ProviderId::Anthropic, AuxiliaryOperation::Messages),
+        ApiKeyProtocol::ClaudeModels => (ProviderId::Anthropic, AuxiliaryOperation::Models),
+        ApiKeyProtocol::Responses => (ProviderId::OpenAi, AuxiliaryOperation::ResponsesHttp),
+        ApiKeyProtocol::OpenaiModels => (ProviderId::OpenAi, AuxiliaryOperation::Models),
+        ApiKeyProtocol::ImagesGenerations => {
+            (ProviderId::OpenAi, AuxiliaryOperation::ImagesGenerations)
+        }
+        ApiKeyProtocol::ImagesEdits => (ProviderId::OpenAi, AuxiliaryOperation::ImagesEdits),
         _ => return Ok(reqwest::header::HeaderMap::new()),
     };
     let Ok(resolved) = endpoints::resolve_pinned(
@@ -274,26 +278,19 @@ fn generation_request(
     completion: &CompletionRequest,
 ) -> AttestedWorkerResult<UpstreamHttpRequest> {
     let url = operations::url(endpoint, completion)?;
-    let request = if matches!(
-        endpoint.protocol.as_str(),
-        "openai_models" | "claude_models"
-    ) {
+    let request = if endpoint.protocol.is_models() {
         UpstreamHttpRequest::get(url)
     } else {
         UpstreamHttpRequest::post(url)
     };
-    let mut request = authenticated(request, &endpoint.auth, &credential.access_token)?;
-    if !matches!(
-        endpoint.protocol.as_str(),
-        "openai_models" | "claude_models"
-    ) && completion.wire.body_bytes.is_none()
-    {
+    let mut request = authenticated(request, endpoint.auth, &credential.access_token)?;
+    if !endpoint.protocol.is_models() && completion.wire.body_bytes.is_none() {
         request = request.header("content-type", "application/json")?;
     }
     let headers = if let Some(compiled) = completion.compiled_request.as_ref() {
         fingerprint::headers_from_wire(&compiled.outbound.headers)?
     } else {
-        resolve_api_key_static_headers(&completion.pinned_configuration()?, &endpoint.protocol)?
+        resolve_api_key_static_headers(&completion.pinned_configuration()?, endpoint.protocol)?
     };
     request = request.headers(headers);
     Ok(request)
@@ -328,7 +325,7 @@ fn api_key_retry_body(
     response_body: &str,
     stage: usize,
 ) -> AttestedWorkerResult<Option<SourceText>> {
-    let (protocol, trigger) = if endpoint.protocol == "responses" {
+    let (protocol, trigger) = if endpoint.protocol == ApiKeyProtocol::Responses {
         if stage != 0 || (status != 400 && status != 404) {
             return Ok(None);
         }
@@ -336,7 +333,7 @@ fn api_key_retry_body(
             WireProtocol::OpenAiResponses,
             RetryRecoveryTrigger::HttpErrorStatus,
         )
-    } else if endpoint.protocol == "messages" && api_key_is_claude_model(request) {
+    } else if endpoint.protocol == ApiKeyProtocol::Messages && api_key_is_claude_model(request) {
         if status != 400 || stage > 1 {
             return Ok(None);
         }
@@ -393,9 +390,9 @@ async fn read_api_key_error_stream(
 }
 
 fn api_key_max_retry_stages(request: &CompletionRequest, endpoint: &ApiKeyProtocolEndpoint) -> usize {
-    if endpoint.protocol == "responses" {
+    if endpoint.protocol == ApiKeyProtocol::Responses {
         1
-    } else if endpoint.protocol == "messages" && api_key_is_claude_model(request) {
+    } else if endpoint.protocol == ApiKeyProtocol::Messages && api_key_is_claude_model(request) {
         2
     } else {
         0
@@ -461,7 +458,7 @@ pub(crate) async fn complete(
             let text = response.text().map_err(observe_http_error)?;
             if (200..300).contains(&status) {
                 if !inline_retried
-                    && endpoint.protocol == "responses"
+                    && endpoint.protocol == ApiKeyProtocol::Responses
                     && let Some(retry_body) =
                         super::openai::service::retry_openai_body_after_inline_continuation_error(
                             request,
@@ -551,7 +548,7 @@ pub(crate) async fn complete_raw(
     http: &UpstreamHttpClient,
     credential: &StoredPartnerCredential,
     request: &CompletionRequest,
-    target_protocol: &str,
+    target_protocol: ApiKeyProtocol,
 ) -> AttestedWorkerResult<UpstreamCompletion> {
     let endpoint = endpoint_for_protocol(request, target_protocol)?;
     let operation = endpoint.operation()?;
@@ -782,7 +779,7 @@ pub(crate) async fn stream(
             .map_err(observe_http_error)?;
     };
     let mut upstream_stream = wrap_api_key_stream(request, credential, response);
-    if endpoint.protocol == "responses" {
+    if endpoint.protocol == ApiKeyProtocol::Responses {
         match super::openai::service::peek_responses_stream_continuation_retry(
             request,
             ChannelKind::ApiKey,
@@ -871,14 +868,7 @@ pub(crate) async fn probe_key(
         let endpoints_list = config
             .endpoints
             .iter()
-            .map(|endpoint| match endpoint.protocol.as_str() {
-                "chat_completions" => "chat.completions",
-                "responses_websocket" => "responses.websocket",
-                "openai_models" | "claude_models" => "models",
-                "images_generations" => "images.generations",
-                "images_edits" => "images.edits",
-                protocol => protocol,
-            })
+            .map(|endpoint| endpoint.protocol.capability_endpoint_name())
             .collect::<Vec<_>>();
         let Some(url) = config.models_url.as_deref() else {
             http.probe_connection(&config.default_endpoint()?.url, Default::default())
@@ -886,7 +876,7 @@ pub(crate) async fn probe_key(
             let mut probe = shared::UpstreamAccountProbe::successful_with_scope(
                 Vec::new(),
                 false,
-                crate::domain::account_status::SUCCESS_SCOPE_CONNECTIVITY,
+                crate::domain::account_status::AccountSuccessScope::Connectivity,
             );
             probe.capabilities_json = Some(
                 json!({
@@ -894,7 +884,7 @@ pub(crate) async fn probe_key(
                     "models": config.configured_models, "endpoints": endpoints_list,
                     "source": "platform-configured", "credentialVerified": false,
                     "generationVerified": false, "probeEvidence": "tls-only",
-                    "features": {"responsesWebSocket": config.endpoints.iter().any(|endpoint| endpoint.protocol == "responses_websocket")}
+                    "features": {"responsesWebSocket": config.endpoints.iter().any(|endpoint| endpoint.protocol == ApiKeyProtocol::ResponsesWebsocket)}
                 })
                 .to_string(),
             );
@@ -902,16 +892,17 @@ pub(crate) async fn probe_key(
         };
         let auth = config
             .models_auth
-            .as_deref()
             .expect("validated models authentication");
         let mut discovery = authenticated(UpstreamHttpRequest::get(url), auth, key)?;
         if config
             .endpoints
             .iter()
-            .any(|endpoint| endpoint.protocol == "claude_models" && endpoint.url == url)
+            .any(|endpoint| endpoint.protocol == ApiKeyProtocol::ClaudeModels && endpoint.url == url)
         {
-            let headers =
-                resolve_api_key_static_headers(&context.pinned_compatibility()?, "claude_models")?;
+            let headers = resolve_api_key_static_headers(
+                &context.pinned_compatibility()?,
+                ApiKeyProtocol::ClaudeModels,
+            )?;
             discovery = discovery.headers(headers);
         }
         let response = http.send_probe(discovery).await?;
@@ -935,16 +926,16 @@ pub(crate) async fn probe_key(
                 let mut snapshot: Value = serde_json::from_str(&snapshot).map_err(|error| {
                     shared::CapabilitySnapshotError::Serialization(error.to_string())
                 })?;
-                snapshot["credentialVerified"] = json!(auth != "none");
+                snapshot["credentialVerified"] = json!(auth != ApiKeyEndpointAuth::None);
                 snapshot["generationVerified"] = json!(false);
                 Ok(snapshot.to_string())
             },
         )
         .await;
-        probe.success_scope = if auth == "none" {
-            crate::domain::account_status::SUCCESS_SCOPE_CONNECTIVITY
+        probe.success_scope = if auth == ApiKeyEndpointAuth::None {
+            crate::domain::account_status::AccountSuccessScope::Connectivity
         } else {
-            crate::domain::account_status::SUCCESS_SCOPE_AUTH
+            crate::domain::account_status::AccountSuccessScope::Auth
         };
         Ok::<_, AttestedWorkerError>(probe)
     }

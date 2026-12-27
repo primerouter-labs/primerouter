@@ -641,7 +641,7 @@ impl UpstreamHttpStreamingResponse {
                                         ),
                                     );
                                     network.attempt.finish(
-                                        "NETWORK_FAILURE",
+                                        primerouter_core::relay::NetworkTransportOutcome::NetworkFailure,
                                         false,
                                         "READ",
                                         Some(&failure),
@@ -804,7 +804,7 @@ impl UpstreamHttpClient {
     pub(crate) async fn network_attempt(
         &self,
         url: &str,
-        transport: &str,
+        transport: primerouter_core::relay::NetworkTransportKind,
     ) -> AttestedWorkerResult<crate::infrastructure::network_route::NetworkAttempt> {
         let attempt = match &self.network {
             Some(context) => context.begin(url, transport).await?,
@@ -1091,7 +1091,12 @@ impl UpstreamHttpClient {
         crate::application::observation::observe("upstream.http.headers", async {
             self.validate_request(&request)?;
             let tap = self.record_http_request(&request);
-            let network = self.network_attempt(request.url(), "HTTP").await?;
+            let network = self
+                .network_attempt(
+                    request.url(),
+                    primerouter_core::relay::NetworkTransportKind::Http,
+                )
+                .await?;
             if let Some(observer) = &self.raw_observer {
                 observer.begin_upstream_call();
             }

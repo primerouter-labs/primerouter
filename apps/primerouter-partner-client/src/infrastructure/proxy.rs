@@ -602,7 +602,9 @@ impl PartnerDatabase {
                 let local_account_id: String = row.try_get("local_account_id").map_err(db_error)?;
                 let account_key: String = row.try_get("account_key").map_err(db_error)?;
                 let desired_intent: String = row.try_get("desired_intent").map_err(db_error)?;
-                if desired_intent == "ACTIVE" {
+                if desired_intent
+                    == crate::domain::oauth_account::LocalAccountIntent::Active.as_str()
+                {
                     account_keys.push(account_key);
                 }
                 sqlx::query(UPDATE_EGRESS_REVISION)

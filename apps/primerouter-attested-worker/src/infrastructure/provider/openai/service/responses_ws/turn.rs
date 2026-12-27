@@ -45,9 +45,19 @@ pub(super) async fn record_turn_failure(
                 classified.decision.clone(),
                 classified.quota_windows.clone(),
             );
-        lease.network.finish("NEUTRAL", true, "TERMINAL", None);
+        lease.network.finish(
+            primerouter_core::relay::NetworkTransportOutcome::Neutral,
+            true,
+            "TERMINAL",
+            None,
+        );
     } else {
-        lease.network.finish("NEUTRAL", true, "TERMINAL", None);
+        lease.network.finish(
+            primerouter_core::relay::NetworkTransportOutcome::Neutral,
+            true,
+            "TERMINAL",
+            None,
+        );
     }
     lease.network.flush().await;
 }

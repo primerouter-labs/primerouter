@@ -299,7 +299,7 @@ pub(crate) fn client_gateway_dependencies(
         })?;
     let content_runtime = primerouter_transport::http::client_content::ClientContentRuntime::new(
         &config.relay_service_url,
-        "USER_CLIENT",
+        primerouter_core::account::ClientProduct::UserClient,
         database.clone(),
     );
     content_runtime.start().map_err(|error| {

@@ -1,3 +1,4 @@
+use crate::account::ClientProduct;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -14,14 +15,14 @@ pub struct ClientContentLink {
     pub id: String,
     pub labels: BTreeMap<String, String>,
     pub url: String,
-    pub products: Vec<String>,
+    pub products: Vec<ClientProduct>,
     pub enabled: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientAnnouncementRef {
     pub id: String,
-    pub products: Vec<String>,
+    pub products: Vec<ClientProduct>,
     pub enabled: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -56,12 +57,9 @@ impl Default for ClientContentDocument {
 }
 impl ClientContentDocument {
     pub fn validate(&self) -> Result<(), &'static str> {
-        let scope = |products: &[String]| {
+        let scope = |products: &[ClientProduct]| {
             !products.is_empty()
                 && products.len() <= 2
-                && products
-                    .iter()
-                    .all(|p| matches!(p.as_str(), "USER_CLIENT" | "PARTNER_CLIENT"))
                 && products.iter().collect::<HashSet<_>>().len() == products.len()
         };
         if self.schema_version != 1 || self.links.len() > 12 || self.announcements.len() > 12 {
@@ -105,19 +103,19 @@ impl ClientContentDocument {
         }
         Ok(())
     }
-    pub fn for_product(&self, product: &str) -> Self {
+    pub fn for_product(&self, product: ClientProduct) -> Self {
         Self {
             schema_version: self.schema_version,
             links: self
                 .links
                 .iter()
-                .filter(|l| l.enabled && l.products.iter().any(|p| p == product))
+                .filter(|l| l.enabled && l.products.contains(&product))
                 .cloned()
                 .collect(),
             announcements: self
                 .announcements
                 .iter()
-                .filter(|l| l.enabled && l.products.iter().any(|p| p == product))
+                .filter(|l| l.enabled && l.products.contains(&product))
                 .cloned()
                 .collect(),
         }

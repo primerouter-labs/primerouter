@@ -16,7 +16,9 @@ use crate::domain::error::{
 };
 use crate::domain::error_classifier::{AccountFailureEffect, ErrorClassifier, FailureDisposition};
 use crate::domain::moderation_config::{
-    ActiveModerationConfig, ModerationProfile, ModerationThresholdScheme,
+    ActiveModerationConfig, ModerationAction, ModerationDecisionSource, ModerationExecutionStatus,
+    ModerationFailureMode, ModerationProfile, ModerationReportExecutionMode,
+    ModerationThresholdScheme,
 };
 use crate::domain::relay_protocol::ModerationExecutionMode;
 use crate::domain::request_fingerprint::RequestFingerprintContext;
@@ -66,7 +68,7 @@ struct ModerationProfileResult {
     evidence_end_char: Option<usize>,
     stage: ModerationStage,
     cache_hit: bool,
-    action: String,
+    action: ModerationAction,
 }
 
 struct ModerationChunk {
@@ -460,7 +462,9 @@ async fn moderate_document(
     let completion = detached_moderation_request_context(completion);
     if execution_mode == ModerationExecutionMode::AsyncModel {
         let execution_id = execution_id.to_string();
-        let lease = crate::domain::lifecycle::hold_existing(2);
+        let lease = crate::domain::lifecycle::hold_existing(
+            crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance,
+        );
         tokio::spawn(
             async move {
                 let _lease = lease;
@@ -473,7 +477,7 @@ async fn moderate_document(
                     config,
                     scheme,
                     plan,
-                    "ASYNC",
+                    ModerationReportExecutionMode::Async,
                     false,
                 )
                 .await;
@@ -492,7 +496,7 @@ async fn moderate_document(
         config,
         scheme,
         plan,
-        "SYNC",
+        ModerationReportExecutionMode::Sync,
         true,
     )
     .await
@@ -508,7 +512,7 @@ async fn moderate_model_document(
     config: Arc<ActiveModerationConfig>,
     scheme: Arc<ModerationThresholdScheme>,
     plan: ModerationReviewPlan,
-    execution_mode: &'static str,
+    execution_mode: ModerationReportExecutionMode,
     block_current_request: bool,
 ) -> AttestedWorkerResult<()> {
     let profiles = ordered_profiles(&config, &scheme)?;
@@ -559,7 +563,7 @@ async fn moderate_model_document(
             config.settings.chunk_concurrency,
             &review_context,
             plan.evidence_char_offset,
-            execution_mode == "ASYNC",
+            execution_mode == ModerationReportExecutionMode::Async,
         )
         .await
         {
@@ -578,14 +582,14 @@ async fn moderate_model_document(
                 reporter.report_moderation_result(command).await?;
                 if block_current_request
                     && result.decision.violated
-                    && matches!(result.action.as_str(), "BLOCK" | "SUSPEND")
+                    && result.action.is_blocking()
                 {
                     return Err(moderation_error(
                         AttestedWorkerRuntimeStatus::ModerationContentBlocked,
                         ErrorCause::message("request matched the active content policy"),
                     ));
                 }
-                if matches!(result.action.as_str(), "ALLOW" | "FLAG")
+                if matches!(result.action, ModerationAction::Allow | ModerationAction::Flag)
                     && let Some(candidate) = plan.session_candidate
                 {
                     commit_reviewed_session(candidate);
@@ -602,21 +606,21 @@ async fn moderate_model_document(
         moderation_decision_id: String::new(),
         actual_calls_json: budget.metrics(&plan).actual_calls_json,
         upstream_signal_rule_id: String::new(),
-        execution_mode: execution_mode.to_string(),
+        execution_mode,
         request_id: completion.request_id().clone(),
         execution_id,
         policy_version: config.version,
         profile_key: profile_key.to_string(),
         moderation_account_id: String::new(),
         moderation_model: profile.model.clone(),
-        execution_status: "ERROR".to_string(),
+        execution_status: ModerationExecutionStatus::Error,
         violated: false,
         category: None,
         confidence: None,
         reason: None,
-        action: "ALLOW".to_string(),
+        action: ModerationAction::Allow,
         evidence_text: None,
-        decision_source: "MODEL".to_string(),
+        decision_source: ModerationDecisionSource::Model,
         evidence_media_type: media_type_for_document(&plan.target_document).to_string(),
         evidence_sha256: None,
         evidence_start_char: None,
@@ -727,7 +731,7 @@ where
         }
         if violation_result
             .as_ref()
-            .is_some_and(|result| stops_profile_review(scheme, &result.action, asynchronous))
+            .is_some_and(|result| stops_profile_review(scheme, result.action, asynchronous))
         {
             break;
         }
@@ -741,11 +745,10 @@ where
 
 fn stops_profile_review(
     scheme: &ModerationThresholdScheme,
-    action: &str,
+    action: ModerationAction,
     asynchronous: bool,
 ) -> bool {
-    matches!(action, "BLOCK" | "SUSPEND")
-        && action_rank(action) >= action_rank(scheme.strongest_action(asynchronous))
+    action.is_blocking() && action.rank() >= scheme.strongest_action(asynchronous).rank()
 }
 
 fn aggregate_chunk_result(
@@ -768,7 +771,7 @@ fn aggregate_chunk_result(
                 item.confidence,
                 asynchronous,
             )?;
-            let rank = action_rank(action);
+            let rank = action.rank();
             if primary.is_none_or(|(current, current_rank)| {
                 rank > current_rank
                     || (rank == current_rank && item.confidence > current.confidence)
@@ -788,11 +791,10 @@ fn aggregate_chunk_result(
         decision.confidence,
         asynchronous,
     )?;
-    let action = action.to_string();
     if decision.violated {
         let should_replace = violation_result.as_ref().is_none_or(|current| {
-            action_rank(&action) > action_rank(&current.action)
-                || (action_rank(&action) == action_rank(&current.action)
+            action.rank() > current.action.rank()
+                || (action.rank() == current.action.rank()
                     && (classification_rank > current.classification_rank
                         || (classification_rank == current.classification_rank
                             && decision.confidence > current.decision.confidence)))
@@ -815,7 +817,7 @@ fn aggregate_chunk_result(
             });
         }
     } else {
-        let action = "ALLOW".to_string();
+        let action = ModerationAction::Allow;
         *clean_result = Some(ModerationProfileResult {
             moderation_account_id,
             decision,
@@ -1762,21 +1764,21 @@ fn result_command(
     result: &ModerationProfileResult,
     started_at: Instant,
     metrics: ModerationRunMetrics,
-    execution_mode: &str,
+    execution_mode: ModerationReportExecutionMode,
 ) -> ModerationResultCommand {
     ModerationResultCommand {
         classifications: result.decision.violations.clone().unwrap_or_default(),
         moderation_decision_id: String::new(),
         actual_calls_json: metrics.actual_calls_json,
         upstream_signal_rule_id: String::new(),
-        execution_mode: execution_mode.to_string(),
+        execution_mode,
         request_id: completion.request_id().clone(),
         execution_id: execution_id.to_string(),
         policy_version: config.version,
         profile_key: profile_key.to_string(),
         moderation_account_id: result.moderation_account_id.clone(),
         moderation_model: profile.model.clone(),
-        execution_status: "COMPLETED".to_string(),
+        execution_status: ModerationExecutionStatus::Completed,
         violated: result.decision.violated,
         category: result
             .decision
@@ -1788,9 +1790,9 @@ fn result_command(
             .decision
             .violated
             .then(|| result.decision.reason.clone()),
-        action: result.action.clone(),
+        action: result.action,
         evidence_text: result.evidence_text.clone(),
-        decision_source: "MODEL".to_string(),
+        decision_source: ModerationDecisionSource::Model,
         evidence_media_type: result.evidence_media_type.clone(),
         evidence_sha256: result.evidence_sha256.clone(),
         evidence_start_char: result.evidence_start_char,
@@ -1837,20 +1839,11 @@ fn media_type_for_chunk(chunk: &ModerationChunk) -> &'static str {
     }
 }
 
-fn action_rank(action: &str) -> u8 {
-    match action {
-        "SUSPEND" => 3,
-        "BLOCK" => 2,
-        "FLAG" => 1,
-        _ => 0,
-    }
-}
-
 fn apply_failure_mode(
     profile: &ModerationProfile,
     error: AttestedWorkerError,
 ) -> AttestedWorkerResult<()> {
-    if profile.failure_mode == "ALLOW" {
+    if profile.failure_mode == ModerationFailureMode::Allow {
         Ok(())
     } else {
         Err(error)

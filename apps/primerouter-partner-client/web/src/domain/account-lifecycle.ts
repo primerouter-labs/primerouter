@@ -9,6 +9,31 @@ import type {
 import { type Translate } from "./llm-provider";
 import { formatLocaleDateTime, formatLocaleNumber } from "../i18n/format";
 import { displayErrorCode } from "./partner-web-errors";
+import {
+  ACCOUNT_MAINTENANCE_PROBE_STATUS,
+  ACCOUNT_PROBLEM_KIND,
+  ACCOUNT_PURPOSE,
+  AUTHORIZATION_STATE,
+  AVAILABILITY_STATE,
+  CONCURRENCY_STATE,
+  CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_KIND,
+  CREDENTIAL_STATE,
+  DEPLOYMENT_STATE,
+  LIFECYCLE_ROW_INTENT,
+  LIFECYCLE_SUMMARY_PHASE,
+  OAUTH_REFRESHABLE_AUTH_MODES,
+  PARTNER_ACCOUNT_CIRCUIT_STATE,
+  PARTNER_ACCOUNT_KEY_TYPE,
+  QUOTA_STATE,
+  QUOTA_WINDOW_OBSERVATION_STATUS,
+  QUOTA_WINDOW_SCOPE_TYPE,
+  RATE_LIMIT_STATE,
+  REFRESH_OWNER,
+  REGISTRATION_STATE,
+  WORKER_CREDENTIAL_STATUS,
+  WORKER_RUNTIME_STATE,
+} from "../constants/domain";
 
 export type AccountActionRecommendation = {
   tone: "neutral" | "success" | "warning" | "danger";
@@ -36,12 +61,12 @@ export function accountDisplayName(account: OAuthAccountView) {
 
 export function lifecycleTone(row: PartnerLlmAccountLifecycleView) {
   switch (row.summary.phase) {
-    case "READY":
+    case LIFECYCLE_SUMMARY_PHASE.READY:
       return "success" as const;
-    case "ACTION_REQUIRED":
-    case "BLOCKED":
+    case LIFECYCLE_SUMMARY_PHASE.ACTION_REQUIRED:
+    case LIFECYCLE_SUMMARY_PHASE.BLOCKED:
       return "danger" as const;
-    case "LOCAL_ONLY":
+    case LIFECYCLE_SUMMARY_PHASE.LOCAL_ONLY:
       return "neutral" as const;
     default:
       return "warning" as const;
@@ -50,11 +75,11 @@ export function lifecycleTone(row: PartnerLlmAccountLifecycleView) {
 
 export function servingTone(row: PartnerLlmAccountLifecycleView) {
   switch (row.availability.state) {
-    case "READY":
+    case AVAILABILITY_STATE.READY:
       return "success" as const;
-    case "BLOCKED":
+    case AVAILABILITY_STATE.BLOCKED:
       return "danger" as const;
-    case "UNREGISTERED":
+    case AVAILABILITY_STATE.UNREGISTERED:
       return "neutral" as const;
     default:
       return "warning" as const;
@@ -62,26 +87,26 @@ export function servingTone(row: PartnerLlmAccountLifecycleView) {
 }
 
 export function servingLabel(row: PartnerLlmAccountLifecycleView, t: Translate) {
-  if (row.availability.state === "UNREGISTERED") return t("accounts:routingUnregistered");
-  if (row.availability.state === "PENDING") {
-    return t((row.remote?.accountPurpose ?? row.local?.accountPurpose) === "MODERATION"
+  if (row.availability.state === AVAILABILITY_STATE.UNREGISTERED) return t("accounts:routingUnregistered");
+  if (row.availability.state === AVAILABILITY_STATE.PENDING) {
+    return t((row.remote?.accountPurpose ?? row.local?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION
       ? "accounts:moderationPending" : "accounts:routingPending");
   }
-  if ((row.remote?.accountPurpose ?? row.local?.accountPurpose) === "MODERATION") {
-    return t(row.availability.state === "READY" ? "accounts:moderationAvailable" : "accounts:moderationUnavailable");
+  if ((row.remote?.accountPurpose ?? row.local?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION) {
+    return t(row.availability.state === AVAILABILITY_STATE.READY ? "accounts:moderationAvailable" : "accounts:moderationUnavailable");
   }
-  return t(row.availability.state === "READY" ? "accounts:routingReady" : "accounts:routingBlocked");
+  return t(row.availability.state === AVAILABILITY_STATE.READY ? "accounts:routingReady" : "accounts:routingBlocked");
 }
 
 export function requiresRelayRegistration(row: PartnerLlmAccountLifecycleView) {
-  return row.intent === "ACTIVE" && row.registration.state === "UNREGISTERED";
+  return row.intent === LIFECYCLE_ROW_INTENT.ACTIVE && row.registration.state === REGISTRATION_STATE.UNREGISTERED;
 }
 
 export function accountActionRecommendation(
   row: PartnerLlmAccountLifecycleView,
   t: Translate
 ): AccountActionRecommendation {
-  if (row.local?.refreshOwner === "officialClient" && row.credential.state === "REAUTHORIZATION_REQUIRED") {
+  if (row.local?.refreshOwner === REFRESH_OWNER.OFFICIAL_CLIENT && row.credential.state === CREDENTIAL_STATE.REAUTHORIZATION_REQUIRED) {
     return { tone: "warning", title: t("accounts:localLogin.states.expired"), description: t("accounts:localLogin.description") };
   }
   const combinedReasons = [
@@ -89,7 +114,7 @@ export function accountActionRecommendation(
     ...(row.remote?.serving.blockers ?? [])
   ];
   const hasIdentityVerificationBlock = combinedReasons.some((reason) =>
-    reason.evidence?.kind === "IDENTITY_VERIFICATION"
+    reason.evidence?.kind === ACCOUNT_PROBLEM_KIND.IDENTITY_VERIFICATION
     || reason.code === "ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED"
     || reason.code === "ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED"
   );
@@ -98,9 +123,9 @@ export function accountActionRecommendation(
     || reason.evidence?.errorCode === "ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION"
     || reason.evidence?.bizCode === 330458
   );
-  const hasAccountAccessBlock = row.authorization.state === "ACCESS_BLOCKED"
+  const hasAccountAccessBlock = row.authorization.state === AUTHORIZATION_STATE.ACCESS_BLOCKED
     || combinedReasons.some((reason) =>
-      reason.evidence?.kind === "ACCESS"
+      reason.evidence?.kind === ACCOUNT_PROBLEM_KIND.ACCESS
       || reason.code === "ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION"
       || reason.code === "ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED"
       || reason.code === "ATTESTED_WORKER_OAUTH_REFRESH_ACCOUNT_ON_HOLD"
@@ -130,9 +155,9 @@ export function accountActionRecommendation(
     timer: t("accounts:actionWaitRateLimit"),
     relayReconciliation: t("accounts:actionUploadCredential"),
     none: accessRecoveryDescription
-      ?? (isApiKeyLifecycleAccount(row) && row.quota.state === "EXHAUSTED"
+      ?? (isApiKeyLifecycleAccount(row) && row.quota.state === QUOTA_STATE.EXHAUSTED
         ? t("accounts:actionRecoverBillingQuota")
-        : row.availability.state === "READY" ? t("accounts:actionHealthy") : t("accounts:actionUploadCredential"))
+        : row.availability.state === AVAILABILITY_STATE.READY ? t("accounts:actionHealthy") : t("accounts:actionUploadCredential"))
   }[row.summary.recovery];
   return {
     tone: lifecycleTone(row),
@@ -142,8 +167,8 @@ export function accountActionRecommendation(
 }
 
 export function hasAuthProblem(row: PartnerLlmAccountLifecycleView) {
-  return row.authorization.state === "AUTH_ERROR"
-    || row.authorization.state === "ACCESS_BLOCKED";
+  return row.authorization.state === AUTHORIZATION_STATE.AUTH_ERROR
+    || row.authorization.state === AUTHORIZATION_STATE.ACCESS_BLOCKED;
 }
 
 export function canRecheckRemoteAccount(
@@ -181,12 +206,12 @@ export function workerRuntimeStatus(row: PartnerLlmAccountLifecycleView, t: Tran
   detail?: string;
 } {
   switch (row.workerRuntime?.state) {
-    case "ONLINE": return { tone: "success", label: t("accounts:workerRuntimeOnline") };
-    case "OFFLINE": return {
+    case WORKER_RUNTIME_STATE.ONLINE: return { tone: "success", label: t("accounts:workerRuntimeOnline") };
+    case WORKER_RUNTIME_STATE.OFFLINE: return {
       tone: row.remote?.boundWorkerRetired ? "warning" : "danger",
       label: t(row.remote?.boundWorkerRetired ? "accounts:boundWorkerRetired" : "accounts:workerRuntimeOffline")
     };
-    case "GENERATION_STALE": return {
+    case WORKER_RUNTIME_STATE.GENERATION_STALE: return {
       tone: "success",
       label: t("accounts:workerRuntimeOnline"),
       detail: t("accounts:workerRuntimeGenerationStale")
@@ -203,18 +228,18 @@ export function workerCredentialLoadStatus(
   if (!row.remote) return workerLoadStatus("notDeployed", "neutral", t("accounts:workerLoadNotDeployed"));
   const state = row.remote.workerCredentialStatus;
   if (!row.remote.workerDeploymentEnabled) {
-    return state === "DELETE_PENDING"
+    return state === WORKER_CREDENTIAL_STATUS.DELETE_PENDING
       ? workerLoadStatus("deleting", "warning", t("accounts:workerUnloadPending"))
       : workerLoadStatus("removed", "neutral", t("accounts:workerManuallyOffline"));
   }
   switch (state) {
-    case "LOADED": return workerLoadStatus("loaded", "success", t("accounts:workerLoadLoaded"));
-    case "UNCONFIRMED": return workerLoadStatus("unconfirmed", "neutral", t("accounts:workerLoadUnconfirmed"));
-    case "REMOVED": return workerLoadStatus("removed", "neutral", t("accounts:workerLoadRemoved"));
-    case "DELETE_PENDING": return workerLoadStatus("deleting", "warning", t("accounts:workerLoadDeleting"));
-    case "SUPERSEDED": return workerLoadStatus("superseded", "warning", t("accounts:workerLoadSuperseded"));
-    case "PENDING": return workerLoadStatus("pending", "warning", t("accounts:workerLoadPending"));
-    case "MISSING": return workerLoadStatus("missing", "neutral", t("accounts:workerLoadMissing"));
+    case WORKER_CREDENTIAL_STATUS.LOADED: return workerLoadStatus("loaded", "success", t("accounts:workerLoadLoaded"));
+    case WORKER_CREDENTIAL_STATUS.UNCONFIRMED: return workerLoadStatus("unconfirmed", "neutral", t("accounts:workerLoadUnconfirmed"));
+    case WORKER_CREDENTIAL_STATUS.REMOVED: return workerLoadStatus("removed", "neutral", t("accounts:workerLoadRemoved"));
+    case WORKER_CREDENTIAL_STATUS.DELETE_PENDING: return workerLoadStatus("deleting", "warning", t("accounts:workerLoadDeleting"));
+    case WORKER_CREDENTIAL_STATUS.SUPERSEDED: return workerLoadStatus("superseded", "warning", t("accounts:workerLoadSuperseded"));
+    case WORKER_CREDENTIAL_STATUS.PENDING: return workerLoadStatus("pending", "warning", t("accounts:workerLoadPending"));
+    case WORKER_CREDENTIAL_STATUS.MISSING: return workerLoadStatus("missing", "neutral", t("accounts:workerLoadMissing"));
   }
 }
 
@@ -223,7 +248,7 @@ export function deploymentSynchronizationLabel(row: PartnerLlmAccountLifecycleVi
 }
 
 export function lifecyclePhaseLabel(row: PartnerLlmAccountLifecycleView, t: Translate) {
-  return row.summary.phase === "READY"
+  return row.summary.phase === LIFECYCLE_SUMMARY_PHASE.READY
     ? servingLabel(row, t)
     : t(`accounts:lifecyclePhases.${row.summary.phase}`);
 }
@@ -237,21 +262,21 @@ function workerLoadStatus(
 }
 
 export function isAwaitingInitialStatusCheck(row: PartnerLlmAccountLifecycleView) {
-  if (row.deployment.state !== "LOADED"
+  if (row.deployment.state !== DEPLOYMENT_STATE.LOADED
     || row.authorization.observedAt || row.quota.observedAt) {
     return false;
   }
-  return row.authorization.state === "PENDING_CHECK"
-    && row.quota.state === "PENDING_CHECK";
+  return row.authorization.state === AUTHORIZATION_STATE.PENDING_CHECK
+    && row.quota.state === QUOTA_STATE.PENDING_CHECK;
 }
 
 export function hasHealthCircuitProblem(row: PartnerLlmAccountLifecycleView) {
-  return remoteCredentialStatusApplies(row) && row.remote?.circuit.state === "OPEN";
+  return remoteCredentialStatusApplies(row) && row.remote?.circuit.state === PARTNER_ACCOUNT_CIRCUIT_STATE.OPEN;
 }
 
 export function hasProbeFailure(row: PartnerLlmAccountLifecycleView) {
   return remoteCredentialStatusApplies(row)
-    && row.remote?.maintenance?.probeStatus === "FAILED";
+    && row.remote?.maintenance?.probeStatus === ACCOUNT_MAINTENANCE_PROBE_STATUS.FAILED;
 }
 
 export function hasPendingProbe(row: PartnerLlmAccountLifecycleView) {
@@ -261,8 +286,8 @@ export function hasPendingProbe(row: PartnerLlmAccountLifecycleView) {
   const maintenance = row.remote?.maintenance;
   return Boolean(
     maintenance &&
-    (maintenance.probeStatus === "RUNNING" ||
-      (maintenance.probeStatus === "READY" && !maintenance.lastProbeAt))
+    (maintenance.probeStatus === ACCOUNT_MAINTENANCE_PROBE_STATUS.RUNNING ||
+      (maintenance.probeStatus === ACCOUNT_MAINTENANCE_PROBE_STATUS.READY && !maintenance.lastProbeAt))
   );
 }
 
@@ -272,7 +297,7 @@ export function hasQualityStatusProblem(row: PartnerLlmAccountLifecycleView) {
     row.quota.state,
     row.rateLimit.state,
     row.concurrency.state
-  ].some((value) => value && value !== "OK" && value !== "PENDING_CHECK");
+  ].some((value) => value && value !== AUTHORIZATION_STATE.OK && value !== AUTHORIZATION_STATE.PENDING_CHECK);
 }
 
 export function quotaWindowText(
@@ -299,8 +324,8 @@ export function quotaWindowsWithRemaining(
   credentialAuthMode: string,
 ) {
   const windows = status.quotaWindows.filter(hasRemainingPercent);
-  if (credentialAuthMode !== "antigravity_oauth") return windows;
-  return windows.filter(window => window.scopeType === "MODEL_GROUP").sort((left, right) =>
+  if (credentialAuthMode !== CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH) return windows;
+  return windows.filter(window => window.scopeType === QUOTA_WINDOW_SCOPE_TYPE.MODEL_GROUP).sort((left, right) =>
     (left.upstreamLimitGroup ?? "").localeCompare(right.upstreamLimitGroup ?? "")
     || (right.upstreamWindowMinutes ?? right.durationMinutes ?? 0)
       - (left.upstreamWindowMinutes ?? left.durationMinutes ?? 0)
@@ -422,17 +447,17 @@ export function quotaRoutingBlockReason(
     return null;
   }
   const status = row.remote?.statusSnapshot;
-  if (!status || status.quotaStatus !== "EXHAUSTED") {
+  if (!status || status.quotaStatus !== QUOTA_STATE.EXHAUSTED) {
     return null;
   }
   if (isApiKeyLifecycleAccount(row)) return t("accounts:actionRecoverBillingQuota");
   const blockedWindow = status.quotaWindows.find((window) => {
-    if (window.scopeType !== "ACCOUNT") {
+    if (window.scopeType !== QUOTA_WINDOW_SCOPE_TYPE.ACCOUNT) {
       return false;
     }
     const remainingPercent = percentNumber(window.remainingPercent);
     const reservePercent = percentNumber(window.reservePercent);
-    return window.status === "EXHAUSTED"
+    return window.status === QUOTA_WINDOW_OBSERVATION_STATUS.EXHAUSTED
       || window.thresholdExceeded === true
       || (remainingPercent != null && remainingPercent <= 0)
       || (remainingPercent != null && reservePercent != null && remainingPercent <= reservePercent);
@@ -471,7 +496,7 @@ export function quotaWindowLabel(
       windowLabel = t("accounts:quotaWindow5Hours");
       break;
     case 10_080:
-      windowLabel = t(window.scopeType === "MODEL_GROUP" ? "accounts:quotaWindowWeekly" : "accounts:quotaWindow7Days");
+      windowLabel = t(window.scopeType === QUOTA_WINDOW_SCOPE_TYPE.MODEL_GROUP ? "accounts:quotaWindowWeekly" : "accounts:quotaWindow7Days");
       break;
     case 43_200:
       windowLabel = t("accounts:quotaWindow30Days");
@@ -526,16 +551,16 @@ export function formatScore(value: string | number) {
 }
 
 export function statusValueTone(value: string) {
-  if (value === "OK") {
+  if (value === AUTHORIZATION_STATE.OK) {
     return "success" as const;
   }
-  if (!value || value === "PENDING_CHECK" || value === "NOT_APPLICABLE") {
+  if (!value || value === AUTHORIZATION_STATE.PENDING_CHECK || value === QUOTA_STATE.NOT_APPLICABLE) {
     return "neutral" as const;
   }
-  if (value === "UNAVAILABLE") {
+  if (value === QUOTA_STATE.UNAVAILABLE) {
     return "danger" as const;
   }
-  if (value === "RATE_LIMITED" || value === "LIMITED" || value === "REFRESHING") {
+  if (value === RATE_LIMIT_STATE.RATE_LIMITED || value === CONCURRENCY_STATE.LIMITED || value === AUTHORIZATION_STATE.REFRESHING) {
     return "warning" as const;
   }
   return "danger" as const;
@@ -543,26 +568,26 @@ export function statusValueTone(value: string) {
 
 export function accountStatusValueLabel(value: string, t: Translate, _awaitingInitialCheck = false) {
   switch (value) {
-    case "OK":
+    case AUTHORIZATION_STATE.OK:
       return t("accounts:statusOk");
-    case "REFRESHING":
+    case AUTHORIZATION_STATE.REFRESHING:
       return t("accounts:statusRefreshing");
-    case "ACCESS_BLOCKED":
+    case AUTHORIZATION_STATE.ACCESS_BLOCKED:
       return t("accounts:statusAccessBlocked");
-    case "AUTH_ERROR":
+    case AUTHORIZATION_STATE.AUTH_ERROR:
       return t("accounts:statusAuthError");
-    case "EXHAUSTED":
+    case QUOTA_STATE.EXHAUSTED:
       return t("accounts:statusExhausted");
-    case "RATE_LIMITED":
+    case RATE_LIMIT_STATE.RATE_LIMITED:
       return t("accounts:statusRateLimited");
-    case "LIMITED":
+    case CONCURRENCY_STATE.LIMITED:
       return t("accounts:statusLimited");
-    case "UNAVAILABLE":
+    case QUOTA_STATE.UNAVAILABLE:
       return t("accounts:quotaUnavailable");
-    case "PENDING_CHECK":
+    case AUTHORIZATION_STATE.PENDING_CHECK:
     case "":
       return t("accounts:statusPendingCheck");
-    case "NOT_APPLICABLE":
+    case QUOTA_STATE.NOT_APPLICABLE:
       return t("accounts:statusNotApplicable");
     default:
       return t("accounts:statusInvalid");
@@ -575,11 +600,11 @@ export function errorCodeLabel(value: string, t: Translate) {
 
 export function probeStatusLabel(value: string, t: Translate) {
   switch (value) {
-    case "READY":
+    case ACCOUNT_MAINTENANCE_PROBE_STATUS.READY:
       return t("accounts:probeReady");
-    case "RUNNING":
+    case ACCOUNT_MAINTENANCE_PROBE_STATUS.RUNNING:
       return t("accounts:probeRunning");
-    case "FAILED":
+    case ACCOUNT_MAINTENANCE_PROBE_STATUS.FAILED:
       return t("accounts:probeFailed");
     default:
       return t("accounts:statusInvalid");
@@ -667,8 +692,9 @@ export function estimatedOAuthRefreshAt(row: PartnerLlmAccountLifecycleView): nu
   }
   const local = row.local;
   if (
-    local?.credentialKind !== "oauthTokens" ||
-    !["codex", "claudeOAuth", "antigravity_oauth", "kiroCpaOAuth"].includes(local.authMode ?? "")
+    local?.credentialKind !== CREDENTIAL_KIND.OAUTH_TOKENS ||
+    !local.authMode ||
+    !OAUTH_REFRESHABLE_AUTH_MODES.includes(local.authMode)
   ) return null;
   const time = local.accessTokenExpiresAtUnix * 1_000;
   return time > 0 && Number.isFinite(new Date(time).getTime()) ? time : null;
@@ -706,9 +732,9 @@ export function shortAccountKey(value: string) {
 
 export function isApiKeyLifecycleAccount(row: PartnerLlmAccountLifecycleView) {
   if (row.remote) {
-    return row.remote.partnerLlmAccountKeyType === "API_KEY_SHA256";
+    return row.remote.partnerLlmAccountKeyType === PARTNER_ACCOUNT_KEY_TYPE.API_KEY_SHA256;
   }
-  return row.local?.credentialKind === "apiKey";
+  return row.local?.credentialKind === CREDENTIAL_KIND.API_KEY;
 }
 
 export function formatUnixTime(value: number) {

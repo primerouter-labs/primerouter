@@ -55,6 +55,7 @@ pub use protocol::{
     PartnerProxyResolutionError, SYNTHETIC_USAGE_FORMAT, SealedAttestedWorkerPayload,
     SealedPartnerClientPayload, SignedCpaAttestation, SignedUsageReceipt, TEE_PROFILE_SEV_SNP,
     TEE_REGISTRY_SCHEMA, TeeClaim, TeeClaimPolicy, TeeProfile, TeeProfilePolicy, TeeRegistry,
+    TeeTrustMode, TeeTrustProfileState, TrustReleaseHistoryKind, TrustReleaseStatus,
     Usage, UsageReceiptCompatibility, UsageReceiptLatencyMetrics, UsageReceiptObserved,
     UsageReceiptOutcome, UsageReceiptOutcomeStatus, UsageReceiptPayload, UsageReceiptThinking,
     UsageReceiptTransport, UsageReceiptUpstream, WireNoisePayload, WorkerTeeReleaseMetadata,

@@ -1,5 +1,5 @@
 use crate::domain::client_config::ClientStorageConfig;
-use crate::domain::client_instance::UserClientInstance;
+use crate::domain::client_instance::{UserClientInstance, UserClientInstanceKind};
 use crate::infrastructure::data_paths::default_client_data_dir;
 use std::{fs, io, io::Write, path::Path};
 
@@ -39,7 +39,11 @@ pub(crate) fn load(
         ),
         os: os.to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
-        kind: if desktop { "DESKTOP" } else { "GATEWAY" }.into(),
+        kind: if desktop {
+            UserClientInstanceKind::Desktop
+        } else {
+            UserClientInstanceKind::Gateway
+        },
     };
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);

@@ -1,9 +1,7 @@
 use crate::domain::upstream_route::AttestedWorkerUpstreamRouteMode;
+pub(crate) use primerouter_core::account::AccountSuccessScope;
 use primerouter_core::egress::EgressObservation;
-
-pub(crate) const SUCCESS_SCOPE_AUTH: &str = "AUTH";
-pub(crate) const SUCCESS_SCOPE_CONNECTIVITY: &str = "CONNECTIVITY";
-pub(crate) const SUCCESS_SCOPE_FULL: &str = "FULL";
+use primerouter_trust::PartnerAccountEgressSource;
 
 #[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,17 +35,19 @@ impl AccountProbeRouteObservation {
         }
     }
 
-    pub(crate) fn egress_source(&self) -> &'static str {
+    pub(crate) fn egress_source(&self) -> PartnerAccountEgressSource {
         match self {
-            Self::AttestedWorker => "ATTESTED_WORKER",
-            Self::PartnerClient => "PARTNER_CLIENT",
+            Self::AttestedWorker => PartnerAccountEgressSource::AttestedWorker,
+            Self::PartnerClient => PartnerAccountEgressSource::PartnerClient,
             Self::ProxyAttempted {
                 via_partner: true, ..
             }
             | Self::ProxyVerified {
                 via_partner: true, ..
-            } => "PARTNER_PROXY",
-            Self::ProxyAttempted { .. } | Self::ProxyVerified { .. } => "PROXY",
+            } => PartnerAccountEgressSource::PartnerProxy,
+            Self::ProxyAttempted { .. } | Self::ProxyVerified { .. } => {
+                PartnerAccountEgressSource::Proxy
+            }
         }
     }
 

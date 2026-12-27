@@ -1,5 +1,8 @@
 use crate::domain::moderation_config::{self, ActiveModerationConfig};
 use crate::ports::moderation::{ModerationResultCommand, SharedModerationResultReporter};
+use crate::domain::moderation_config::{
+    ModerationDecisionSource, ModerationExecutionStatus, ModerationReportExecutionMode,
+};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
@@ -238,14 +241,14 @@ impl UpstreamSignalObserver {
                         moderation_decision_id: String::new(),
                         actual_calls_json: "[]".into(),
                         upstream_signal_rule_id: rule.id.clone(),
-                        execution_mode: "OBSERVE".into(),
+                        execution_mode: ModerationReportExecutionMode::Observe,
                         request_id: observer.request_id.clone(),
                         execution_id: observer.execution_id.clone(),
                         policy_version: observer.config.version,
                         profile_key: String::new(),
                         moderation_account_id: String::new(),
                         moderation_model: String::new(),
-                        execution_status: "COMPLETED".into(),
+                        execution_status: ModerationExecutionStatus::Completed,
                         violated: true,
                         category: Some(rule.category.clone()),
                         confidence: Some(1.0),
@@ -255,9 +258,9 @@ impl UpstreamSignalObserver {
                                 .take(500)
                                 .collect(),
                         ),
-                        action: rule.action.clone(),
+                        action: rule.action,
                         evidence_text: Some(evidence.clone()),
-                        decision_source: "UPSTREAM_SIGNAL".into(),
+                        decision_source: ModerationDecisionSource::UpstreamSignal,
                         evidence_media_type: "TEXT".into(),
                         evidence_sha256: None,
                         evidence_start_char: None,

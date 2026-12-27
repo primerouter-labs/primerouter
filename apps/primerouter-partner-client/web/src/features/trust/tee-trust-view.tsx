@@ -40,10 +40,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import type { Translate } from "../../domain/llm-provider";
 import { formatLocaleDateTime } from "../../i18n/format";
 
+import {
+  TEE_TRUST_MODE,
+  TEE_TRUST_PROFILE_STATE,
+  TRUST_RELEASE_HISTORY_KIND,
+  TRUST_RELEASE_STATUS,
+  type TeeTrustProfileState,
+} from "../../constants/domain";
 import { CpaReleaseInfoDialog, ReleaseInfoDialog, TeeTrustOverview, type StalePolicySummary, type TeeTrustTab } from "./TeeTrustOverview";
 
 type Props = { t: Translate; onError: (error: unknown) => void };
-type TrustState = "trusted" | "blocked" | "untrusted";
+type TrustState = TeeTrustProfileState;
 
 type CpaDetailTarget = {
   sourceLabel: string;
@@ -73,7 +80,7 @@ export function TeeTrustView({ t, onError }: Props) {
   const [selectedCpaDetail, setSelectedCpaDetail] = useState<CpaDetailTarget | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const [historyKind, setHistoryKind] = useState<TrustReleaseHistoryKind>("all");
+  const [historyKind, setHistoryKind] = useState<TrustReleaseHistoryKind>(TRUST_RELEASE_HISTORY_KIND.ALL);
   const [historyStatus, setHistoryStatus] = useState<TrustReleaseHistoryStatusFilter>("");
   const [historyPageNo, setHistoryPageNo] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState<number>(20);
@@ -145,12 +152,12 @@ export function TeeTrustView({ t, onError }: Props) {
   }
 
   const registryVerified = status?.registry.verified === true;
-  const trustAllTee = status?.policy.mode !== "manualAllowlist";
-  const trustAllCpa = status?.cpaPolicy?.mode !== "manualAllowlist";
+  const trustAllTee = status?.policy.mode !== TEE_TRUST_MODE.MANUAL_ALLOWLIST;
+  const trustAllCpa = status?.cpaPolicy?.mode !== TEE_TRUST_MODE.MANUAL_ALLOWLIST;
   const selectedProfile = status?.profiles.find((profile) => profile.id === selectedProfileId) ?? null;
 
   const activeCpaReleases = useMemo(
-    () => (status?.cpaReleases ?? []).filter((item) => item.status.trim().toUpperCase() === "ACTIVE"),
+    () => (status?.cpaReleases ?? []).filter((item) => item.status.trim().toUpperCase() === TRUST_RELEASE_STATUS.ACTIVE),
     [status?.cpaReleases]
   );
 
@@ -1703,17 +1710,17 @@ function RegistryUnavailableState({
 
 function cpaTrustStateForSha(cpaPolicy: CpaTrustPolicy, sha256: string): TrustState {
   const target = sha256.trim().toLowerCase();
-  if (!target) return "untrusted";
+  if (!target) return TEE_TRUST_PROFILE_STATE.UNTRUSTED;
   if (cpaPolicy.blockedCpaSha256s.some((value) => value.trim().toLowerCase() === target)) {
-    return "blocked";
+    return TEE_TRUST_PROFILE_STATE.BLOCKED;
   }
-  if (cpaPolicy.mode === "trustRegistryAll") {
-    return "trusted";
+  if (cpaPolicy.mode === TEE_TRUST_MODE.TRUST_REGISTRY_ALL) {
+    return TEE_TRUST_PROFILE_STATE.TRUSTED;
   }
   if (cpaPolicy.trustedCpaSha256s.some((value) => value.trim().toLowerCase() === target)) {
-    return "trusted";
+    return TEE_TRUST_PROFILE_STATE.TRUSTED;
   }
-  return "untrusted";
+  return TEE_TRUST_PROFILE_STATE.UNTRUSTED;
 }
 
 function toggleProfile(
@@ -1723,7 +1730,7 @@ function toggleProfile(
   save: (update: TeeTrustPolicyUpdateRequest) => Promise<void>
 ) {
   const policy = status.policy;
-  if (policy.mode === "manualAllowlist") {
+  if (policy.mode === TEE_TRUST_MODE.MANUAL_ALLOWLIST) {
     return save({
       policy: {
         ...policy,
@@ -1752,7 +1759,7 @@ function toggleCpaRelease(
 ) {
   const normalized = sha256.trim().toLowerCase();
   const cpaPolicy = status.cpaPolicy;
-  if (cpaPolicy.mode === "manualAllowlist") {
+  if (cpaPolicy.mode === TEE_TRUST_MODE.MANUAL_ALLOWLIST) {
     return save({
       cpaPolicy: {
         ...cpaPolicy,

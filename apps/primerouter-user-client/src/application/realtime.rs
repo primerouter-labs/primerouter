@@ -327,7 +327,7 @@ impl<'a> ClientRealtimeService<'a> {
                 &request_id,
                 selected_provider,
                 model,
-                "WEBSOCKET",
+                crate::domain::provider_api::RelayRequestType::Websocket,
             );
             record_template["clientRequestSource"] = serde_json::json!(agent_context.source);
             record_template["clientRequestSourceVersion"] =

@@ -1,44 +1,7 @@
 use crate::domain::error_classifier::UpstreamFailureDecision;
+pub(crate) use primerouter_core::relay::{ProbeStage, ProbeStepState as ProbeState};
 use std::{future::Future, pin::Pin};
 
-#[derive(Clone, Copy)]
-pub(crate) enum ProbeStage {
-    Credential,
-    Egress,
-    Authorization,
-    Quota,
-    Capabilities,
-    Persist,
-}
-impl ProbeStage {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Credential => "CREDENTIAL",
-            Self::Egress => "EGRESS",
-            Self::Authorization => "AUTHORIZATION",
-            Self::Quota => "QUOTA",
-            Self::Capabilities => "CAPABILITIES",
-            Self::Persist => "PERSIST",
-        }
-    }
-}
-#[derive(Clone, Copy)]
-pub(crate) enum ProbeState {
-    Running,
-    Succeeded,
-    Failed,
-    Skipped,
-}
-impl ProbeState {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Running => "RUNNING",
-            Self::Succeeded => "SUCCEEDED",
-            Self::Failed => "FAILED",
-            Self::Skipped => "SKIPPED",
-        }
-    }
-}
 pub(crate) trait ProbeProgress: Send + Sync {
     fn report<'a>(
         &'a self,

@@ -8,7 +8,7 @@ use crate::application::oauth_refresh::{
     refresh_partner_oauth_credential,
 };
 use crate::application::route_monitor::{
-    RouteMonitorCommand, RouteMonitorStreamSink, run_route_monitor,
+    RouteMonitorCommand, RouteMonitorStage, RouteMonitorStreamSink, run_route_monitor,
 };
 use crate::domain::credential::PartnerCredentialFence;
 use crate::domain::error::{
@@ -51,7 +51,7 @@ struct WorkerProbeProgress {
 impl RouteMonitorStreamSink for WorkerProbeProgress {
     fn emit_stage<'a>(
         &'a self,
-        stage: &'a str,
+        stage: RouteMonitorStage,
         elapsed_millis: u64,
         ping_latency_millis: Option<u64>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
@@ -60,7 +60,7 @@ impl RouteMonitorStreamSink for WorkerProbeProgress {
                 primerouter_proto::attested_worker_coordinator::WorkerRouteMonitorStreamEvent {
                     request_id: self.request_id.clone(),
                     event_type: "stage".to_string(),
-                    stage: stage.to_string(),
+                    stage: stage.as_str().to_string(),
                     text: String::new(),
                     elapsed_millis,
                     ping_latency_millis: ping_latency_millis.unwrap_or_default(),
@@ -221,17 +221,24 @@ async fn run_control_session(
                     .map_err(|error| control_error(ErrorCause::source(error)))?;
                 match command.command {
                     Some(ControlCommand::Lifecycle(command)) => {
-                        let snapshot = crate::domain::lifecycle::command(&command.drain_id, &command.action);
+                        let action =
+                            crate::domain::lifecycle::WorkerLifecycleAction::parse(&command.action);
+                        let snapshot =
+                            crate::domain::lifecycle::command(&command.drain_id, action);
                         let event = primerouter_proto::attested_worker_coordinator::WorkerLifecycleState {
-                            drain_id: snapshot.drain_id,
-                            phase: if snapshot.stopping { "STOPPING" } else { "DRAINING" }.into(),
-                            requests: snapshot.counts[0], sessions: snapshot.counts[1], maintenance: snapshot.counts[2],
+                            drain_id: snapshot.drain_id.clone(),
+                            phase: snapshot.phase().as_str().into(),
+                            requests: snapshot.count(crate::domain::lifecycle::WorkerDrainLeaseKind::Requests),
+                            sessions: snapshot.count(crate::domain::lifecycle::WorkerDrainLeaseKind::Sessions),
+                            maintenance: snapshot.count(crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance),
                         };
                         sender.send(worker_event(config, ControlEvent::LifecycleState(event))).await
                             .map_err(|e| control_error(ErrorCause::source(e)))?;
                     }
                     Some(ControlCommand::OauthRefresh(refresh)) => {
-                        let Some(lease) = crate::domain::lifecycle::enter(2) else { continue; };
+                        let Some(lease) = crate::domain::lifecycle::enter(
+                            crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance,
+                        ) else { continue; };
                         let sender = sender.clone();
                         let config = config.clone();
                         let credentials = credentials.clone();
@@ -254,7 +261,9 @@ async fn run_control_session(
                         });
                     }
                     Some(ControlCommand::AccountMaintenance(maintenance)) => {
-                        let Some(lease) = crate::domain::lifecycle::enter(2) else { continue; };
+                        let Some(lease) = crate::domain::lifecycle::enter(
+                            crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance,
+                        ) else { continue; };
                         let sender = sender.clone();
                         let config = config.clone();
                         let credentials = credentials.clone();
@@ -561,7 +570,10 @@ async fn execute_maintenance(
                     reasoning_effort: request.monitor_reasoning_effort.clone(),
                     prompt: request.monitor_prompt.clone(),
                     expected: request.monitor_expected.clone(),
-                    api_mode: request.monitor_api_mode.clone(),
+                    api_mode: primerouter_core::account::AccountConnectionTestMode::parse(
+                        &request.monitor_api_mode,
+                    )
+                    .unwrap_or(primerouter_core::account::AccountConnectionTestMode::Responses),
                 },
                 Some(progress),
             )
@@ -592,12 +604,12 @@ async fn execute_maintenance(
             WorkerPartnerLlmAccountMaintenanceResult {
                 connection_test_receipt_json: receipt,
                 request_id: request.request_id.clone(),
-                monitor_status: result.status.clone(),
+                monitor_status: result.status.as_str().to_string(),
                 latency_millis: result.latency_millis,
                 first_content_latency_millis: result.first_content_latency_millis,
                 response_excerpt: result.response_excerpt,
                 ping_latency_millis: result.ping_latency_millis.unwrap_or_default(),
-                successful: result.status == "operational" || result.status == "degraded",
+                successful: result.status.is_successful(),
                 failure: result.failure.as_ref().map(UpstreamFailureDecision::to_proto),
                 ..Default::default()
             }

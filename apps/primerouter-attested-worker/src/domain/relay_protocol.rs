@@ -1,33 +1,10 @@
 use crate::domain::error_classifier::{QuotaWindowSnapshot, UpstreamFailureDecision};
 use crate::domain::upstream_route::AttestedWorkerUpstreamRoute;
+pub(crate) use primerouter_core::relay::{
+    ModerationExecutionMode, RelayCompletionFrameKind, RelayCompletionPayloadPartKind,
+};
 use primerouter_trust::WireNoisePayload;
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, Hash, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RelayCompletionFrameKind {
-    SessionStart,
-    RequestStart,
-    RequestStartChunk,
-    RequestBodyChunk,
-    RequestBodyEnd,
-    AccountRetry,
-    Error,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, Hash, PartialEq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum ModerationExecutionMode {
-    Disabled,
-    SyncModel,
-    AsyncModel,
-}
-
-impl Default for ModerationExecutionMode {
-    fn default() -> Self {
-        Self::Disabled
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -183,14 +160,4 @@ pub(crate) struct RelayCompletionPayloadPart {
     pub(crate) header_index: Option<u32>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) data_b64: String,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RelayCompletionPayloadPartKind {
-    ContentType,
-    HeaderName,
-    HeaderValue,
-    MetadataEnd,
-    Body,
 }

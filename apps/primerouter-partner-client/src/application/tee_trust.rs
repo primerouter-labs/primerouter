@@ -7,7 +7,8 @@ use crate::domain::partner_context::PartnerClientContext;
 use crate::domain::tee_trust::{
     PartnerCpaReleaseHistoryItem, PartnerCpaRuntimeStatus, PartnerTrustPolicyUpdateRequest,
     PartnerTrustReleaseHistoryPage, PartnerTrustReleaseHistoryQuery, TeeTrustPolicy,
-    TeeTrustRegistryErrorCode, TeeTrustRegistryStatus, TeeTrustStatus, tee_trust_profile,
+    TeeTrustRegistryErrorCode, TeeTrustRegistryStatus, TeeTrustStatus, TrustReleaseHistoryKind,
+    TrustReleaseStatus, tee_trust_profile,
 };
 use crate::infrastructure::trust::session::observed_partner_cpa_state;
 use crate::ports::tee_trust::{
@@ -80,8 +81,8 @@ impl PartnerTeeTrustUseCases {
             },
         };
         let active_cpa_query = PartnerTrustReleaseHistoryQuery {
-            kind: Some("cpa".to_string()),
-            status: Some("ACTIVE".to_string()),
+            kind: Some(TrustReleaseHistoryKind::Cpa.as_wire_name().to_string()),
+            status: Some(TrustReleaseStatus::Active.as_wire_name().to_string()),
             page_no: Some(1),
             page_size: Some(10),
         };
@@ -93,8 +94,8 @@ impl PartnerTeeTrustUseCases {
                 .items
                 .into_iter()
                 .filter(|item| {
-                    item.kind.eq_ignore_ascii_case("cpa")
-                        && item.status.eq_ignore_ascii_case("ACTIVE")
+                    item.kind == TrustReleaseHistoryKind::Cpa
+                        && item.status == TrustReleaseStatus::Active
                 })
                 .map(|item| PartnerCpaReleaseHistoryItem {
                     release_id: item.release_id,
@@ -173,7 +174,7 @@ fn build_partner_cpa_runtime(
 ) -> PartnerCpaRuntimeStatus {
     let active = cpa_releases
         .iter()
-        .find(|item| item.status.eq_ignore_ascii_case("ACTIVE"));
+        .find(|item| item.status == TrustReleaseStatus::Active);
     let observed = observed_partner_cpa_state(user_id);
     let active_binary_sha256 = active.map(|item| item.binary_sha256.clone());
     let observed_binary_sha256 = observed.as_ref().map(|item| item.binary_sha256.clone());

@@ -28,10 +28,11 @@ pub(crate) const IMAGE_STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(900);
 pub(crate) const SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 pub(crate) fn normalize_service_tier(raw: Option<&str>) -> Option<String> {
-    match raw?.trim().to_ascii_lowercase().as_str() {
-        "fast" | "priority" => Some("fast".to_string()),
-        "ultrafast" => Some("ultrafast".to_string()),
-        _ => None,
+    use primerouter_core::protocol::ServiceTier;
+    match ServiceTier::parse(raw?)? {
+        ServiceTier::Fast | ServiceTier::Priority => Some(ServiceTier::Fast.as_str().to_string()),
+        ServiceTier::Ultrafast => Some(ServiceTier::Ultrafast.as_str().to_string()),
+        ServiceTier::Standard => None,
     }
 }
 
@@ -78,8 +79,15 @@ pub(crate) fn resolve_effective_service_tier(
     let field = |name: &str| request?.get(name)?.as_str();
     let preferences = config.speed_modes();
     match config.model_authors.get(model).map(String::as_str) {
-        Some("anthropic") => match preferences.anthropic.as_deref().or_else(|| field("speed")) {
-            Some("fast") => Some("fast".to_owned()),
+        Some("anthropic") => match preferences
+            .anthropic
+            .as_deref()
+            .or_else(|| field("speed"))
+            .and_then(primerouter_core::protocol::ServiceTier::parse)
+        {
+            Some(primerouter_core::protocol::ServiceTier::Fast) => {
+                Some(primerouter_core::protocol::ServiceTier::Fast.as_str().to_owned())
+            }
             _ => None,
         },
         Some("openai") => normalize_service_tier(

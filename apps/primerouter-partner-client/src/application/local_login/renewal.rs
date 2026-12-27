@@ -86,10 +86,11 @@ impl LocalLoginUseCases {
                 .load(context)?
                 .account(&binding.account_key)?;
             let Some(account) = account else { continue };
-            if account.account_purpose != "STANDARD"
+            if account.account_purpose != primerouter_core::account::AccountPurpose::Standard
                 || account.credential.refresh_owner
                     != primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient
-                || account.desired_intent == "DELETE_REQUESTED"
+                || account.desired_intent
+                    == crate::domain::oauth_account::LocalAccountIntent::DeleteRequested
                 || account
                     .credential
                     .access_token_expires_at_unix
@@ -149,7 +150,8 @@ impl LocalLoginUseCases {
             || current.runtime_config_revision_id != rejected.runtime_config_revision_id
             || current.token_revision != rejected.token_revision
             || current.secret_fingerprint != rejected.secret_fingerprint
-            || current.desired_intent == "DELETE_REQUESTED"
+            || current.desired_intent
+                == crate::domain::oauth_account::LocalAccountIntent::DeleteRequested
         {
             return Ok(());
         }
@@ -193,7 +195,7 @@ impl LocalLoginUseCases {
                     .load(context)?
                     .account(&binding.account_key)?
                     .ok_or_else(|| error(PartnerClientApiStatus::LocalLoginRenewalInactive))?;
-                if account.account_purpose != "STANDARD" {
+                if account.account_purpose != primerouter_core::account::AccountPurpose::Standard {
                     return Err(error(PartnerClientApiStatus::LocalLoginPurposeUnsupported));
                 }
                 let snapshot = self
@@ -243,7 +245,8 @@ impl LocalLoginUseCases {
                         .local_accounts
                         .load(context)?
                         .account(&binding.account_key)?
-                        && account.account_purpose != "STANDARD"
+                        && account.account_purpose
+                            != primerouter_core::account::AccountPurpose::Standard
                     {
                         return Err(error(PartnerClientApiStatus::LocalLoginPurposeUnsupported));
                     }

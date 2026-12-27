@@ -1,4 +1,5 @@
 import { browserError } from '../api';
+import { CREDENTIAL_AUTH_MODE } from "../constants/domain";
 import type { Locale } from "../constants/locale";
 import type { LlmProviderChannelTreeView, LlmProviderChannelView } from "../api";
 import { ENTERPRISE_CUSTOM_PROVIDER_GROUP } from "./llm-provider-channel-catalog";
@@ -21,13 +22,13 @@ export function providerOptionsFromCatalog(catalog: LlmProviderChannelTreeView[]
 export function sourceTypesForChannel(channel: LlmProviderChannelView | undefined): SourceType[] {
   const modes = channel?.credentialAuthModes ?? [];
   const sources: SourceType[] = [];
-  if (modes.includes("apiKey")) sources.push("apiKey");
-  if (modes.includes("codex") || modes.includes("codexPat")) sources.push("codexAuth");
-  if (modes.includes("claudeOAuth") || modes.includes("claudeSetupToken")) sources.push("claudeAuth");
-  if (modes.includes("antigravity_oauth")) {
+  if (modes.includes(CREDENTIAL_AUTH_MODE.API_KEY)) sources.push("apiKey");
+  if (modes.includes(CREDENTIAL_AUTH_MODE.CODEX) || modes.includes(CREDENTIAL_AUTH_MODE.CODEX_PAT)) sources.push("codexAuth");
+  if (modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH) || modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN)) sources.push("claudeAuth");
+  if (modes.includes(CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH)) {
     sources.push("antigravityAuth");
   }
-  if (modes.includes("kiroCpaOAuth") || channel?.channelCode === "kiro_cpa") {
+  if (modes.includes(CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH) || channel?.channelCode === "kiro_cpa") {
     sources.push("kiroAuth");
   }
   return sources;

@@ -320,9 +320,9 @@ pub(crate) fn chatgpt_account_id_from_credential(
 }
 
 pub(super) fn account_id_from_request_key(request: &CompletionRequest) -> Option<String> {
-    let key_type = request.partner_llm_account_key_type()?.trim();
-    if !key_type.eq_ignore_ascii_case("OAUTH_ACCOUNT_ID")
-        && !key_type.eq_ignore_ascii_case("OPENAI_ACCOUNT_ID")
+    let key_type = request.partner_llm_account_key_type()?;
+    if primerouter_core::account::PartnerAccountKeyType::parse(key_type)
+        != Some(primerouter_core::account::PartnerAccountKeyType::OAuthAccountId)
     {
         return None;
     }

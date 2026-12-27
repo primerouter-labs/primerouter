@@ -1,5 +1,57 @@
 import type { RemoteErrorIdentity } from "../../i18n/generated/resolve-error";
-export type RouteScopeType = "PLATFORM" | "LLM_PROVIDER" | "CHANNEL" | "PLAN" | "PRIVATE_SPACE" | "ORG_BYOK_POOL";
+import type {
+  ChannelTypeCode,
+  ClientLocalKeyRouteSource,
+  ClientPrivateSpacePriceAcceptanceMode,
+  ClientProduct,
+  ClientRequestStatus,
+  ModerationExecutionMode,
+  ModerationFeeStatus,
+  ModerationVerificationStatus,
+  PrivateSpaceRouteStatus,
+  RelayRequestStatus,
+  RelayRequestType,
+  ReviewDecisionSource,
+  ReviewRuleLogic,
+  RouteScopeType,
+  RouteSelectionMode,
+  ServiceTier,
+  TeeTrustMode,
+  TeeTrustProfileState,
+  TrustReleaseHistoryKind,
+  TrustReleaseStatus,
+  UsageRecordSource,
+  UsageRouteSourceType,
+  UsageSyncPhase,
+  UserClientInstanceKind,
+} from "../constants/domain";
+
+export type {
+  ChannelTypeCode,
+  ClientLocalKeyRouteSource,
+  ClientPrivateSpacePriceAcceptanceMode,
+  ClientProduct,
+  ClientRequestStatus,
+  ModerationExecutionMode,
+  ModerationFeeStatus,
+  ModerationVerificationStatus,
+  PrivateSpaceRouteStatus,
+  RelayRequestStatus,
+  RelayRequestType,
+  ReviewDecisionSource,
+  ReviewRuleLogic,
+  RouteScopeType,
+  RouteSelectionMode,
+  ServiceTier,
+  TeeTrustMode,
+  TeeTrustProfileState,
+  TrustReleaseHistoryKind,
+  TrustReleaseStatus,
+  UsageRecordSource,
+  UsageRouteSourceType,
+  UsageSyncPhase,
+  UserClientInstanceKind,
+};
 
 export type LocalKeyRouteScope = {
   scopeType: RouteScopeType;
@@ -130,10 +182,6 @@ export type PriceSummary = {
   badges?: string[];
 };
 
-export type ClientLocalKeyRouteSource = "PUBLIC_MARKET" | "PRIVATE_CHANNEL";
-
-export type ClientPrivateSpacePriceAcceptanceMode = "LOCKED_AT_ACCEPTANCE" | "FOLLOW_API_KEY_CAP";
-
 export type ModelEffortLevel = "low" | "medium" | "high" | "xhigh";
 
 export type ModelEffortVariant = {
@@ -217,17 +265,17 @@ export type ClientReviewTarget = {
   model: string;
 };
 export type ClientReviewDecision = {
-  source: string;
+  source: ReviewDecisionSource;
   matchedRuleOrder: number | null;
   plan: ClientReviewPlan;
   violationLookbackDays: number | null;
   rules: ClientReviewRule[];
   defaultPlan: ClientReviewPlan | null;
 };
-export type ClientReviewPlan = { mode: string; sampleRateBasisPoints: number; billingMultiplier?: string | number };
+export type ClientReviewPlan = { mode: ModerationExecutionMode; sampleRateBasisPoints: number; billingMultiplier?: string | number };
 export type ClientReviewRule = {
   order: number;
-  logic: string;
+  logic: ReviewRuleLogic;
   matched: boolean;
   selected: boolean;
   plan: ClientReviewPlan;
@@ -248,13 +296,9 @@ export type ClientPrivateSpaceIdentity = {
   memberStatus: string;
   spaceStatus: string;
   accessConfigured: boolean;
-  routeStatus: string;
+  routeStatus: PrivateSpaceRouteStatus;
   reasons: string[];
 };
-
-export type TeeTrustMode = "trustRegistryAll" | "manualAllowlist";
-
-export type TeeTrustProfileState = "trusted" | "blocked" | "untrusted";
 
 export type TeeTrustPolicy = {
   mode: TeeTrustMode;
@@ -322,7 +366,7 @@ export type ClientTeeReleaseHistoryItem = {
   gitCommit?: string | null;
   bundleSha256: string;
   registrySha256: string;
-  status: string;
+  status: TrustReleaseStatus;
   issuedAtUnixMillis: number;
   publishedAtUnixMillis: number;
 };
@@ -332,7 +376,7 @@ export type ClientCpaReleaseHistoryItem = {
   version: string;
   gitCommit: string;
   binarySha256: string;
-  status: string;
+  status: TrustReleaseStatus;
   activatedAtUnixMillis?: number | null;
   createdAtUnixMillis: number;
   state?: TeeTrustProfileState | null;
@@ -359,8 +403,6 @@ export type TeeTrustPolicyUpdate = {
   upstreamDomainPolicy?: UpstreamDomainPolicy;
 };
 
-export type TrustReleaseHistoryKind = "all" | "tee" | "cpa";
-
 export type TrustReleaseHistoryStatusFilter = "" | "ACTIVE" | "RETIRED";
 
 export type TrustReleaseHistoryQuery = {
@@ -371,14 +413,14 @@ export type TrustReleaseHistoryQuery = {
 };
 
 export type TrustReleaseHistoryItem = {
-  kind: "tee" | "cpa" | (string & {});
+  kind: TrustReleaseHistoryKind;
   releaseId: string;
   version: string;
   releaseSequence?: number | null;
   gitCommit?: string | null;
   digest: string;
   registrySha256?: string | null;
-  status: string;
+  status: TrustReleaseStatus;
   timestampUnixMillis: number;
   issuedAtUnixMillis?: number | null;
   publishedAtUnixMillis?: number | null;
@@ -391,12 +433,6 @@ export type TrustReleaseHistoryPage = {
   pageSize: number;
   totalPages: number;
 };
-
-
-
-export type ClientRequestStatus = "in_progress" | "succeeded" | "failed" | "canceled";
-
-
 
 export type ClientRequestRecord = {
   requestId: string;
@@ -423,20 +459,20 @@ export type DiagnosticQuery = { pageNo: number; pageSize: number; keyword?: stri
 export type DiagnosticPage = { items: ClientRequestRecord[]; pageNo: number; pageSize: number; total: number; totalPages: number; summary: { total: number; succeeded: number; failed: number; canceled: number; inProgress: number } };
 export type DiagnosticOptions = { endpoints: string[] };
 
-export type UserClientInstance = { id: string; name: string; os: string; version: string; kind: string };
-export type UsageQuery = { pageNo: number; pageSize: number; keyword?: string; status?: string; llmProviderId?: string; apiKeyId?: string; channelId?: string; model?: string; serviceTier?: string; requestType?: string; routeSourceType?: string; privateSpaceId?: string; createdFrom?: number; createdTo?: number };
-export type UsageSyncStatus = {phase: "idle" | "syncing" | "offline"; initialComplete: boolean; syncedAtMs: number | null; recordCount: number; processed: number; errorCode: string | null; bizCode: number | null; message: string | null};
+export type UserClientInstance = { id: string; name: string; os: string; version: string; kind: UserClientInstanceKind | (string & {}) };
+export type UsageQuery = { pageNo: number; pageSize: number; keyword?: string; status?: RelayRequestStatus | (string & {}); llmProviderId?: string; apiKeyId?: string; channelId?: string; model?: string; serviceTier?: string; requestType?: RelayRequestType | (string & {}); routeSourceType?: UsageRouteSourceType | (string & {}); privateSpaceId?: string; createdFrom?: number; createdTo?: number };
+export type UsageSyncStatus = {phase: UsageSyncPhase; initialComplete: boolean; syncedAtMs: number | null; recordCount: number; processed: number; errorCode: string | null; bizCode: number | null; message: string | null};
 export type UsagePage = { items: UsageRecord[]; pagination: { pageNo: number; pageSize: number; total: number; totalPages: number }; sync: UsageSyncStatus };
 export type UsageRecord = {
-  recordSource?: "LOCAL" | "RESTORED" | "RELAY"; platformStatus?: string | null; localObservation?: ClientRequestRecord; signedExecution?: unknown;
+  recordSource?: UsageRecordSource; platformStatus?: RelayRequestStatus | (string & {}) | null; localObservation?: ClientRequestRecord; signedExecution?: unknown;
   hasUsageReceipt?: boolean;
   requestId: string; apiKeyId?: string | null; apiKeyName?: string | null; userClient?: UserClientInstance | null;
   llmProvider?: { id: string; code: string; name: string };
   model: { id: string; model: string; displayName: string; effortVariant?: ModelEffortVariant | null };
-  channel?: { id: string; code: string; name: string; type: { code: string; name: string } } | null;
+  channel?: { id: string; code: string; name: string; type: { code: ChannelTypeCode | (string & {}); name: string } } | null;
   plan?: { id: string; name: string } | null;
-  routeSource: { type: string; privateSpaceId?: string | null; privateSpaceName?: string | null; privateSpaceCode?: string | null };
-  status: string; requestType: string; clientRequestSource: string; inboundEndpoint: string; upstreamEndpoint: string;
+  routeSource: { type: UsageRouteSourceType | (string & {}); privateSpaceId?: string | null; privateSpaceName?: string | null; privateSpaceCode?: string | null };
+  status: RelayRequestStatus | (string & {}); requestType: RelayRequestType | (string & {}); clientRequestSource: string; inboundEndpoint: string; upstreamEndpoint: string;
   clientRequestSourceVersion?: string | null;
   reasoningEffort: string; requestedReasoningEffort?: string | null; reasoningEffortAdjustment?: string | null;
   thinking?: { mode?: string | null; budgetTokens?: number | null } | null;
@@ -460,7 +496,7 @@ export type UsageRecord = {
 export type UsageModeration = {
   status: string; types: string[]; upstreamBlocked: boolean; violationStatus: string; promptRecorded: boolean;
   modelLatencyMillis?: number | null; inputTokens: number; outputTokens: number; totalTokens: number; usageIncomplete: boolean;
-  feeAmount: number | string; chargedAmount: number | string; feeStatus: string; feeWaiverReasons: string[];
+  feeAmount: number | string; chargedAmount: number | string; feeStatus: ModerationFeeStatus | (string & {}); feeWaiverReasons: string[];
   feeDetails?: Array<{ model: string; billingMultiplier: number | string; amount: number | string; chargeBreakdown: UsageRecord['chargeBreakdown']; reviewSource?: string; upstreamDomain?: string | null }>;
 };
 export type UsageChargeBreakdown = {
@@ -514,18 +550,18 @@ export type UsageLatency = {
 export type ModerationReceipt = {
   executionId: string;
   signedReceiptJson: string; payloadJson: string; signatureB64: string;
-  localSignatureVerified?: boolean; localVerificationStatus?: "VERIFIED" | "INVALID" | "KEY_UNCONFIRMED"; receivedAt: number;
+  localSignatureVerified?: boolean; localVerificationStatus?: ModerationVerificationStatus; receivedAt: number;
 };
 export type HistoricalTeeProof = { challengeRequestId: string; attestedWorkerVersion: string; attestationDocumentJson: string; registryJson: string };
 export type UsageDetail = {
   platformDetailPending?: boolean; historicalTeeProofs: HistoricalTeeProof[]; localEvidence?: unknown; moderationReceipts: ModerationReceipt[]; request: UsageRecord; usageReceipt: UsageReceipt | null;
   routeAttempts: UsageRouteAttempt[]; latencies: UsageLatency[];
-  plaintextVisible: boolean; routeSelectionMode?: string | null; routeSelectionReason?: string | null };
+  plaintextVisible: boolean; routeSelectionMode?: RouteSelectionMode | (string & {}) | null; routeSelectionReason?: string | null };
 
 export type ClientUpdateSnapshot = {
   autoUpdateEnabled: boolean;
   build: {
-    product: "USER_CLIENT" | "PARTNER_CLIENT";
+    product: ClientProduct;
     distributionKind: "SOURCE_BUILD" | "STANDALONE" | "DESKTOP" | "DOCKER_COMPOSE";
     version: string;
     targetOs: string;

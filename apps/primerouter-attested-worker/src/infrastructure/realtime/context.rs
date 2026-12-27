@@ -118,7 +118,8 @@ impl RealtimeContext {
             .validate_websocket_credential(&self.credential)
             .map_err(invalid)?;
         if target.model != self.start.model
-            || target.source_protocol != "OPENAI"
+            || target.source_protocol
+                != crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
             || !target
                 .bound_effort()
                 .eq_ignore_ascii_case(&self.start.reasoning_effort)
@@ -531,7 +532,8 @@ pub(super) fn bind_realtime_reasoning_target(
         .validate_websocket_credential(credential)
         .map_err(invalid)?;
     if target.model != start.model
-        || target.source_protocol != "OPENAI"
+        || target.source_protocol
+            != crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
         || !target
             .bound_effort()
             .eq_ignore_ascii_case(&frame.reasoning_effort)

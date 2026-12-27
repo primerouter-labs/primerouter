@@ -2,11 +2,124 @@ use crate::domain::error::{
     AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
 };
 use primerouter_error_contract::ErrorCause;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, RwLock};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ModerationOutputMode {
+    JsonSchema,
+    ForcedTool,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationFailureMode {
+    Allow,
+    Block,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationAction {
+    Allow,
+    Flag,
+    Block,
+    Suspend,
+}
+
+impl ModerationAction {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Allow => "ALLOW",
+            Self::Flag => "FLAG",
+            Self::Block => "BLOCK",
+            Self::Suspend => "SUSPEND",
+        }
+    }
+
+    pub(crate) const fn rank(self) -> u8 {
+        match self {
+            Self::Suspend => 3,
+            Self::Block => 2,
+            Self::Flag => 1,
+            Self::Allow => 0,
+        }
+    }
+
+    pub(crate) const fn classification_level(self) -> u8 {
+        match self {
+            Self::Flag => 1,
+            Self::Block | Self::Suspend => 2,
+            Self::Allow => 0,
+        }
+    }
+
+    pub(crate) const fn is_blocking(self) -> bool {
+        matches!(self, Self::Block | Self::Suspend)
+    }
+
+    pub(crate) const fn is_threshold_action(self) -> bool {
+        matches!(self, Self::Flag | Self::Block | Self::Suspend)
+    }
+
+    pub(crate) const fn is_upstream_signal_action(self) -> bool {
+        matches!(self, Self::Flag | Self::Suspend)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationExecutionStatus {
+    Completed,
+    Error,
+}
+
+impl ModerationExecutionStatus {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Completed => "COMPLETED",
+            Self::Error => "ERROR",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationDecisionSource {
+    Model,
+    UpstreamSignal,
+}
+
+impl ModerationDecisionSource {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "MODEL",
+            Self::UpstreamSignal => "UPSTREAM_SIGNAL",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationReportExecutionMode {
+    Sync,
+    Async,
+    Observe,
+}
+
+impl ModerationReportExecutionMode {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sync => "SYNC",
+            Self::Async => "ASYNC",
+            Self::Observe => "OBSERVE",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -35,11 +148,12 @@ pub(crate) struct ModerationProfile {
     pub(crate) provider: String,
     pub(crate) channel: String,
     pub(crate) model: String,
-    pub(crate) output_mode: String,
+    #[allow(dead_code)]
+    pub(crate) output_mode: ModerationOutputMode,
     #[serde(skip)]
     pub(crate) selected_categories: Vec<String>,
     pub(crate) max_input_tokens: usize,
-    pub(crate) failure_mode: String,
+    pub(crate) failure_mode: ModerationFailureMode,
     #[serde(skip)]
     pub(crate) prompt: String,
     pub(crate) output_schema: Value,
@@ -127,8 +241,6 @@ pub(crate) fn compile(
             || profile.channel.trim().is_empty()
             || profile.model.trim().is_empty()
             || profile.max_input_tokens == 0
-            || !matches!(profile.output_mode.as_str(), "json_schema" | "forced_tool")
-            || !matches!(profile.failure_mode.as_str(), "ALLOW" | "BLOCK")
             || !profile
                 .output_schema
                 .pointer("/properties/category")
@@ -209,7 +321,7 @@ fn default_max_chunk_tokens() -> usize {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ModerationThresholdStep {
     pub(crate) threshold_basis_points: u32,
-    pub(crate) action: String,
+    pub(crate) action: ModerationAction,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -230,11 +342,11 @@ impl ModerationThresholdScheme {
                     && !steps.is_empty()
                     && steps.iter().all(|step| {
                         step.threshold_basis_points <= 10_000
-                            && matches!(step.action.as_str(), "FLAG" | "BLOCK" | "SUSPEND")
+                            && step.action.is_threshold_action()
                     })
                     && steps.windows(2).all(|pair| {
                         pair[0].threshold_basis_points < pair[1].threshold_basis_points
-                            && action_rank(&pair[0].action) < action_rank(&pair[1].action)
+                            && pair[0].action.rank() < pair[1].action.rank()
                     })
             })
     }
@@ -245,9 +357,9 @@ impl ModerationThresholdScheme {
         category: Option<&str>,
         confidence: f64,
         asynchronous: bool,
-    ) -> AttestedWorkerResult<(&str, u8)> {
+    ) -> AttestedWorkerResult<(ModerationAction, u8)> {
         if !violated {
-            return Ok(("ALLOW", 0));
+            return Ok((ModerationAction::Allow, 0));
         }
         if !confidence.is_finite() || !(0.0..=1.0).contains(&confidence) || category.is_none() {
             return Err(runtime_error(
@@ -261,27 +373,22 @@ impl ModerationThresholdScheme {
                 steps
                     .iter()
                     .rev()
-                    .filter(|step| !asynchronous || step.action != "BLOCK")
+                    .filter(|step| !asynchronous || step.action != ModerationAction::Block)
                     .find(|step| confidence >= step.threshold_basis_points as f64 / 10_000.0)
             })
-            .map(|step| step.action.as_str())
-            .unwrap_or("ALLOW");
-        let level = match action {
-            "FLAG" => 1,
-            "BLOCK" | "SUSPEND" => 2,
-            _ => 0,
-        };
-        Ok((action, level))
+            .map(|step| step.action)
+            .unwrap_or(ModerationAction::Allow);
+        Ok((action, action.classification_level()))
     }
 
-    pub(crate) fn strongest_action(&self, asynchronous: bool) -> &str {
+    pub(crate) fn strongest_action(&self, asynchronous: bool) -> ModerationAction {
         self.category_rules
             .values()
             .flatten()
-            .filter(|step| !asynchronous || step.action != "BLOCK")
-            .map(|step| step.action.as_str())
-            .fold("ALLOW", |current, action| {
-                if action_rank(action) > action_rank(current) {
+            .filter(|step| !asynchronous || step.action != ModerationAction::Block)
+            .map(|step| step.action)
+            .fold(ModerationAction::Allow, |current, action| {
+                if action.rank() > current.rank() {
                     action
                 } else {
                     current
@@ -371,15 +478,6 @@ impl ActiveModerationConfig {
             ));
         }
         Ok(scheme)
-    }
-}
-
-fn action_rank(action: &str) -> u8 {
-    match action {
-        "SUSPEND" => 3,
-        "BLOCK" => 2,
-        "FLAG" => 1,
-        _ => 0,
     }
 }
 

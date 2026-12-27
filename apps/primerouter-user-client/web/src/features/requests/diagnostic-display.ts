@@ -1,17 +1,18 @@
 import type { ClientRequestRecord } from "../../shared/api/types";
+import { CLIENT_REQUEST_STATUS } from "../../shared/constants/domain";
 import { translatedBusinessErrorTitle } from "../../shared/api/errors";
 
 export function hasDiagnosticError(record: ClientRequestRecord) {
-  return record.status === "failed" || (record.status === "canceled" && (
+  return record.status === CLIENT_REQUEST_STATUS.FAILED || (record.status === CLIENT_REQUEST_STATUS.CANCELED && (
     record.remoteError != null || record.bizCode != null || record.errorCode != null || record.httpStatus != null
   ));
 }
 
 export function diagnosticTitle(record: ClientRequestRecord) {
-  if (record.status === "failed") {
+  if (record.status === CLIENT_REQUEST_STATUS.FAILED) {
     return translatedBusinessErrorTitle(record.remoteError?.bizCode ?? record.bizCode);
   }
-  if (record.status === "canceled") {
+  if (record.status === CLIENT_REQUEST_STATUS.CANCELED) {
     const bizCode = record.remoteError?.bizCode ?? record.bizCode;
     return bizCode != null ? translatedBusinessErrorTitle(bizCode) : "-";
   }

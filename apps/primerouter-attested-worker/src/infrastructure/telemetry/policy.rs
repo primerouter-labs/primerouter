@@ -5,6 +5,32 @@ use opentelemetry_sdk::trace::{SamplingDecision, SamplingResult, ShouldSample};
 use std::sync::{OnceLock, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum TelemetryLogLevel {
+    Info,
+    Debug,
+    Trace,
+}
+
+impl TelemetryLogLevel {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "INFO" => Some(Self::Info),
+            "DEBUG" => Some(Self::Debug),
+            "TRACE" => Some(Self::Trace),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn to_tracing_level(self) -> tracing::Level {
+        match self {
+            Self::Info => tracing::Level::INFO,
+            Self::Debug => tracing::Level::DEBUG,
+            Self::Trace => tracing::Level::TRACE,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Policy {
     pub id: String,
@@ -52,12 +78,9 @@ pub(super) fn initialize(level: tracing::Level) {
 pub(super) fn apply(
     value: &primerouter_proto::attested_worker_coordinator::WorkerTelemetryPolicy,
 ) -> Result<(), ()> {
-    let level = match value.log_level.as_str() {
-        "INFO" => tracing::Level::INFO,
-        "DEBUG" => tracing::Level::DEBUG,
-        "TRACE" => tracing::Level::TRACE,
-        _ => return Err(()),
-    };
+    let level = TelemetryLogLevel::parse(&value.log_level)
+        .ok_or(())?
+        .to_tracing_level();
     let now = now_ms();
     if uuid::Uuid::parse_str(&value.policy_id).is_err()
         || value.success_log_sample_permyriad > 10000

@@ -1,15 +1,20 @@
 use crate::domain::credential::ProvisionCredentialRequest;
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError};
+use crate::domain::provisioning::auth_mode_from_request;
 use base64::Engine as _;
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use openssl::sha::sha256;
+use primerouter_core::account::PartnerAccountKeyType;
 use primerouter_trust::PartnerCredentialAuthMode;
+use serde::{Deserialize, Serialize};
 
 const CLAUDE_SETUP_TOKEN_ACCESS_TOKEN_TTL_SECONDS: u64 = 31_536_000;
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 pub enum CredentialKind {
+    #[serde(rename = "apiKey")]
     ApiKey,
+    #[serde(rename = "oauthTokens")]
     OAuthTokens,
 }
 
@@ -69,11 +74,11 @@ pub fn partner_llm_account_key(
 
 pub fn credential_identity(
     request: &ProvisionCredentialRequest,
-) -> Result<(String, String), PartnerClientError> {
+) -> Result<(String, PartnerAccountKeyType), PartnerClientError> {
     if credential_kind(request)? == CredentialKind::ApiKey {
         return Ok((
             secret_sha256_hex(&request.access_token),
-            "API_KEY_SHA256".to_string(),
+            PartnerAccountKeyType::ApiKeySha256,
         ));
     }
     let account_id = request
@@ -87,7 +92,10 @@ pub fn credential_identity(
                 "OAuth account id is required",
             )
         })?;
-    Ok((account_id.to_string(), "OAUTH_ACCOUNT_ID".to_string()))
+    Ok((
+        account_id.to_string(),
+        PartnerAccountKeyType::OAuthAccountId,
+    ))
 }
 
 pub fn credential_secret_fingerprint(request: &ProvisionCredentialRequest) -> String {
@@ -195,23 +203,7 @@ pub fn credential_kind(
 fn credential_auth_mode(
     request: &ProvisionCredentialRequest,
 ) -> Result<PartnerCredentialAuthMode, PartnerClientError> {
-    match request.auth_mode.as_deref() {
-        Some("apiKey") => Ok(PartnerCredentialAuthMode::ApiKey),
-        Some("codex") => Ok(PartnerCredentialAuthMode::Codex),
-        Some("codexPat") => Ok(PartnerCredentialAuthMode::CodexPat),
-        Some("claudeOAuth") => Ok(PartnerCredentialAuthMode::ClaudeOAuth),
-        Some("claudeSetupToken") => Ok(PartnerCredentialAuthMode::ClaudeSetupToken),
-        Some("antigravity_oauth") => Ok(PartnerCredentialAuthMode::AntigravityOAuth),
-        Some("kiroCpaOAuth") => Ok(PartnerCredentialAuthMode::KiroCpaOAuth),
-        None | Some("") => Err(PartnerClientError::new(
-            PartnerClientApiStatus::CredentialAuthModeRequired,
-            "credential authMode is required",
-        )),
-        Some(value) => Err(PartnerClientError::new(
-            PartnerClientApiStatus::CredentialAuthModeUnsupported,
-            format!("unsupported credential authMode={value}"),
-        )),
-    }
+    auth_mode_from_request(request.auth_mode.as_deref())
 }
 
 fn jwt_expiry_unix(token: &str) -> Option<u64> {

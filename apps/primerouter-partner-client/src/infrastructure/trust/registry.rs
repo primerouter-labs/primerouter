@@ -33,9 +33,9 @@ impl PartnerTeeRegistryReader for HttpPartnerTeeRegistryReader {
         query: &PartnerTrustReleaseHistoryQuery,
     ) -> PartnerClientResult<PartnerTrustReleaseHistoryPage> {
         let mut params = url::form_urlencoded::Serializer::new(String::new());
-        params.append_pair("kind", &query.normalized_kind());
+        params.append_pair("kind", query.normalized_kind().as_wire_name());
         if let Some(status) = query.normalized_status() {
-            params.append_pair("status", &status);
+            params.append_pair("status", status.as_wire_name());
         }
         params.append_pair("pageNo", &query.normalized_page_no().to_string());
         params.append_pair("pageSize", &query.normalized_page_size().to_string());

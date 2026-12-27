@@ -2,6 +2,129 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum UsageSyncPhase {
+    #[default]
+    Idle,
+    Syncing,
+    Offline,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum UsageRecordSource {
+    Local,
+    Restored,
+    Relay,
+}
+
+impl UsageRecordSource {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "LOCAL",
+            Self::Restored => "RESTORED",
+            Self::Relay => "RELAY",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum UsageRouteSourceType {
+    PublicMarket,
+    PrivateSpace,
+    OrgByokPool,
+    Enterprise,
+    Unknown,
+}
+
+impl UsageRouteSourceType {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::PublicMarket => "PUBLIC_MARKET",
+            Self::PrivateSpace => "PRIVATE_SPACE",
+            Self::OrgByokPool => "ORG_BYOK_POOL",
+            Self::Enterprise => "ENTERPRISE",
+            Self::Unknown => "UNKNOWN",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum LocalEvidenceKind {
+    TeeProof,
+    UsageReceipt,
+    ModerationReceipt,
+}
+
+impl LocalEvidenceKind {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::TeeProof => "TEE_PROOF",
+            Self::UsageReceipt => "USAGE_RECEIPT",
+            Self::ModerationReceipt => "MODERATION_RECEIPT",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "TEE_PROOF" => Some(Self::TeeProof),
+            "USAGE_RECEIPT" => Some(Self::UsageReceipt),
+            "MODERATION_RECEIPT" => Some(Self::ModerationReceipt),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationFeeStatus {
+    Invalid,
+    AwaitingRequestOutcome,
+    Pending,
+    Confirmed,
+    Waived,
+    NotCharged,
+}
+
+impl ModerationFeeStatus {
+    pub(crate) const fn is_pending(self) -> bool {
+        matches!(self, Self::Pending | Self::AwaitingRequestOutcome)
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "INVALID" => Some(Self::Invalid),
+            "AWAITING_REQUEST_OUTCOME" => Some(Self::AwaitingRequestOutcome),
+            "PENDING" => Some(Self::Pending),
+            "CONFIRMED" => Some(Self::Confirmed),
+            "WAIVED" => Some(Self::Waived),
+            "NOT_CHARGED" => Some(Self::NotCharged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationVerificationStatus {
+    Verified,
+    Invalid,
+    KeyUnconfirmed,
+}
+
+impl ModerationVerificationStatus {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Verified => "VERIFIED",
+            Self::Invalid => "INVALID",
+            Self::KeyUnconfirmed => "KEY_UNCONFIRMED",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ClientUsageQuery {
     pub page_no: u64,
@@ -47,7 +170,7 @@ pub(crate) struct ClientUsageSyncState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClientUsageSyncStatus {
-    pub phase: String,
+    pub phase: UsageSyncPhase,
     pub initial_complete: bool,
     pub synced_at_ms: Option<u64>,
     pub record_count: u64,
@@ -96,13 +219,13 @@ pub(crate) fn merge_record(local: Option<&Value>, relay: Option<&Value>) -> Valu
                 map.insert("hasUsageReceipt".into(), Value::Bool(true));
             }
             if value["recordSource"].is_null() {
-                value["recordSource"] = Value::String("LOCAL".into());
+                value["recordSource"] = Value::String(UsageRecordSource::Local.as_str().into());
             }
             value
         }
         (None, Some(relay)) => {
             let mut value = relay.clone();
-            value["recordSource"] = Value::String("RELAY".into());
+            value["recordSource"] = Value::String(UsageRecordSource::Relay.as_str().into());
             value
         }
         (Some(local), Some(relay)) => {
@@ -112,7 +235,7 @@ pub(crate) fn merge_record(local: Option<&Value>, relay: Option<&Value>) -> Valu
             {
                 map.insert("hasUsageReceipt".into(), Value::Bool(true));
             }
-            value["recordSource"] = Value::String("RELAY".into());
+            value["recordSource"] = Value::String(UsageRecordSource::Relay.as_str().into());
             value["platformStatus"] = relay["status"].clone();
             let relay_authoritative = |key: &str| {
                 matches!(
@@ -184,9 +307,10 @@ pub(crate) fn merge_record(local: Option<&Value>, relay: Option<&Value>) -> Valu
                     }
                 }
             }
-            if (value["routeSource"].is_null() || value["routeSource"]["type"] == "UNKNOWN")
+            if (value["routeSource"].is_null()
+                || value["routeSource"]["type"] == UsageRouteSourceType::Unknown.as_str())
                 && local["routeSource"].is_object()
-                && local["routeSource"]["type"] != "UNKNOWN"
+                && local["routeSource"]["type"] != UsageRouteSourceType::Unknown.as_str()
             {
                 value["routeSource"] = local["routeSource"].clone();
             }

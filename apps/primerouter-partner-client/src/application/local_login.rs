@@ -375,7 +375,7 @@ impl LocalLoginUseCases {
             return Ok(false);
         };
         drop(store);
-        if current.desired_intent == "DELETE_REQUESTED"
+        if current.desired_intent == crate::domain::oauth_account::LocalAccountIntent::DeleteRequested
             || current.credential.refresh_owner
                 != primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient
         {
@@ -646,7 +646,7 @@ impl LocalLoginUseCases {
                     && remote.binding_status == Some(crate::domain::partner_llm_account::PartnerCredentialBindingStatus::Loaded)
             });
             let refresh_required = binding.enabled && !taken_over
-                && current.account_purpose == "STANDARD"
+                && current.account_purpose == primerouter_core::account::AccountPurpose::Standard
                 && current.credential.refresh_owner == primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient
                 && remote.is_some_and(|remote| remote.owner_user_id == context.user_id
                     && remote.runtime_config_revision == current.runtime_config_revision
@@ -660,7 +660,7 @@ impl LocalLoginUseCases {
                         )
                     }));
             let active_provision = actionable_commands.iter().find(|command| {
-                command.command_type == "ENSURE_DEPLOYED"
+                command.command_type == crate::domain::account_command::AccountCommandType::EnsureDeployed
                     && command.account_key.as_deref() == Some(binding.account_key.as_str())
                     && command.runtime_config_revision == Some(current.runtime_config_revision)
                     && command.runtime_config_revision_id.as_deref()
@@ -676,8 +676,8 @@ impl LocalLoginUseCases {
                 && binding.status == "pending"
                 && current.access_token_expires_at_unix > self.accounts.clock.now_unix()
             {
-                match active_provision.map(|command| command.phase.as_str()) {
-                    Some("terminal") => {
+                match active_provision.map(|command| command.phase) {
+                    Some(crate::domain::account_command::AccountCommandPhase::Terminal) => {
                         binding.status = "uploadFailed".into();
                     }
                     Some(_) => {}
@@ -722,7 +722,8 @@ impl LocalLoginUseCases {
                                 == current.runtime_config_revision_id
                             && latest.token_revision == current.token_revision
                             && latest.secret_fingerprint == current.secret_fingerprint
-                            && latest.desired_intent != "DELETE_REQUESTED"
+                            && latest.desired_intent
+                                != crate::domain::oauth_account::LocalAccountIntent::DeleteRequested
                     });
                 if !enabled || !unchanged {
                     continue;

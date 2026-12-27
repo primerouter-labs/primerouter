@@ -73,8 +73,10 @@ impl AttestedWorkerService for AttestedWorkerInternalGrpcService {
     ) -> Result<Response<pb::EncryptedCodexRefreshTokenImportResponse>, Status> {
         let span = rpc_span("ImportCodexRefreshToken", request.metadata());
         async {
-            let _lease = crate::domain::lifecycle::enter(2)
-                .ok_or_else(|| worker_draining_status("import Codex refresh token"))?;
+            let _lease = crate::domain::lifecycle::enter(
+                crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance,
+            )
+            .ok_or_else(|| worker_draining_status("import Codex refresh token"))?;
             self.service
                 .import_codex_refresh_token(request.into_inner())
                 .await
@@ -91,8 +93,10 @@ impl AttestedWorkerService for AttestedWorkerInternalGrpcService {
     ) -> Result<Response<pb::EncryptedOAuthCredentialImportResponse>, Status> {
         let span = rpc_span("ImportOAuthCredential", request.metadata());
         async {
-            let _lease = crate::domain::lifecycle::enter(2)
-                .ok_or_else(|| worker_draining_status("import OAuth credential"))?;
+            let _lease = crate::domain::lifecycle::enter(
+                crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance,
+            )
+            .ok_or_else(|| worker_draining_status("import OAuth credential"))?;
             self.service
                 .import_oauth_credential(request.into_inner())
                 .await
@@ -156,8 +160,10 @@ impl AttestedWorkerService for AttestedWorkerInternalGrpcService {
     ) -> Result<Response<Self::CompleteStreamStream>, Status> {
         let span = rpc_span("CompleteStream", request.metadata());
         async {
-            let lease = crate::domain::lifecycle::enter(0)
-                .ok_or_else(|| worker_draining_status("complete stream"))?;
+            let lease = crate::domain::lifecycle::enter(
+                crate::domain::lifecycle::WorkerDrainLeaseKind::Requests,
+            )
+            .ok_or_else(|| worker_draining_status("complete stream"))?;
             let stream = self
                 .service
                 .complete_stream(request.into_inner(), lease.clone())
@@ -182,8 +188,10 @@ impl AttestedWorkerService for AttestedWorkerInternalGrpcService {
     ) -> Result<Response<Self::RealtimeStream>, Status> {
         let span = rpc_span("Realtime", request.metadata());
         async {
-            let lease = crate::domain::lifecycle::enter(1)
-                .ok_or_else(|| worker_draining_status("realtime stream"))?;
+            let lease = crate::domain::lifecycle::enter(
+                crate::domain::lifecycle::WorkerDrainLeaseKind::Sessions,
+            )
+            .ok_or_else(|| worker_draining_status("realtime stream"))?;
             let stream = self.service.realtime(request.into_inner(), lease.clone());
             let stream =
                 futures_util::stream::unfold((stream, lease), |(mut stream, lease)| async move {
@@ -202,8 +210,10 @@ impl AttestedWorkerService for AttestedWorkerInternalGrpcService {
     ) -> Result<Response<pb::EncryptedPartnerCredentialResponse>, Status> {
         let span = rpc_span("ProvisionPartnerCredential", request.metadata());
         async {
-            let _lease = crate::domain::lifecycle::enter(2)
-                .ok_or_else(|| worker_draining_status("provision partner credential"))?;
+            let _lease = crate::domain::lifecycle::enter(
+                crate::domain::lifecycle::WorkerDrainLeaseKind::Maintenance,
+            )
+            .ok_or_else(|| worker_draining_status("provision partner credential"))?;
             let response = match self
                 .service
                 .provision_partner_credential(request.into_inner())

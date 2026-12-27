@@ -16,6 +16,13 @@ import { Switch } from "../../components/ui/switch";
 import { useRoutingHold } from "./use-routing-hold";
 import { AccountEgressModeSelect } from "./account-egress-mode-select";
 import type { AccountEgressSource } from "../../api";
+import {
+  ACCOUNT_EGRESS_SOURCE,
+  ACCOUNT_PURPOSE,
+  MAINTENANCE_OWNER,
+  PARTNER_PROXY_PROBE_STATUS,
+  REFRESH_OWNER,
+} from "../../constants/domain";
 import type {
   LlmProviderChannelTreeView,
   PartnerLlmAccountLifecycleView,
@@ -74,7 +81,7 @@ export function AccountEditDialog({
 
   return (
     <AccountEditDialogContent
-      canChangePurpose={canChangePurpose && row.actions.edit && Boolean(remote) && Boolean(row.local) && (row.local?.refreshOwner ?? remote?.refreshOwner) !== "officialClient"}
+      canChangePurpose={canChangePurpose && row.actions.edit && Boolean(remote) && Boolean(row.local) && (row.local?.refreshOwner ?? remote?.refreshOwner) !== REFRESH_OWNER.OFFICIAL_CLIENT}
       key={row.lifecycleKey}
       row={row}
       providerChannels={providerChannels}
@@ -101,21 +108,21 @@ function AccountEditDialogContent({
 }: Omit<AccountEditDialogProps, "row"> & { row: PartnerLlmAccountLifecycleView }) {
   const remote = row.remote;
   const canConfigureEgress = Boolean(row.local && row.actions.configureEgress);
-  const localLogin = (row.local?.refreshOwner ?? remote?.refreshOwner) === "officialClient";
-  const remoteEgress = remote?.egressSource === "PROXY" || remote?.egressSource === "PARTNER_PROXY"
+  const localLogin = (row.local?.refreshOwner ?? remote?.refreshOwner) === REFRESH_OWNER.OFFICIAL_CLIENT;
+  const remoteEgress = remote?.egressSource === ACCOUNT_EGRESS_SOURCE.PROXY || remote?.egressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY
     ? remote.proxyDisplayName || t("accounts:egressProxy")
-    : remote?.egressSource === "PARTNER_CLIENT"
+    : remote?.egressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT
       ? t("accounts:partnerClientEgress")
-      : remote?.egressSource === "ATTESTED_WORKER"
+      : remote?.egressSource === ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER
         ? t("accounts:workerEgress")
         : t("accounts:egressUnknown");
-  const [accountPurpose, setAccountPurpose] = useState<"STANDARD" | "MODERATION">((row.local?.accountPurpose ?? remote?.accountPurpose) === "MODERATION" ? "MODERATION" : "STANDARD");
-  const [targetWorkerName, setTargetWorkerName] = useState<string | null>(row.local?.targetWorkerName ?? (remote?.accountPurpose === "MODERATION" ? remote.workerName : null));
+  const [accountPurpose, setAccountPurpose] = useState<"STANDARD" | "MODERATION">((row.local?.accountPurpose ?? remote?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION ? ACCOUNT_PURPOSE.MODERATION : ACCOUNT_PURPOSE.STANDARD);
+  const [targetWorkerName, setTargetWorkerName] = useState<string | null>(row.local?.targetWorkerName ?? (remote?.accountPurpose === ACCOUNT_PURPOSE.MODERATION ? remote.workerName : null));
   const [accountDisplayName, setAccountDisplayName] = useState(remote?.accountDisplayName || row.displayName);
   const [routingEnabled, setRoutingEnabled] = useState(remote?.routingPolicyEnabled ?? false);
-  const initialSource = row.local ? row.local.egressSource ?? "PARTNER_CLIENT" : remote?.configuredEgressSource;
+  const initialSource = row.local ? row.local.egressSource ?? ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT : remote?.configuredEgressSource;
   const [egressSource, setEgressSource] = useState<AccountEgressSource | null>(
-    initialSource === "PARTNER_PROXY" ? "PROXY" : initialSource === "PARTNER_CLIENT" || initialSource === "ATTESTED_WORKER" || initialSource === "PROXY" ? initialSource : null
+    initialSource === ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY ? ACCOUNT_EGRESS_SOURCE.PROXY : initialSource === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT || initialSource === ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER || initialSource === ACCOUNT_EGRESS_SOURCE.PROXY ? initialSource : null
   );
   const routingHeld = useRoutingHold(remote);
   const [publicRouteEnabled, setPublicRouteEnabled] = useState(remote?.publicRouteEnabled ?? false);
@@ -130,8 +137,8 @@ function AccountEditDialogContent({
   const configuredProxy = proxies.find((proxy) => proxy.proxyId === proxyId) ?? null;
   const effectiveProxy = resolveEffectiveProxy(proxyId === "direct" ? null : proxyId, proxies);
   const selectableProxies = proxies.filter((proxy) => proxy.enabled && (!localLogin || isFailClosedProxy(proxy.proxyId, proxies)));
-  const moderationAccount = accountPurpose === "MODERATION";
-  const byokAccount = remote?.accountPurpose === "BYOK";
+  const moderationAccount = accountPurpose === ACCOUNT_PURPOSE.MODERATION;
+  const byokAccount = remote?.accountPurpose === ACCOUNT_PURPOSE.BYOK;
 
   async function testProxy(id: string) {
     setProxyTestingIds((current) => new Set(current).add(id));
@@ -190,7 +197,7 @@ function AccountEditDialogContent({
       accountDisplayName: accountDisplayName.trim(),
       routingEnabled: moderationAccount ? false : routingEnabled,
       publicRouteEnabled: moderationAccount ? false : publicRouteEnabled,
-      ...(canConfigureEgress && egressSource ? { egressSource, proxyId: egressSource === "PROXY" && proxyId !== "direct" ? proxyId : null } : {})
+      ...(canConfigureEgress && egressSource ? { egressSource, proxyId: egressSource === ACCOUNT_EGRESS_SOURCE.PROXY && proxyId !== "direct" ? proxyId : null } : {})
     });
   }
 
@@ -248,8 +255,8 @@ function AccountEditDialogContent({
                   <Select value={accountPurpose} disabled={busy} onValueChange={(value) => setAccountPurpose(value as "STANDARD" | "MODERATION")}>
                     <SelectTrigger id="account-purpose" className="w-48"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="STANDARD">{t("accounts:standardAccount")}</SelectItem>
-                      <SelectItem value="MODERATION">{t("accounts:moderationAccount")}</SelectItem>
+                      <SelectItem value={ACCOUNT_PURPOSE.STANDARD}>{t("accounts:standardAccount")}</SelectItem>
+                      <SelectItem value={ACCOUNT_PURPOSE.MODERATION}>{t("accounts:moderationAccount")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div> : null}
@@ -290,7 +297,7 @@ function AccountEditDialogContent({
                       onReplaceCredential(row);
                     }}
                   >
-                    {!row.local || row.maintenanceOwner === "OTHER_CLIENT" ? t("accounts:takeoverTitle") : t("accounts:updateCredential")}
+                    {!row.local || row.maintenanceOwner === MAINTENANCE_OWNER.OTHER_CLIENT ? t("accounts:takeoverTitle") : t("accounts:updateCredential")}
                   </Button>
                 ) : null}
               </div>
@@ -325,7 +332,7 @@ function AccountEditDialogContent({
                 <div className="grid gap-2 border-t border-border/70 py-4">
                   <div className="text-sm font-medium text-foreground">{t("accounts:egressMode")}</div>
                   <AccountEgressModeSelect value={egressSource} onChange={(source) => { setEgressSource(source); setProxyPickerOpen(false); }} disabled={busy || !canConfigureEgress} allowWorker={!localLogin} t={t} />
-                  {canConfigureEgress && egressSource === "PROXY" ? <>
+                  {canConfigureEgress && egressSource === ACCOUNT_EGRESS_SOURCE.PROXY ? <>
                   <div className="text-sm font-medium text-foreground">{t("accounts:egressProxy")}</div>
                   <ProxyPicker
                     value={proxyId}
@@ -401,7 +408,7 @@ function AccountEditDialogContent({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             {t("common:cancel")}
           </Button>
-          <Button onClick={save} disabled={busy || !accountDisplayName.trim() || (canChangePurpose && moderationAccount && !targetWorkerName) || (canConfigureEgress && (!egressSource || (egressSource === "PROXY" && proxyId === "direct")))}>
+          <Button onClick={save} disabled={busy || !accountDisplayName.trim() || (canChangePurpose && moderationAccount && !targetWorkerName) || (canConfigureEgress && (!egressSource || (egressSource === ACCOUNT_EGRESS_SOURCE.PROXY && proxyId === "direct")))}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
             {t("common:save")}
           </Button>
@@ -428,11 +435,11 @@ function proxyProbeSummary(proxy: PartnerProxyView, result: PartnerProxyProbeRes
   return [observation.observedExitIp, observation.countryCode,
     observation.latencyMs != null ? t("proxies:exitHttpTime", { latency: observation.latencyMs }) : null]
     .filter(Boolean).join(" · ")
-    || (!result && proxy.probeStatus === "failed" && proxy.lastProbeMessage ? proxy.lastProbeMessage : t("proxies:notObserved"));
+    || (!result && proxy.probeStatus === PARTNER_PROXY_PROBE_STATUS.FAILED && proxy.lastProbeMessage ? proxy.lastProbeMessage : t("proxies:notObserved"));
 }
 
 function ProxyStateBadge({ proxy, result, t }: { proxy: PartnerProxyView; result?: PartnerProxyProbeResult; t: Translate }) {
-  const success = result?.success ?? (proxy.probeStatus === "success" ? true : proxy.probeStatus === "failed" ? false : null);
+  const success = result?.success ?? (proxy.probeStatus === PARTNER_PROXY_PROBE_STATUS.SUCCESS ? true : proxy.probeStatus === PARTNER_PROXY_PROBE_STATUS.FAILED ? false : null);
   if (success === null) return <Badge tone="neutral">{t("proxies:untested")}</Badge>;
   return <Badge tone={success ? "success" : "danger"}>{success ? <CheckCircle2 className="size-3"/> : <XCircle className="size-3"/>}{success ? t("proxies:active") : t("proxies:probeFailed")}</Badge>;
 }

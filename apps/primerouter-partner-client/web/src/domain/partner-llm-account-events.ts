@@ -1,4 +1,5 @@
 import type { PartnerLlmAccountEventView, PartnerLlmAccountLifecycleView } from "../api";
+import { PARTNER_ACCOUNT_EVENT_STATUS, PARTNER_ACCOUNT_EVENT_TYPE } from "../constants/domain";
 import { errorCodeLabel, shortAccountKey } from "./account-lifecycle";
 import type { Translate } from "./llm-provider";
 
@@ -47,13 +48,13 @@ export function pushPartnerLlmAccountEvent(
 
 export function partnerLlmAccountEventLabel(event: PartnerLlmAccountEventView, t: Translate) {
   switch (event.eventType) {
-    case "ACCOUNT_USED":
+    case PARTNER_ACCOUNT_EVENT_TYPE.ACCOUNT_USED:
       return t("accounts:activityUsed");
-    case "ACCOUNT_FAILURE":
+    case PARTNER_ACCOUNT_EVENT_TYPE.ACCOUNT_FAILURE:
       return t("accounts:activityFailed");
-    case "STATUS_REPORTED":
+    case PARTNER_ACCOUNT_EVENT_TYPE.STATUS_REPORTED:
       return t("accounts:activityStatusReported");
-    case "EGRESS_OBSERVATION_UPDATED":
+    case PARTNER_ACCOUNT_EVENT_TYPE.EGRESS_OBSERVATION_UPDATED:
       return t("accounts:activityEgressObservationUpdated");
     default:
       return event.eventType;
@@ -84,7 +85,7 @@ export function partnerLlmAccountEventDetail(
   t: Translate,
   formatFailureReason: (message: string) => string
 ) {
-  if (event.eventType === "EGRESS_OBSERVATION_UPDATED") {
+  if (event.eventType === PARTNER_ACCOUNT_EVENT_TYPE.EGRESS_OBSERVATION_UPDATED) {
     return t("accounts:activityEgressObservationUpdated");
   }
   if (event.failureReason) {
@@ -94,10 +95,10 @@ export function partnerLlmAccountEventDetail(
     return errorCodeLabel(event.errorCode, t);
   }
   const status = event.status;
-  if (status === "SUCCESS") {
+  if (status === PARTNER_ACCOUNT_EVENT_STATUS.SUCCESS) {
     return t("accounts:activitySuccess");
   }
-  if (status === "FAILURE") {
+  if (status === PARTNER_ACCOUNT_EVENT_STATUS.FAILURE) {
     return t("accounts:activityFailure");
   }
   return null;

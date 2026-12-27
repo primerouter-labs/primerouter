@@ -1,4 +1,7 @@
 use primerouter_trust::{AttestationDocument, CpaTrustPolicy, CpaTrustState, TeeProfile};
+pub(crate) use primerouter_trust::{
+    TeeTrustMode, TeeTrustProfileState, TrustReleaseHistoryKind, TrustReleaseStatus,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -107,14 +110,6 @@ pub(crate) struct PreparedRelayRealtimeRoute {
     pub(crate) attestation_document: AttestationDocument,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum TeeTrustMode {
-    #[default]
-    TrustRegistryAll,
-    ManualAllowlist,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TeeTrustPolicy {
@@ -178,14 +173,6 @@ impl TeeTrustPolicy {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum TeeTrustProfileState {
-    Trusted,
-    Blocked,
-    Untrusted,
-}
-
 fn unique_profile_ids(values: Vec<String>) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut result = Vec::new();
@@ -232,8 +219,8 @@ impl ClientTrustPolicyBundle {
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub(crate) struct ClientTrustReleaseHistoryQuery {
-    pub(crate) kind: String,
-    pub(crate) status: Option<String>,
+    pub(crate) kind: TrustReleaseHistoryKind,
+    pub(crate) status: Option<TrustReleaseStatus>,
     pub(crate) page_no: u32,
     pub(crate) page_size: u32,
 }
@@ -251,14 +238,14 @@ pub(crate) struct ClientTrustReleaseHistoryPage {
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClientTrustReleaseHistoryItem {
-    pub(crate) kind: String,
+    pub(crate) kind: TrustReleaseHistoryKind,
     pub(crate) release_id: String,
     pub(crate) version: String,
     pub(crate) release_sequence: Option<u64>,
     pub(crate) git_commit: Option<String>,
     pub(crate) digest: String,
     pub(crate) registry_sha256: Option<String>,
-    pub(crate) status: String,
+    pub(crate) status: TrustReleaseStatus,
     pub(crate) timestamp_unix_millis: u64,
     pub(crate) issued_at_unix_millis: Option<u64>,
     pub(crate) published_at_unix_millis: Option<u64>,
@@ -273,7 +260,7 @@ pub(crate) struct ClientTeeReleaseHistoryItem {
     pub(crate) git_commit: Option<String>,
     pub(crate) bundle_sha256: String,
     pub(crate) registry_sha256: String,
-    pub(crate) status: String,
+    pub(crate) status: TrustReleaseStatus,
     pub(crate) issued_at_unix_millis: u64,
     pub(crate) published_at_unix_millis: u64,
 }
@@ -285,7 +272,7 @@ pub(crate) struct ClientCpaReleaseHistoryItem {
     pub(crate) version: String,
     pub(crate) git_commit: String,
     pub(crate) binary_sha256: String,
-    pub(crate) status: String,
+    pub(crate) status: TrustReleaseStatus,
     pub(crate) activated_at_unix_millis: Option<u64>,
     pub(crate) created_at_unix_millis: u64,
     #[serde(default)]

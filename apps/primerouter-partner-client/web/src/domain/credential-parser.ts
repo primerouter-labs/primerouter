@@ -1,3 +1,8 @@
+import {
+  ACCOUNT_EGRESS_SOURCE,
+  CREDENTIAL_AUTH_MODE,
+  type PartnerCredentialAuthMode,
+} from "../constants/domain";
 import { browserError } from "../api";
 import type { LlmProviderChannelTreeView, PartnerCredentialRequest } from "../api";
 import {
@@ -18,7 +23,8 @@ export function resolveCredentialChannels(
     const matching = channels.filter((channel) => {
       return (!request.channelId || channel.channelId === request.channelId)
         && (!request.channelCode || channel.channelCode === request.channelCode)
-        && channel.credentialAuthModes.includes(request.authMode ?? "");
+        && Boolean(request.authMode)
+        && channel.credentialAuthModes.includes(request.authMode!);
     });
     if (matching.length !== 1) {
       throw browserError("PARTNER_WEB_CREDENTIAL_CHANNEL_UNAVAILABLE", { index: index + 1 });
@@ -155,14 +161,14 @@ function requestFromRecord(
   if (apiKey) {
     const email = getEmail(record, tokenRecord, extraRecord, userinfoRecord);
     return {
-      egressSource: "PARTNER_CLIENT",
+      egressSource: ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT,
       llmProviderCode,
-      label: credentialDisplayName(record, "apiKey", email, undefined, index, t),
+      label: credentialDisplayName(record, CREDENTIAL_AUTH_MODE.API_KEY, email, undefined, index, t),
       email,
       accessToken: apiKey,
       channelId: getString(record, ["channelId", "channel_id"]),
       channelCode: getString(record, ["channelCode", "channel_code"]),
-      authMode: "apiKey"
+      authMode: CREDENTIAL_AUTH_MODE.API_KEY
     };
   }
   if ((accountType && !isOAuthAccountType(accountType)) || !["openai", "anthropic", "antigravity", "kiro"].includes(llmProviderCode)) {
@@ -208,16 +214,16 @@ function requestFromRecord(
       cpaRecord.email = email;
     }
     return {
-      egressSource: "PARTNER_CLIENT",
+      egressSource: ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT,
       llmProviderCode,
-      label: credentialDisplayName(record, "kiroCpaOAuth", email, accountId, index, t),
+      label: credentialDisplayName(record, CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH, email, accountId, index, t),
       email,
       upstreamAccountId: accountId,
       accessToken,
       refreshToken,
       accountId,
       channelCode: "kiro_cpa",
-      authMode: "kiroCpaOAuth",
+      authMode: CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH,
       cpaProvider: "kiro",
       cpaAuthJson: JSON.stringify(cpaRecord),
       accessTokenExpiresAtUnix: getExpiryAtUnix(record, tokenRecord),
@@ -251,23 +257,23 @@ function requestFromRecord(
     llmProviderCode === "antigravity" && rawAccountId?.includes("@")
       ? undefined
       : rawAccountId;
-  const authMode = accountType === "setup-token"
-    ? "claudeSetupToken"
+  const authMode: PartnerCredentialAuthMode = accountType === "setup-token"
+    ? CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
     : llmProviderCode === "anthropic"
-      ? "claudeOAuth"
+      ? CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH
       : llmProviderCode === "antigravity"
-        ? "antigravity_oauth"
+        ? CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH
         : isCodexPat(record, tokenRecord, extraRecord, accessToken, refreshToken)
-          ? "codexPat"
-          : "codex";
+          ? CREDENTIAL_AUTH_MODE.CODEX_PAT
+          : CREDENTIAL_AUTH_MODE.CODEX;
   const channelCode =
-    authMode === "claudeOAuth" || authMode === "claudeSetupToken"
+    authMode === CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH || authMode === CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
       ? "claude_oauth"
-      : authMode === "antigravity_oauth"
+      : authMode === CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH
         ? "antigravity_oauth"
         : "codex";
   return {
-    egressSource: "PARTNER_CLIENT",
+    egressSource: ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT,
     llmProviderCode,
     label: credentialDisplayName(record, authMode, email, accountId, index, t),
     email,

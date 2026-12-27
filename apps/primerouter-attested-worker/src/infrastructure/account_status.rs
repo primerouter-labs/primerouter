@@ -57,7 +57,7 @@ impl PartnerLlmAccountStatusReporter for RelayPartnerLlmAccountStatusReporter {
                         attested_worker_generation: command.attested_worker_generation,
                         token_revision: command.token_revision,
                         tier_map_version: command.tier_map_version,
-                        operation_type: command.operation_type.as_deref(),
+                        operation_type: command.operation_type,
                         model: command.model.as_deref(),
                         capabilities_json: command.capabilities_json.as_deref(),
                         route_observation: command.route_observation.as_ref(),

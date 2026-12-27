@@ -180,7 +180,7 @@ pub fn oauth_credential_request(
         refresh_token: credential.refresh_token,
         id_token: credential.id_token,
         account_id: credential.account_id,
-        auth_mode: Some(credential.auth_mode),
+        auth_mode: Some(credential.auth_mode.as_wire_name().to_string()),
         cpa_provider: credential.cpa_provider,
         cpa_auth_json: credential.cpa_auth_json,
         web_session_cookie: None,

@@ -7,6 +7,25 @@ use primerouter_proto::attested_worker_coordinator::WorkerTelemetryEvent;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::Channel;
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum TelemetryEventKind {
+    Hello,
+    Ack,
+    Nack,
+    Heartbeat,
+}
+
+impl TelemetryEventKind {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Hello => "hello",
+            Self::Ack => "ack",
+            Self::Nack => "nack",
+            Self::Heartbeat => "heartbeat",
+        }
+    }
+}
+
 pub(crate) fn start(config: AttestedWorkerConfig, relay: Channel) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
@@ -25,7 +44,7 @@ pub(crate) fn start(config: AttestedWorkerConfig, relay: Channel) -> tokio::task
 async fn session(config: &AttestedWorkerConfig, relay: &Channel) -> Result<(), ()> {
     let (sender, receiver) = tokio::sync::mpsc::channel(8);
     sender
-        .send(event(config, "hello", "", ""))
+        .send(event(config, TelemetryEventKind::Hello, "", ""))
         .await
         .map_err(|error| {
             tracing::warn!(target: crate::application::observation::TARGET,
@@ -76,14 +95,14 @@ async fn session(config: &AttestedWorkerConfig, relay: &Channel) -> Result<(), (
                         trace_sample_permyriad = value.trace_sample_permyriad, expires_at_unix_millis = value.expires_at_unix_millis,
                         "Relay telemetry policy was rejected");
                 }
-                sender.send(event(config, if valid { "ack" } else { "nack" }, &value.policy_id,
+                sender.send(event(config, if valid { TelemetryEventKind::Ack } else { TelemetryEventKind::Nack }, &value.policy_id,
                     if valid { "" } else { "WORKER_TELEMETRY_POLICY_INVALID" })).await.map_err(|error| {
                         tracing::warn!(target: crate::application::observation::TARGET,
                             stage = "sync.telemetry.ack", error = %error, "Telemetry policy acknowledgement could not be queued");
                     })?;
             }
             _ = heartbeat.tick() => {
-                sender.send(event(config, "heartbeat", &super::policy::current().id, "")).await.map_err(|error| {
+                sender.send(event(config, TelemetryEventKind::Heartbeat, &super::policy::current().id, "")).await.map_err(|error| {
                     tracing::warn!(target: crate::application::observation::TARGET,
                         stage = "sync.telemetry.heartbeat", error = %error, "Telemetry control heartbeat could not be queued");
                 })?;
@@ -93,13 +112,13 @@ async fn session(config: &AttestedWorkerConfig, relay: &Channel) -> Result<(), (
 }
 fn event(
     config: &AttestedWorkerConfig,
-    kind: &str,
+    kind: TelemetryEventKind,
     policy: &str,
     error: &str,
 ) -> WorkerTelemetryEvent {
     WorkerTelemetryEvent {
         worker_incarnation_id: config.worker_incarnation_id.clone(),
-        kind: kind.into(),
+        kind: kind.as_str().into(),
         policy_id: policy.into(),
         error_code: error.into(),
     }

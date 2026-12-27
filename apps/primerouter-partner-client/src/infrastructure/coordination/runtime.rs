@@ -224,8 +224,8 @@ pub(crate) fn enqueue_ensure_deployed(
     let mut account = accounts
         .account(&account_key)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "saved account was not found"))?;
-    let target_worker_name = match account.account_purpose.as_str() {
-        "MODERATION" => {
+    let target_worker_name = match account.account_purpose {
+        primerouter_core::account::AccountPurpose::Moderation => {
             if target_worker_name.is_some() {
                 accounts.set_target_worker_name(&account_key, target_worker_name, unix_now())?;
                 account = accounts.account(&account_key)?.ok_or_else(|| {
@@ -239,7 +239,7 @@ pub(crate) fn enqueue_ensure_deployed(
                 )
             })?
         }
-        "STANDARD" => {
+        primerouter_core::account::AccountPurpose::Standard => {
             if target_worker_name.is_some() {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -254,7 +254,7 @@ pub(crate) fn enqueue_ensure_deployed(
             }
             String::new()
         }
-        _ => {
+        primerouter_core::account::AccountPurpose::Byok => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "unsupported account purpose",
@@ -297,25 +297,25 @@ pub(crate) fn enqueue_delete_account(
     config: &PartnerClientContext,
     account: Option<&StoredOAuthAccount>,
     credential_registration_id: impl Into<String>,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
 ) -> io::Result<AccountCommandView> {
-    let account_purpose = match account_purpose.trim() {
-        "STANDARD" => "STANDARD",
-        "MODERATION" => "MODERATION",
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "account purpose must be STANDARD or MODERATION",
-            ));
-        }
-    };
+    if !matches!(
+        account_purpose,
+        primerouter_core::account::AccountPurpose::Standard
+            | primerouter_core::account::AccountPurpose::Moderation
+    ) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "account purpose must be STANDARD or MODERATION",
+        ));
+    }
     enqueue(
         database,
         config,
         AccountCommandPayload::DeleteAccount {
             local_account_id: account.map(|value| value.local_account_id.clone()),
             credential_registration_id: credential_registration_id.into(),
-            account_purpose: account_purpose.to_string(),
+            account_purpose,
             expected_runtime_config_revision_id: account
                 .map(|value| value.runtime_config_revision_id.clone()),
             expected_runtime_config_revision: account.map(|value| value.runtime_config_revision),
@@ -344,22 +344,12 @@ pub(crate) fn enqueue_account_configuration(
             "configuration intent must use its authoritative inventory record",
         ));
     }
-    let account_purpose = if let Some(purpose) = update.account_purpose.as_deref() {
-        purpose.trim().to_string()
-    } else {
-        remote.account_purpose.clone()
-    };
-    if !matches!(account_purpose.as_str(), "STANDARD" | "MODERATION" | "BYOK") {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "account purpose must be STANDARD, MODERATION or BYOK",
-        ));
-    }
+    let account_purpose = update.account_purpose.unwrap_or(remote.account_purpose);
     let now = unix_now();
     let store = command_store(database, config)?;
     let command = store.enqueue_account_configuration_intent(
         registration_id,
-        &account_purpose,
+        account_purpose,
         remote.routing_policy_enabled,
         remote.public_route_enabled,
         &remote.account_display_name,
@@ -373,7 +363,7 @@ pub(crate) fn enqueue_account_configuration(
     publish_account_command_event(
         &config.user_id,
         crate::domain::partner_llm_account::PartnerAccountChange {
-            account_purpose: Some(remote.account_purpose.clone()),
+            account_purpose: Some(remote.account_purpose),
             account_key: command.account_key.clone(),
             credential_registration_id: command.credential_registration_id.clone(),
             ..Default::default()
@@ -394,7 +384,7 @@ pub(crate) fn enqueue_routing_configuration(
 ) -> io::Result<AccountCommandView> {
     let command = command_store(database, config)?.enqueue_account_configuration_intent(
         registration_id,
-        "STANDARD",
+        primerouter_core::account::AccountPurpose::Standard,
         false,
         false,
         "",
@@ -408,7 +398,7 @@ pub(crate) fn enqueue_routing_configuration(
     publish_account_command_event(
         &config.user_id,
         crate::domain::partner_llm_account::PartnerAccountChange {
-            account_purpose: Some("STANDARD".to_string()),
+            account_purpose: Some(primerouter_core::account::AccountPurpose::Standard),
             account_key: command.account_key.clone(),
             credential_registration_id: command.credential_registration_id.clone(),
             ..Default::default()
@@ -466,7 +456,7 @@ fn enqueue(
     config: &PartnerClientContext,
     payload: AccountCommandPayload,
 ) -> io::Result<AccountCommandView> {
-    let account_purpose = payload.account_purpose().map(str::to_owned);
+    let account_purpose = payload.account_purpose();
     let command = command_store(database, config)?.enqueue(payload, unix_now())?;
     publish_account_command_event(
         &config.user_id,
@@ -600,7 +590,7 @@ async fn run_executor(user_id: String, control: Arc<ExecutorControl>) {
                     publish_account_command_event(
                         &config.user_id,
                         crate::domain::partner_llm_account::PartnerAccountChange {
-                            account_purpose: command.payload.account_purpose().map(str::to_owned),
+                            account_purpose: command.payload.account_purpose(),
                             local_account_id: command.payload.local_account_id().map(str::to_owned),
                             account_key: command.account_key.clone(),
                             credential_registration_id: command.credential_registration_id.clone(),
@@ -851,7 +841,11 @@ fn reconcile_desired_state(
     let observed_commands = store.list_actionable().map_err(command_store_error)?;
     let running_before_inventory = observed_commands
         .iter()
-        .filter(|command| command.command_type == "ENSURE_DEPLOYED" && command.phase == "running")
+        .filter(|command| {
+            command.command_type
+                == crate::domain::account_command::AccountCommandType::EnsureDeployed
+                && command.phase == crate::domain::account_command::AccountCommandPhase::Running
+        })
         .filter_map(|command| {
             Some((
                 command.account_key.clone()?,
@@ -873,9 +867,12 @@ fn reconcile_desired_state(
         .accounts
         .iter()
         .filter(|account| {
-            matches!(account.account_purpose.as_str(), "STANDARD" | "MODERATION")
-                && account.registration_status
-                    == crate::domain::partner_llm_account::PartnerAccountRegistrationState::Active
+            matches!(
+                account.account_purpose,
+                primerouter_core::account::AccountPurpose::Standard
+                    | primerouter_core::account::AccountPurpose::Moderation
+            ) && account.registration_status
+                == crate::domain::partner_llm_account::PartnerAccountRegistrationState::Active
                 && account
                     .partner_instance_id
                     .eq_ignore_ascii_case(&config.client_instance_id)
@@ -890,7 +887,10 @@ fn reconcile_desired_state(
         .views()
         .map_err(account_store_read_error)?
         .into_iter()
-        .filter(|account| moderation_allowed || account.account_purpose != "MODERATION")
+        .filter(|account| {
+            moderation_allowed
+                || account.account_purpose != primerouter_core::account::AccountPurpose::Moderation
+        })
         .collect();
     if local_accounts.is_empty() || config.partner_api_key.trim().is_empty() {
         apply_relay_recovery_wake(&store, &relay_recovery_wake, now)
@@ -904,7 +904,10 @@ fn reconcile_desired_state(
         inventory.accounts,
     )?;
     for command in &observed_commands {
-        if command.command_type != "ENSURE_DEPLOYED" || command.phase == "running" {
+        if command.command_type
+            != crate::domain::account_command::AccountCommandType::EnsureDeployed
+            || command.phase == crate::domain::account_command::AccountCommandPhase::Running
+        {
             continue;
         }
         let Some(row) = lifecycle.iter().find(|row| {
@@ -949,10 +952,15 @@ fn reconcile_desired_state(
     let mut busy = commands
         .iter()
         .filter(|command| {
-            command.command_type == "ENSURE_DEPLOYED"
-                && (matches!(command.phase.as_str(), "queued" | "running")
-                    || (command.phase == "waiting"
-                        && command.recovery != AccountRecovery::RelayReconciliation.wire_value()))
+            command.command_type
+                == crate::domain::account_command::AccountCommandType::EnsureDeployed
+                && (matches!(
+                    command.phase,
+                    crate::domain::account_command::AccountCommandPhase::Queued
+                        | crate::domain::account_command::AccountCommandPhase::Running
+                ) || (command.phase
+                    == crate::domain::account_command::AccountCommandPhase::Waiting
+                    && command.recovery != AccountRecovery::RelayReconciliation))
         })
         .filter_map(|command| {
             Some((
@@ -967,7 +975,11 @@ fn reconcile_desired_state(
     busy.extend(running_before_inventory.iter().cloned());
     let terminal = commands
         .iter()
-        .filter(|command| command.command_type == "ENSURE_DEPLOYED" && command.phase == "terminal")
+        .filter(|command| {
+            command.command_type
+                == crate::domain::account_command::AccountCommandType::EnsureDeployed
+                && command.phase == crate::domain::account_command::AccountCommandPhase::Terminal
+        })
         .filter_map(|command| {
             Some((
                 command.account_key.clone()?,
@@ -1078,7 +1090,9 @@ fn reconcile_account(
         local.runtime_config_revision_id.clone(),
         local.token_revision,
     );
-    if local.desired_intent != "ACTIVE" || busy.contains(&command_identity) {
+    if local.desired_intent != crate::domain::oauth_account::LocalAccountIntent::Active
+        || busy.contains(&command_identity)
+    {
         return Ok(ReconciliationState::Settled);
     }
     if terminal.contains(&command_identity) {
@@ -1106,7 +1120,7 @@ fn reconcile_account(
     else {
         return Ok(ReconciliationState::Settled);
     };
-    if current.desired_intent != "ACTIVE"
+    if current.desired_intent != crate::domain::oauth_account::LocalAccountIntent::Active
         || current.local_account_id != local.local_account_id
         || current.runtime_config_revision != local.runtime_config_revision
         || current.runtime_config_revision_id != local.runtime_config_revision_id
@@ -1114,32 +1128,39 @@ fn reconcile_account(
     {
         return Ok(ReconciliationState::Settled);
     }
-    let target_worker_name = match current.account_purpose.as_str() {
-        "MODERATION" => current.target_worker_name.clone().or_else(|| {
-            row.remote.as_ref().and_then(|remote| {
-                if remote.account_purpose == "MODERATION"
-                    && credential_registration_matches(&local, remote)
-                    && remote.runtime_config_revision == current.runtime_config_revision
-                    && !local.takeover_pending
-                {
-                    remote
-                        .worker_name
-                        .clone()
-                        .filter(|name| !name.trim().is_empty())
-                } else {
-                    None
-                }
+    let target_worker_name = match current.account_purpose {
+        primerouter_core::account::AccountPurpose::Moderation => {
+            current.target_worker_name.clone().or_else(|| {
+                row.remote.as_ref().and_then(|remote| {
+                    if remote.account_purpose
+                        == primerouter_core::account::AccountPurpose::Moderation
+                        && credential_registration_matches(&local, remote)
+                        && remote.runtime_config_revision == current.runtime_config_revision
+                        && !local.takeover_pending
+                    {
+                        remote
+                            .worker_name
+                            .clone()
+                            .filter(|name| !name.trim().is_empty())
+                    } else {
+                        None
+                    }
+                })
             })
-        }),
-        "STANDARD" if current.target_worker_name.is_none() => None,
-        "STANDARD" => {
+        }
+        primerouter_core::account::AccountPurpose::Standard
+            if current.target_worker_name.is_none() =>
+        {
+            None
+        }
+        primerouter_core::account::AccountPurpose::Standard => {
             tracing::warn!(
                 account_key = %current.account_key,
                 "standard account has an invalid persisted target Worker"
             );
             return Ok(ReconciliationState::Converging);
         }
-        _ => {
+        primerouter_core::account::AccountPurpose::Byok => {
             tracing::warn!(
                 account_key = %current.account_key,
                 "account has an unsupported persisted purpose"
@@ -1147,7 +1168,7 @@ fn reconcile_account(
             return Ok(ReconciliationState::Converging);
         }
     };
-    if current.account_purpose == "MODERATION"
+    if current.account_purpose == primerouter_core::account::AccountPurpose::Moderation
         && current.target_worker_name != target_worker_name
         && target_worker_name.is_some()
     {
@@ -1163,10 +1184,14 @@ fn reconcile_account(
                 ))
             })?;
     }
-    if current.account_purpose == "MODERATION" && target_worker_name.is_none() {
+    if current.account_purpose == primerouter_core::account::AccountPurpose::Moderation
+        && target_worker_name.is_none()
+    {
         return Ok(ReconciliationState::Converging);
     }
-    if current.runtime_config_revision_action == "takeover" {
+    if current.runtime_config_revision_action
+        == crate::domain::oauth_account::RuntimeConfigRevisionAction::Takeover
+    {
         let Some(remote) = row.remote.as_ref() else {
             return Ok(ReconciliationState::Settled);
         };
@@ -1377,7 +1402,7 @@ fn complete_command(
     publish_account_command_event(
         &config.user_id,
         crate::domain::partner_llm_account::PartnerAccountChange {
-            account_purpose: command.payload.account_purpose().map(str::to_owned),
+            account_purpose: command.payload.account_purpose(),
             local_account_id: command.payload.local_account_id().map(str::to_owned),
             account_key: command.account_key.clone(),
             credential_registration_id: command.credential_registration_id.clone(),
@@ -1418,7 +1443,7 @@ fn execute_command(
             else {
                 return Ok(ExecutionOutcome::Superseded);
             };
-            if account.desired_intent != "ACTIVE"
+            if account.desired_intent != crate::domain::oauth_account::LocalAccountIntent::Active
                 || account.runtime_config_revision_id != *expected_runtime_config_revision_id
                 || account.runtime_config_revision != *expected_runtime_config_revision
                 || account.token_revision != *expected_token_revision
@@ -1438,7 +1463,8 @@ fn execute_command(
                     || (!remote
                         .partner_instance_id
                         .eq_ignore_ascii_case(&config.client_instance_id)
-                        && account.runtime_config_revision_action != "takeover")
+                        && account.runtime_config_revision_action
+                            != crate::domain::oauth_account::RuntimeConfigRevisionAction::Takeover)
                     || remote.runtime_config_revision > account.runtime_config_revision
                     || (remote.runtime_config_revision == account.runtime_config_revision
                         && remote.runtime_config_revision_id != account.runtime_config_revision_id)
@@ -1460,7 +1486,8 @@ fn execute_command(
                         remote.attested_worker_generation,
                     )
                 {
-                    if account.account_purpose != "MODERATION"
+                    if account.account_purpose
+                        != primerouter_core::account::AccountPurpose::Moderation
                         && let Some(public_route_enabled) =
                             account.credential.initial_public_route_enabled
                     {
@@ -1580,7 +1607,7 @@ fn execute_command(
                 config,
                 local_account_id.as_deref(),
                 credential_registration_id,
-                account_purpose,
+                *account_purpose,
                 expected_runtime_config_revision_id.as_deref(),
                 *expected_runtime_config_revision,
                 *expected_token_revision,
@@ -1625,7 +1652,7 @@ fn execute_command(
                     database,
                     config,
                     credential_registration_id,
-                    account_purpose,
+                    *account_purpose,
                 ) {
                     Ok(()) => {}
                     Err(error)
@@ -1637,7 +1664,7 @@ fn execute_command(
                     Err(error) => return Err(error),
                 }
             }
-            if account_purpose == "MODERATION"
+            if *account_purpose == primerouter_core::account::AccountPurpose::Moderation
                 && ((fields.routing && intent.routing_enabled)
                     || (fields.public_route && intent.public_route_enabled))
             {
@@ -1652,7 +1679,7 @@ fn execute_command(
                 match update_partner_llm_account_profile(
                     config,
                     credential_registration_id,
-                    account_purpose,
+                    *account_purpose,
                     display_name,
                 ) {
                     Ok(_) => {}
@@ -1665,7 +1692,7 @@ fn execute_command(
                     Err(error) => return Err(error),
                 }
             }
-            if account_purpose == "MODERATION" {
+            if *account_purpose == primerouter_core::account::AccountPurpose::Moderation {
                 return Ok(ExecutionOutcome::Completed);
             }
             let routing = if fields.routing || fields.public_route {
@@ -1753,7 +1780,7 @@ fn ensure_routing_deployment_current(
     database: &PartnerDatabase,
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
 ) -> PartnerClientResult<()> {
     let inventory = load_partner_account_inventory(config)?;
     let Some(remote) = inventory
@@ -1788,11 +1815,11 @@ fn ensure_routing_deployment_current(
             account.credential_registration_id.as_deref() == Some(credential_registration_id)
         });
     let ready = local.as_ref().is_none_or(|local| {
-        local.desired_intent != "ACTIVE"
+        local.desired_intent != crate::domain::oauth_account::LocalAccountIntent::Active
             || local_target_is_superseded(local, &remote)
             || (remote.runtime_config_revision == local.runtime_config_revision
                 && remote.runtime_config_revision_id == local.runtime_config_revision_id
-                && (local.account_purpose != "MODERATION"
+                && (local.account_purpose != primerouter_core::account::AccountPurpose::Moderation
                     || local
                         .target_worker_name
                         .as_deref()
@@ -1815,7 +1842,7 @@ fn delete_command_is_current(
     config: &PartnerClientContext,
     local_account_id: Option<&str>,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     expected_runtime_config_revision_id: Option<&str>,
     expected_runtime_config_revision: Option<u64>,
     expected_token_revision: Option<u64>,
@@ -1843,13 +1870,16 @@ fn delete_command_is_current(
     let Some(account) = account else {
         return Ok(false);
     };
-    Ok(account.desired_intent == "DELETE_REQUESTED"
-        && account.credential_registration_id.as_deref() == Some(credential_registration_id)
-        && account.account_purpose == account_purpose
-        && Some(account.runtime_config_revision_id.as_str()) == expected_runtime_config_revision_id
-        && Some(account.runtime_config_revision) == expected_runtime_config_revision
-        && Some(account.token_revision) == expected_token_revision
-        && Some(account.secret_fingerprint.as_str()) == expected_secret_fingerprint)
+    Ok(
+        account.desired_intent == crate::domain::oauth_account::LocalAccountIntent::DeleteRequested
+            && account.credential_registration_id.as_deref() == Some(credential_registration_id)
+            && account.account_purpose == account_purpose
+            && Some(account.runtime_config_revision_id.as_str())
+                == expected_runtime_config_revision_id
+            && Some(account.runtime_config_revision) == expected_runtime_config_revision
+            && Some(account.token_revision) == expected_token_revision
+            && Some(account.secret_fingerprint.as_str()) == expected_secret_fingerprint,
+    )
 }
 
 enum RecoveryDisposition {
@@ -1959,7 +1989,13 @@ fn recovery_disposition(
         let api_key = matches!(
             &command.payload,
             AccountCommandPayload::EnsureDeployed { expected_auth_mode, .. }
-                if matches!(expected_auth_mode.as_str(), "apiKey" | "codexPat")
+                if matches!(
+                    primerouter_trust::PartnerCredentialAuthMode::from_wire_name(expected_auth_mode),
+                    Some(
+                        primerouter_trust::PartnerCredentialAuthMode::ApiKey
+                            | primerouter_trust::PartnerCredentialAuthMode::CodexPat
+                    )
+                )
         );
         return RecoveryDisposition::Terminal(if api_key {
             AccountRecovery::ReplaceCredential
@@ -2199,13 +2235,7 @@ fn remote_deployment_matches_target(
         && remote.token_revision == account.token_revision
         && remote
             .configured_egress_source
-            .as_deref()
-            .is_none_or(|source| {
-                account
-                    .credential
-                    .egress_source
-                    .is_some_and(|local| source == local.wire_value())
-            })
+            .is_none_or(|source| account.credential.egress_source == Some(source))
         && remote.binding_status == Some(PartnerCredentialBindingStatus::Loaded)
         && remote.worker_runtime_status
             == Some(
@@ -2213,7 +2243,7 @@ fn remote_deployment_matches_target(
             )
         && remote.worker_credential_status
             == crate::domain::partner_llm_account::PartnerLlmAccountWorkerCredentialStatus::Loaded
-        && (account.account_purpose != "MODERATION"
+        && (account.account_purpose != primerouter_core::account::AccountPurpose::Moderation
             || account
                 .target_worker_name
                 .as_deref()
@@ -2233,7 +2263,7 @@ fn ensure_initial_public_route_configuration(
         store
             .enqueue_account_configuration_intent(
                 credential_registration_id,
-                "STANDARD",
+                primerouter_core::account::AccountPurpose::Standard,
                 false,
                 public_route_enabled,
                 label,
@@ -2263,7 +2293,7 @@ fn enqueue_pending_configuration_after_deployment(
         && store
             .enqueue_pending_account_configuration(
                 &registration_id,
-                &uploaded.account_purpose,
+                uploaded.account_purpose,
                 unix_now(),
             )
             .map_err(command_store_error)?
@@ -2272,7 +2302,7 @@ fn enqueue_pending_configuration_after_deployment(
         publish_account_command_event(
             &config.user_id,
             crate::domain::partner_llm_account::PartnerAccountChange {
-                account_purpose: Some(uploaded.account_purpose.clone()),
+                account_purpose: Some(uploaded.account_purpose),
                 local_account_id: Some(local_account_id.to_string()),
                 credential_registration_id: Some(registration_id),
                 ..Default::default()

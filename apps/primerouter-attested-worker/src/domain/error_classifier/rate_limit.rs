@@ -10,10 +10,11 @@ use crate::domain::compatibility::PinnedFingerprintBundle;
 use crate::domain::error::{AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus};
 use chrono::{DateTime, NaiveDateTime};
 use primerouter_compat_contract::WireHeader;
+pub(crate) use primerouter_compat_contract::auxiliary::VendorQuotaSource;
 use primerouter_compat_contract::auxiliary::{
     AuxObserve, LimitTargetKind as ContractTargetKind, ObserveOpInput, ObserveOpOutput,
     QuotaWindowSnapshot as ContractQuotaWindowSnapshot, QuotaWindowStatus as ContractWindowStatus,
-    RateLimitTargetObservation, VendorQuotaSource as ContractQuotaSource,
+    RateLimitTargetObservation,
 };
 use reqwest::header::HeaderMap;
 use serde_json::Value;
@@ -29,12 +30,6 @@ pub(crate) struct RateLimitAnalysis {
     pub(crate) transient_rate_limit: bool,
     pub(crate) quota_windows: Vec<QuotaWindowSnapshot>,
     pub(crate) quota_windows_authoritative: bool,
-}
-
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub(crate) enum VendorQuotaSource {
-    CodexWham,
-    ClaudeOAuth,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -53,14 +48,10 @@ pub(crate) fn extract_vendor_quota_snapshot(
     _headers: &HeaderMap,
     now_millis: u64,
 ) -> AttestedWorkerResult<VendorQuotaObservation> {
-    let contract_source = match source {
-        VendorQuotaSource::CodexWham => ContractQuotaSource::CodexWham,
-        VendorQuotaSource::ClaudeOAuth => ContractQuotaSource::ClaudeOAuth,
-    };
     let output = crate::infrastructure::compatibility::invoke_pinned_typed::<AuxObserve>(
         pinned,
         &ObserveOpInput::ExtractVendorQuotaSnapshot {
-            source: contract_source,
+            source,
             body: body.to_string(),
             now_unix_millis: now_millis,
         },

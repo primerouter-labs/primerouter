@@ -1,3 +1,4 @@
+use primerouter_core::account::ClientProduct;
 use primerouter_core::client_content::{
     ClientContentDocument, ClientContentEnvelope, ClientNotice,
 };
@@ -14,7 +15,7 @@ pub trait ClientContentCache: Send + Sync {
 }
 pub struct ClientContentRuntime {
     relay: String,
-    product: String,
+    product: ClientProduct,
     cache: Arc<dyn ClientContentCache>,
     active: RwLock<(u64, String, ClientContentDocument)>,
     refresh: Mutex<()>,
@@ -27,10 +28,10 @@ struct NoticeCache {
 }
 
 impl ClientContentRuntime {
-    pub fn new(relay: &str, product: &str, cache: Arc<dyn ClientContentCache>) -> Arc<Self> {
+    pub fn new(relay: &str, product: ClientProduct, cache: Arc<dyn ClientContentCache>) -> Arc<Self> {
         let runtime = Arc::new(Self {
             relay: relay.trim_end_matches('/').into(),
-            product: product.into(),
+            product,
             cache,
             active: RwLock::new((0, String::new(), ClientContentDocument::default())),
             refresh: Mutex::new(()),
@@ -78,7 +79,7 @@ impl ClientContentRuntime {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .2
-            .for_product(&self.product)
+            .for_product(self.product)
     }
     pub fn refresh(&self) -> io::Result<()> {
         let Ok(_guard) = self.refresh.try_lock() else {
@@ -142,8 +143,14 @@ impl ClientContentRuntime {
             "zh" | "ru" => locale,
             _ => "en",
         };
-        let key = serde_json::to_string(&("notices", &self.relay, &self.product, owner, locale))
-            .unwrap_or_default();
+        let key = serde_json::to_string(&(
+            "notices",
+            &self.relay,
+            self.product.wire_name(),
+            owner,
+            locale,
+        ))
+        .unwrap_or_default();
         let cached = self
             .cache
             .read_content(&key, Some(owner))
@@ -162,7 +169,9 @@ impl ClientContentRuntime {
             if let Ok(_guard) = self.notices_refresh.try_lock() {
                 let url = format!(
                     "{}/client/content/announcements?product={}&locale={}",
-                    self.relay, self.product, locale
+                    self.relay,
+                    self.product.wire_name(),
+                    locale
                 );
                 let response = if partner {
                     super::relay_client::get_json_with_key_header(

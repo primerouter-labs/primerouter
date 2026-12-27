@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { getDiagnosticOptions, listRequestRecords } from "../../shared/api/client";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import type { ClientRequestRecord, DiagnosticOptions, DiagnosticPage, DiagnosticQuery } from "../../shared/api/types";
+import { CLIENT_REQUEST_STATUS } from "../../shared/constants/domain";
 import { useActiveWindow } from "../../shared/lib/use-active-window";
 import { Button } from "../../components/ui/button";
 import { RecordRowsSkeleton } from "./RecordRowsSkeleton";
@@ -22,7 +23,7 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
   const { t, i18n } = useTranslation("diagnostic");
   const locale = i18n.resolvedLanguage ?? "zh";
   const active = useActiveWindow();
-  const [query, setQuery] = useState<DiagnosticQuery>({ pageNo: 1, pageSize: 20, status: "failed" });
+  const [query, setQuery] = useState<DiagnosticQuery>({ pageNo: 1, pageSize: 20, status: CLIENT_REQUEST_STATUS.FAILED });
   const [keyword, setKeyword] = useState("");
   const [range, setRange] = useState("24");
   const [from, setFrom] = useState(() => localTime(Date.now() - 86400000));
@@ -92,11 +93,11 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
     <div className="client-controls">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("statusFilter")}>
-        {(["all", "failed", "succeeded", "canceled", "in_progress"] as const).map(status => {
-          const count = status === "all" ? data?.summary.total : status === "in_progress" ? data?.summary.inProgress : data?.summary[status];
+        {(["all", CLIENT_REQUEST_STATUS.FAILED, CLIENT_REQUEST_STATUS.SUCCEEDED, CLIENT_REQUEST_STATUS.CANCELED, CLIENT_REQUEST_STATUS.IN_PROGRESS] as const).map(status => {
+          const count = status === "all" ? data?.summary.total : status === CLIENT_REQUEST_STATUS.IN_PROGRESS ? data?.summary.inProgress : data?.summary[status];
           const current = (query.status ?? "all") === status;
           return <Button key={status} size="sm" variant={current ? "secondary" : "ghost"} className="h-8 gap-2 px-2.5 text-xs" aria-pressed={current} onClick={() => setQuery(q => ({ ...q, status: status === "all" ? undefined : status, pageNo: 1 }))}>
-            {status === "failed" ? <TriangleAlert className="size-3.5" /> : null}{t(`statuses.${status}`)}<span className="font-mono tabular-nums text-muted-foreground">{usageNumber(count, locale)}</span>
+            {status === CLIENT_REQUEST_STATUS.FAILED ? <TriangleAlert className="size-3.5" /> : null}{t(`statuses.${status}`)}<span className="font-mono tabular-nums text-muted-foreground">{usageNumber(count, locale)}</span>
           </Button>;
         })}
       </div>
@@ -124,7 +125,7 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
       <Table className="usage-records-table [&_td]:text-xs" containerClassName="diagnostic-table-viewport min-h-0 h-full overflow-auto" aria-label={t("title")}>
         <TableHeader><TableRow>{DIAGNOSTIC_COLUMNS.map(({ key }) => <TableHead key={key} className={key === "actions" ? "usage-pinned-actions" : undefined}>{t(key)}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{data?.items.length ? data.items.map(record => <TableRow key={record.requestId}>
-          <TableCell className="whitespace-nowrap"><Badge variant={record.status === "failed" ? "destructive" : record.status === "succeeded" ? "success" : "outline"}>{t(`statuses.${record.status}`)}</Badge><div className="mt-1 text-[11px] text-muted-foreground">{record.publicHttpStatus != null ? `HTTP ${record.publicHttpStatus}` : "-"}</div></TableCell>
+          <TableCell className="whitespace-nowrap"><Badge variant={record.status === CLIENT_REQUEST_STATUS.FAILED ? "destructive" : record.status === CLIENT_REQUEST_STATUS.SUCCEEDED ? "success" : "outline"}>{t(`statuses.${record.status}`)}</Badge><div className="mt-1 text-[11px] text-muted-foreground">{record.publicHttpStatus != null ? `HTTP ${record.publicHttpStatus}` : "-"}</div></TableCell>
           <TableCell><div className="w-max whitespace-normal"><div className="max-w-[28rem] break-words font-medium">{diagnosticTitle(record)}</div>{record.errorCode ? <code className="mt-1 block whitespace-nowrap text-[11px] text-muted-foreground">{record.errorCode}</code> : null}</div></TableCell>
           <TableCell className="whitespace-nowrap"><div className="flex items-center gap-1"><Button variant="ghost" className="h-auto p-0 font-mono text-xs" onClick={() => setSelected(record)}>{record.requestId}</Button><Button size="icon" variant="ghost" className="size-6 shrink-0" title={t("copyId")} aria-label={t("copyId")} onClick={() => { void navigator.clipboard.writeText(record.requestId).then(() => setCopied(record.requestId)).catch(() => setError(t("copyFailed"))); }}>{copied === record.requestId ? <Check className="size-3" /> : <Copy className="size-3" />}</Button></div><div className="mt-1 font-mono text-[11px] text-muted-foreground">{record.method} {record.path}</div></TableCell>
           <TableCell className="whitespace-nowrap font-mono">{record.model || "-"}</TableCell>

@@ -20,6 +20,11 @@ import {
   type OAuthAccountView,
   type PartnerCredentialRequest
 } from "../../api";
+import {
+  ACCOUNT_PURPOSE,
+  CREDENTIAL_AUTH_MODE,
+  LOCAL_ACCOUNT_INTENT,
+} from "../../constants/domain";
 import { optional, type LlmProviderCode, type SourceType, type Translate } from "../../domain/llm-provider";
 import type { AccountPurpose, ClaudeOAuthMode, CodexCredentialMethod } from "./account-composer";
 
@@ -75,11 +80,11 @@ export function buildManualApiKeyRequests({
     channelCode,
     label: label.trim(),
     accessToken,
-    authMode: "apiKey",
-    moderation: accountPurpose === "MODERATION",
+    authMode: CREDENTIAL_AUTH_MODE.API_KEY,
+    moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
     initialPublicRouteEnabled: replacement
       ? undefined
-      : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
+      : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
     ...(confirmedAllowedUpstreamDomains?.length ? { confirmedAllowedUpstreamDomains } : {}),
     ...egress,
     ...replacement
@@ -116,7 +121,7 @@ export function queueNewlySavedCredential(
   targetWorkerName: string | null = null
 ): Promise<AccountCommandView | null> {
   // Active-account saves already queue synchronization on the server.
-  return upload && saved.desiredIntent === "LOCAL_ONLY"
+  return upload && saved.desiredIntent === LOCAL_ACCOUNT_INTENT.LOCAL_ONLY
     ? provisionSavedPartnerLlmAccount(saved.accountKey, targetWorkerName)
     : Promise.resolve(null);
 }
@@ -160,8 +165,8 @@ export function exchangeLlmProviderOAuthCredential(
     label: optional(label),
     initialPublicRouteEnabled: replacement
       ? undefined
-      : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
-    moderation: accountPurpose === "MODERATION",
+      : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
+    moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
     ...(confirmedAllowedUpstreamDomains?.length ? { confirmedAllowedUpstreamDomains } : {}),
     ...egress,
     ...replacement
@@ -197,8 +202,8 @@ export function pollKiroOAuthDeviceFlow(
     label: optional(label),
     initialPublicRouteEnabled: replacement
       ? undefined
-      : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
-    moderation: accountPurpose === "MODERATION",
+      : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
+    moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
     ...(confirmedAllowedUpstreamDomains?.length ? { confirmedAllowedUpstreamDomains } : {}),
     ...egress,
     ...replacement
@@ -245,8 +250,8 @@ export function importKiroOAuthCredential({
     label: optional(label),
     initialPublicRouteEnabled: replacement
       ? undefined
-      : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
-    moderation: accountPurpose === "MODERATION",
+      : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
+    moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
     ...(confirmedAllowedUpstreamDomains?.length ? { confirmedAllowedUpstreamDomains } : {}),
     ...egress,
     ...replacement
@@ -272,8 +277,8 @@ export function importCodexCredential(
     label: optional(label),
     initialPublicRouteEnabled: replacement
       ? undefined
-      : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
-    moderation: accountPurpose === "MODERATION",
+      : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
+    moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
     ...(confirmedAllowedUpstreamDomains?.length ? { confirmedAllowedUpstreamDomains } : {}),
     ...egress,
     ...replacement

@@ -33,7 +33,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tonic::transport::Channel;
 
-use crate::domain::account_status::SUCCESS_SCOPE_FULL;
+use crate::domain::account_status::AccountSuccessScope;
 use crate::domain::error::{AttestedWorkerApiStatus, AttestedWorkerError, AttestedWorkerResult};
 use crate::domain::realtime::{
     BoundRealtimeRequest, RealtimeActiveRequest, RealtimeTurnQueue, RealtimeTurnRequestId,

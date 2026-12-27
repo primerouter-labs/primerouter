@@ -31,7 +31,7 @@ pub(crate) fn snapshot(context: &PartnerClientContext) -> Option<ClientNetworkHe
         .get(&context.user_id)
         .map(|(_, value)| value.clone())?;
     let (status, error) = super::upstream_agent::partner_control_stream_status(context);
-    value.control_stream_status = status.wire_name().to_string();
+    value.control_stream_status = status;
     value.control_stream_error = error;
     Some(value)
 }
@@ -125,7 +125,7 @@ async fn refresh_with_observation(
         egress_error,
         targets,
         targets_error,
-        control_stream_status: control_status.wire_name().to_string(),
+        control_stream_status: control_status,
         control_stream_error: control_error,
         checked_at_unix_millis: SystemTime::now()
             .duration_since(UNIX_EPOCH)

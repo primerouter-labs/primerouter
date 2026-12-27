@@ -152,11 +152,16 @@ fn api_key_url(
     let protocol = match operation {
         AuxiliaryOperation::ResponsesHttp
         | AuxiliaryOperation::ResponsesWebSocket
-        | AuxiliaryOperation::ResponsesCompact => "responses",
-        AuxiliaryOperation::Messages => "messages",
-        AuxiliaryOperation::AlphaSearch => "alpha_search",
-        AuxiliaryOperation::ImagesGenerations => "images_generations",
-        AuxiliaryOperation::ImagesEdits => "images_edits",
+        | AuxiliaryOperation::ResponsesCompact => {
+            crate::domain::api_key_execution::ApiKeyProtocol::Responses
+        }
+        AuxiliaryOperation::Messages => crate::domain::api_key_execution::ApiKeyProtocol::Messages,
+        AuxiliaryOperation::ImagesGenerations => {
+            crate::domain::api_key_execution::ApiKeyProtocol::ImagesGenerations
+        }
+        AuxiliaryOperation::ImagesEdits => {
+            crate::domain::api_key_execution::ApiKeyProtocol::ImagesEdits
+        }
         _ => return Err(missing()),
     };
     config

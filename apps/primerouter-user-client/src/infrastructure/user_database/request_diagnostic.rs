@@ -36,8 +36,8 @@ fn filtered_sql(
             sql.push(format!(" AND {column}=")).push_bind(value.clone());
         }
     }
-    if with_status && let Some(value) = query.status.as_ref().filter(|s| !s.is_empty()) {
-        sql.push(" AND status=").push_bind(value.clone());
+    if with_status && let Some(status) = query.status {
+        sql.push(" AND status=").push_bind(status.as_str().to_owned());
     }
     for (operator, value) in [(">=", query.started_from), ("<=", query.started_to)] {
         if let Some(value) = value {
@@ -119,25 +119,24 @@ pub(super) fn query(
                 .try_get::<i64, _>("record_count")
                 .map_err(database_error)? as u64;
             summary.total += count;
-            match row
-                .try_get::<String, _>("status")
-                .map_err(database_error)?
-                .as_str()
-            {
-                "succeeded" => summary.succeeded = count,
-                "failed" => summary.failed = count,
-                "canceled" => summary.canceled = count,
-                "in_progress" => summary.in_progress = count,
-                _ => {}
+            match ClientRequestStatus::from_database(
+                row.try_get::<String, _>("status")
+                    .map_err(database_error)?
+                    .as_str(),
+            ) {
+                Some(ClientRequestStatus::Succeeded) => summary.succeeded = count,
+                Some(ClientRequestStatus::Failed) => summary.failed = count,
+                Some(ClientRequestStatus::Canceled) => summary.canceled = count,
+                Some(ClientRequestStatus::InProgress) => summary.in_progress = count,
+                None => {}
             }
         }
-        let total = match query.status.as_deref().filter(|s| !s.is_empty()) {
+        let total = match query.status {
             None => summary.total,
-            Some("succeeded") => summary.succeeded,
-            Some("failed") => summary.failed,
-            Some("canceled") => summary.canceled,
-            Some("in_progress") => summary.in_progress,
-            Some(_) => 0,
+            Some(ClientRequestStatus::Succeeded) => summary.succeeded,
+            Some(ClientRequestStatus::Failed) => summary.failed,
+            Some(ClientRequestStatus::Canceled) => summary.canceled,
+            Some(ClientRequestStatus::InProgress) => summary.in_progress,
         };
         let page_size = query.page_size.clamp(1, 100);
         let total_pages = total.div_ceil(page_size).max(1);

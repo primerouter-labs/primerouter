@@ -191,7 +191,7 @@ impl PartnerRuntime {
         let content_runtime =
             primerouter_transport::http::client_content::ClientContentRuntime::new(
                 &self.config.runtime.relay_service_url,
-                "PARTNER_CLIENT",
+                primerouter_core::account::ClientProduct::PartnerClient,
                 Arc::new(database.clone()),
             );
         content_runtime.start()?;

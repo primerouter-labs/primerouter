@@ -1,6 +1,7 @@
 use crate::application::config::AttestedWorkerConfig;
-use crate::domain::account_status::AccountProbeRouteObservation;
+use crate::domain::account_status::{AccountProbeRouteObservation, AccountSuccessScope};
 use crate::domain::error_classifier::{QuotaWindowSnapshot, UpstreamFailureDecision};
+use primerouter_core::account::AccountOperationType;
 use primerouter_proto::attested_worker_coordinator::PartnerLlmAccountStatusReportRequest;
 use primerouter_trust::{UsageReceiptLatencyMetrics, new_request_id};
 use tonic::transport::Channel;
@@ -21,7 +22,7 @@ pub(crate) struct PartnerLlmAccountStatusReport<'a> {
     pub failure: Option<&'a UpstreamFailureDecision>,
     pub quota_windows: &'a [QuotaWindowSnapshot],
     pub quota_windows_authoritative: bool,
-    pub success_scope: &'a str,
+    pub success_scope: AccountSuccessScope,
     pub access_token_expires_at_unix: Option<u64>,
     pub credential_registration_id: &'a str,
     pub binding_id: &'a str,
@@ -29,7 +30,7 @@ pub(crate) struct PartnerLlmAccountStatusReport<'a> {
     pub attested_worker_generation: u64,
     pub token_revision: u64,
     pub tier_map_version: u64,
-    pub operation_type: Option<&'a str>,
+    pub operation_type: Option<AccountOperationType>,
     pub model: Option<&'a str>,
     pub capabilities_json: Option<&'a str>,
     pub route_observation: Option<&'a AccountProbeRouteObservation>,
@@ -83,7 +84,7 @@ pub(crate) async fn report_partner_llm_account_status(
             .map(QuotaWindowSnapshot::to_proto)
             .collect(),
         quota_windows_authoritative: command.quota_windows_authoritative,
-        success_scope: command.success_scope.to_string(),
+        success_scope: command.success_scope.as_str().to_string(),
         access_token_expires_at_unix: command.access_token_expires_at_unix.unwrap_or_default(),
         credential_registration_id: command.credential_registration_id.to_string(),
         binding_id: command.binding_id.to_string(),
@@ -91,7 +92,11 @@ pub(crate) async fn report_partner_llm_account_status(
         attested_worker_generation: command.attested_worker_generation,
         token_revision: Some(command.token_revision),
         tier_map_version: command.tier_map_version,
-        operation_type: command.operation_type.unwrap_or_default().to_string(),
+        operation_type: command
+            .operation_type
+            .map(AccountOperationType::as_str)
+            .unwrap_or_default()
+            .to_string(),
         model: command.model.unwrap_or_default().to_string(),
         capabilities_json: command.capabilities_json.unwrap_or_default().to_string(),
         proxy_display_name: route_observation
@@ -111,7 +116,7 @@ pub(crate) async fn report_partner_llm_account_status(
             .map(|value| value.verified_at_unix_millis)
             .unwrap_or_default(),
         egress_source: route_observation
-            .map(AccountProbeRouteObservation::egress_source)
+            .map(|value| value.egress_source().as_wire_name())
             .unwrap_or_default()
             .to_string(),
         observed_exit_timezone: verified_proxy_observation

@@ -265,9 +265,9 @@ pub(crate) fn lifecycle_metrics(worker_id: String, incarnation_id: String) {
         .u64_observable_gauge("worker.lifecycle.active")
         .with_callback(move |observer| {
             let snapshot = crate::domain::lifecycle::snapshot();
-            for (i, kind) in ["requests", "sessions", "maintenance"].iter().enumerate() {
+            for kind in crate::domain::lifecycle::WorkerDrainLeaseKind::ALL {
                 observer.observe(
-                    snapshot.counts[i],
+                    snapshot.count(kind),
                     &[
                         opentelemetry::KeyValue::new("attested_worker_id", worker_id.clone()),
                         opentelemetry::KeyValue::new(
@@ -275,7 +275,7 @@ pub(crate) fn lifecycle_metrics(worker_id: String, incarnation_id: String) {
                             incarnation_id.clone(),
                         ),
                         opentelemetry::KeyValue::new("drain_id", snapshot.drain_id.clone()),
-                        opentelemetry::KeyValue::new("kind", *kind),
+                        opentelemetry::KeyValue::new("kind", kind.as_str()),
                     ],
                 );
             }

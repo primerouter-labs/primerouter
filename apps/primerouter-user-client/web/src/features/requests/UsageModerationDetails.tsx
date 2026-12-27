@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { UsageModeration } from "../../shared/api/types";
+import { MODERATION_FEE_STATUS } from "../../shared/constants/domain";
 import { Badge } from "../../components/ui/badge";
 import {
   Table,
@@ -18,7 +19,7 @@ export function hasModerationDetails(review: UsageModeration): boolean {
     || review.promptRecorded
     || review.modelLatencyMillis != null
     || review.usageIncomplete
-    || review.feeStatus !== "NOT_CHARGED"
+    || review.feeStatus !== MODERATION_FEE_STATUS.NOT_CHARGED
     || (review.feeDetails?.length ?? 0) > 0;
 }
 

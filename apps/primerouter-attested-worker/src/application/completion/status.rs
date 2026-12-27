@@ -1,4 +1,4 @@
-use crate::domain::account_status::SUCCESS_SCOPE_FULL;
+use crate::domain::account_status::AccountSuccessScope;
 use crate::domain::completion_request::CompletionRequest;
 use crate::domain::credential::StoredPartnerCredential;
 use crate::domain::error_classifier::QuotaWindowSnapshot;
@@ -28,7 +28,7 @@ pub(super) fn report_completion_rate_limits(
         failure: None,
         quota_windows,
         quota_windows_authoritative: false,
-        success_scope: SUCCESS_SCOPE_FULL,
+        success_scope: AccountSuccessScope::Full,
         access_token_expires_at_unix: None,
         credential_registration_id: credential.credential_registration_id().to_string(),
         binding_id: credential.binding_id().to_string(),

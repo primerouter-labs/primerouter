@@ -1,4 +1,5 @@
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult};
+use crate::domain::oauth_account::RuntimeConfigRevisionAction;
 use crate::domain::partner_context::PartnerClientContext;
 use crate::domain::partner_llm_account::{
     OrgCustomChannelResponse, PartnerByokAccountProvisionRequest, PartnerByokAccountQuery,
@@ -18,6 +19,7 @@ use crate::infrastructure::trust::util::unix_now;
 use crate::infrastructure::trust::{
     PartnerCredentialUploadRequest, build_partner_credential_upload_envelope,
 };
+use primerouter_core::account::{AccountPurpose, PartnerAccountKeyType};
 use primerouter_trust::{
     PartnerAccountEgressSource, PartnerCredentialAuthMode, PartnerCredentialRefreshOwner,
 };
@@ -163,18 +165,18 @@ struct PrepareByokCredentialRequest {
     org_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     custom_channel_id: Option<String>,
-    account_purpose: &'static str,
+    account_purpose: AccountPurpose,
     #[serde(skip_serializing_if = "Option::is_none")]
     target_worker_name: Option<String>,
     partner_instance_id: String,
     channel_id: String,
     partner_llm_account_key: String,
-    partner_llm_account_key_type: &'static str,
-    credential_auth_mode: &'static str,
+    partner_llm_account_key_type: PartnerAccountKeyType,
+    credential_auth_mode: PartnerCredentialAuthMode,
     refresh_owner: PartnerCredentialRefreshOwner,
     configured_egress_source: PartnerAccountEgressSource,
     account_display_name: String,
-    runtime_config_revision_action: &'static str,
+    runtime_config_revision_action: RuntimeConfigRevisionAction,
     #[serde(skip_serializing_if = "Option::is_none")]
     credential_registration_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -293,9 +295,9 @@ pub(crate) fn provision_partner_byok_account(
             && account.custom_channel_id == custom_channel_id
             && account.partner_llm_account_key == key_hash
     });
-    let egress_changed = existing.as_ref().is_some_and(|account| {
-        account.configured_egress_source.as_deref() != Some(request.egress_source.wire_value())
-    });
+    let egress_changed = existing
+        .as_ref()
+        .is_some_and(|account| account.configured_egress_source != Some(request.egress_source));
     let revision_id = match existing.as_ref() {
         Some(account) if !egress_changed => account.runtime_config_revision_id.clone(),
         _ => Uuid::now_v7().to_string(),
@@ -304,7 +306,7 @@ pub(crate) fn provision_partner_byok_account(
     let prepare_request = PrepareByokCredentialRequest {
         org_id: org_id.clone(),
         custom_channel_id: custom_channel_id.clone(),
-        account_purpose: "BYOK",
+        account_purpose: AccountPurpose::Byok,
         target_worker_name: request
             .target_worker_name
             .as_deref()
@@ -314,15 +316,15 @@ pub(crate) fn provision_partner_byok_account(
         partner_instance_id: config.client_instance_id.clone(),
         channel_id: channel.channel_id.clone(),
         partner_llm_account_key: key_hash.clone(),
-        partner_llm_account_key_type: "api_key_sha256",
-        credential_auth_mode: "apiKey",
+        partner_llm_account_key_type: PartnerAccountKeyType::ApiKeySha256,
+        credential_auth_mode: PartnerCredentialAuthMode::ApiKey,
         refresh_owner: PartnerCredentialRefreshOwner::Worker,
         configured_egress_source: request.egress_source,
         account_display_name: account_display_name.clone(),
         runtime_config_revision_action: match existing.as_ref() {
-            None => "register",
-            Some(_) if egress_changed => "egress_change",
-            Some(_) => "restore",
+            None => RuntimeConfigRevisionAction::Register,
+            Some(_) if egress_changed => RuntimeConfigRevisionAction::EgressChange,
+            Some(_) => RuntimeConfigRevisionAction::Restore,
         },
         credential_registration_id: existing
             .as_ref()
@@ -428,7 +430,7 @@ pub(crate) fn provision_partner_byok_account(
         );
         obj.insert(
             "accountPurpose".to_string(),
-            serde_json::Value::String("BYOK".to_string()),
+            serde_json::Value::String(AccountPurpose::Byok.as_str().to_string()),
         );
         if let Some(custom_id) = custom_channel_id.as_ref() {
             obj.insert(
@@ -451,10 +453,7 @@ pub(crate) fn provision_partner_byok_account(
     )
     .map_err(|error| error.with_provision_request(preparation.provision_id.clone()))?;
 
-    let egress_wire = serde_json::to_value(request.egress_source)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_string))
-        .unwrap_or_else(|| "ATTESTED_WORKER".to_string());
+    let egress_wire = request.egress_source.as_wire_name();
     database
         .record_local_byok_account_blocking(
             &config.user_id,
@@ -466,7 +465,7 @@ pub(crate) fn provision_partner_byok_account(
             &account_display_name,
             &preparation.credential_registration_id,
             preparation.runtime_config_revision,
-            &egress_wire,
+            egress_wire,
             proxy_id.as_deref(),
             &channel.allowed_exact_hosts,
             now,
@@ -650,7 +649,7 @@ fn resolve_byok_channel(
                 channel
                     .credential_auth_modes
                     .iter()
-                    .any(|mode| mode == "apiKey")
+                    .any(|mode| mode == PartnerCredentialAuthMode::ApiKey.as_wire_name())
             })
             .collect();
 

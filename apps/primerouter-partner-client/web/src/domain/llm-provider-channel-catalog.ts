@@ -4,6 +4,7 @@ import type {
   LlmProviderChannelTreeView
 } from "../api";
 import type { Translate } from "./llm-provider";
+import { CHANNEL_TYPE_CODE, CREDENTIAL_AUTH_MODE } from "../constants/domain";
 import { extractHostsFromExecutionConfig, normalizeDomainList } from "./outbound-domains";
 
 export const ENTERPRISE_CUSTOM_PROVIDER_GROUP = "custom";
@@ -15,8 +16,8 @@ export function accountProviderGroupCode(row: PartnerLlmAccountLifecycleView) {
 export function organizationAccountCatalog(catalog: LlmProviderChannelTreeView[], customChannels: OrgCustomChannelView[], customSourceLabel: string): LlmProviderChannelTreeView[] {
   const providers = catalog.filter((provider) => provider.llmProviderCode !== ENTERPRISE_CUSTOM_PROVIDER_GROUP).map((provider) => ({
     ...provider,
-    channels: provider.channels.filter((channel) => channel.channelTypeCode === "API_KEY" && channel.credentialAuthModes.includes("apiKey"))
-      .map((channel) => ({ ...channel, plans: [], credentialAuthModes: ["apiKey"] })),
+    channels: provider.channels.filter((channel) => channel.channelTypeCode === CHANNEL_TYPE_CODE.API_KEY && channel.credentialAuthModes.includes(CREDENTIAL_AUTH_MODE.API_KEY))
+      .map((channel) => ({ ...channel, plans: [], credentialAuthModes: [CREDENTIAL_AUTH_MODE.API_KEY] })),
   }));
   // This is a source group in the account UI. Each channel retains its real
   // provider identity for provisioning; protocol names never determine ownership.
@@ -28,8 +29,8 @@ export function organizationAccountCatalog(catalog: LlmProviderChannelTreeView[]
       const allowedUpstreamDomains = normalizeDomainList(channel.allowedUpstreamDomains);
       return {
         channelId: channel.id, customChannelId: channel.id, llmProviderCode: channel.llmProviderCode,
-        channelTypeId: "", channelTypeCode: "API_KEY", channelTypeDisplayName: "API Key", channelCode: channel.code,
-        displayName: channel.name, status: channel.status, sortOrder: 0, plans: [], credentialAuthModes: ["apiKey"],
+        channelTypeId: "", channelTypeCode: CHANNEL_TYPE_CODE.API_KEY, channelTypeDisplayName: "API Key", channelCode: channel.code,
+        displayName: channel.name, status: channel.status, sortOrder: 0, plans: [], credentialAuthModes: [CREDENTIAL_AUTH_MODE.API_KEY],
         allowedUpstreamDomains: allowedUpstreamDomains.length
           ? allowedUpstreamDomains
           : extractHostsFromExecutionConfig(channel.executionConfig),
@@ -69,10 +70,10 @@ export function channelTypeLabelFromCatalog(
 ) {
   const channel = findLifecycleChannel(row, catalog);
   const channelTypeCode = (channel?.channelTypeCode || row.remote?.channelTypeCode || "").trim().toUpperCase();
-  if (channelTypeCode === "SUBSCRIPTION") {
+  if (channelTypeCode === CHANNEL_TYPE_CODE.SUBSCRIPTION) {
     return t("accounts:channelTypeSubscription");
   }
-  if (channelTypeCode === "API_KEY") {
+  if (channelTypeCode === CHANNEL_TYPE_CODE.API_KEY) {
     return t("accounts:channelTypeApiKey");
   }
   return channel?.channelTypeDisplayName || row.remote?.channelTypeDisplayName || channel?.channelTypeCode || row.remote?.channelTypeCode || null;

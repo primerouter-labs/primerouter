@@ -30,7 +30,6 @@ fn zeroize_json_value(value: &mut serde_json::Value) {
 }
 
 pub(crate) const CPA_CHANNEL_KIRO: &str = "kiro_cpa";
-pub(crate) const CPA_EXECUTION_AUTH_SIDECAR: &str = "cpa_sidecar";
 pub(crate) const CPA_UDS_URL_PREFIX: &str = "unix://cpa-sidecar/";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -417,12 +416,7 @@ pub(crate) fn build_cpa_credential_put_body(
             map.insert("email".into(), serde_json::Value::String(email.to_string()));
         }
     }
-    let refresh_owner = match payload.refresh_owner {
-        primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient => {
-            "officialClient".to_string()
-        }
-        primerouter_trust::PartnerCredentialRefreshOwner::Worker => "worker".to_string(),
-    };
+    let refresh_owner = payload.refresh_owner.as_wire_name().to_string();
     Ok(CpaCredentialPutRequest {
         account_key: credential.partner_llm_account_key.clone(),
         channel_code: credential.channel_code.clone(),

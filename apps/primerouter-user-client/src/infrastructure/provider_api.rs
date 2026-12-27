@@ -43,7 +43,8 @@ impl RelayCompletionFrame {
                 },
                 |_| Ok(()),
             ),
-            RelayCompletionFrameKind::ResponseHandshake
+            RelayCompletionFrameKind::AccountRetry
+            | RelayCompletionFrameKind::ResponseHandshake
             | RelayCompletionFrameKind::ResponseChunk
             | RelayCompletionFrameKind::Error => Err(UserClientError::new(
                 UserClientApiStatus::CompletionOutboundFrameKindInvalid,
@@ -93,7 +94,8 @@ impl RelayCompletionFrame {
             RelayCompletionFrameKind::RequestBodyEnd => {
                 user_completion_client_frame::Frame::RequestBodyEnd(UserCompletionRequestBodyEnd {})
             }
-            RelayCompletionFrameKind::ResponseHandshake
+            RelayCompletionFrameKind::AccountRetry
+            | RelayCompletionFrameKind::ResponseHandshake
             | RelayCompletionFrameKind::ResponseChunk
             | RelayCompletionFrameKind::Error => {
                 unreachable!("completion outbound frame was validated before serialization")

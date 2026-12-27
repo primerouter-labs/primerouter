@@ -1,6 +1,9 @@
 use crate::domain::error::UserClientError;
+use primerouter_core::account::ChannelTypeCode;
+use primerouter_core::model::CanonicalReasoningEffort;
 use primerouter_core::relay::{
-    RelayRouteScope as LocalKeyRouteScope, RelayRouteScopeType as LocalKeyRouteScopeType,
+    ModerationExecutionMode, PrivateSpaceRouteStatus, RelayRouteScope as LocalKeyRouteScope,
+    RelayRouteScopeType as LocalKeyRouteScopeType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -366,10 +369,27 @@ pub(crate) struct ClientReviewTarget {
     pub(crate) model: String,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ReviewDecisionSource {
+    PolicyDisabled,
+    UserRule,
+    UserDefault,
+    ChannelRule,
+    Default,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ReviewRuleLogic {
+    All,
+    Any,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClientReviewDecision {
-    pub(crate) source: String,
+    pub(crate) source: ReviewDecisionSource,
     pub(crate) matched_rule_order: Option<u32>,
     pub(crate) plan: ClientReviewPlan,
     pub(crate) violation_lookback_days: Option<u32>,
@@ -381,7 +401,7 @@ pub(crate) struct ClientReviewDecision {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClientReviewRule {
     pub(crate) order: u32,
-    pub(crate) logic: String,
+    pub(crate) logic: ReviewRuleLogic,
     pub(crate) matched: bool,
     pub(crate) selected: bool,
     pub(crate) plan: ClientReviewPlan,
@@ -402,7 +422,7 @@ pub(crate) struct ClientReviewCondition {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClientReviewPlan {
-    pub(crate) mode: String,
+    pub(crate) mode: ModerationExecutionMode,
     pub(crate) sample_rate_basis_points: u32,
     pub(crate) billing_multiplier: Option<serde_json::Value>,
 }
@@ -441,7 +461,7 @@ pub(crate) struct ClientApiKeyAccessibleChannel {
     pub(crate) channel_id: String,
     pub(crate) channel_code: String,
     pub(crate) channel_name: String,
-    pub(crate) channel_type_code: String,
+    pub(crate) channel_type_code: ChannelTypeCode,
     pub(crate) channel_type_name: String,
     pub(crate) all_models_allowed: bool,
     pub(crate) models: Vec<ClientApiKeyCatalogModel>,
@@ -497,13 +517,13 @@ pub(crate) struct EffortVariantGroup {
 
 pub(crate) fn effort_sort_rank(effort: &str) -> usize {
     const ORDER: [&str; 9] = [
-        "none",
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
+        CanonicalReasoningEffort::None.as_str(),
+        CanonicalReasoningEffort::Minimal.as_str(),
+        CanonicalReasoningEffort::Low.as_str(),
+        CanonicalReasoningEffort::Medium.as_str(),
+        CanonicalReasoningEffort::High.as_str(),
+        CanonicalReasoningEffort::Xhigh.as_str(),
+        CanonicalReasoningEffort::Max.as_str(),
         "ultra",
         "persistent",
     ];
@@ -573,7 +593,7 @@ impl ClientReasoningCapability {
             self.supported_efforts
                 .extend(other.supported_efforts.clone());
             self.supported_efforts
-                .retain(|effort| !effort.eq_ignore_ascii_case("none"));
+                .retain(|effort| !effort.eq_ignore_ascii_case(CanonicalReasoningEffort::None.as_str()));
             self.supported_efforts.sort();
             self.supported_efforts.dedup();
             if self.default_effort.is_none() {
@@ -582,7 +602,7 @@ impl ClientReasoningCapability {
             if self
                 .default_effort
                 .as_deref()
-                .is_some_and(|effort| effort.eq_ignore_ascii_case("none"))
+                .is_some_and(|effort| effort.eq_ignore_ascii_case(CanonicalReasoningEffort::None.as_str()))
             {
                 self.default_effort = None;
             }
@@ -631,7 +651,7 @@ pub(crate) struct ClientPrivateSpaceIdentity {
     pub(crate) member_status: String,
     pub(crate) space_status: String,
     pub(crate) access_configured: bool,
-    pub(crate) route_status: String,
+    pub(crate) route_status: PrivateSpaceRouteStatus,
     pub(crate) reasons: Vec<String>,
 }
 
@@ -722,7 +742,7 @@ pub(crate) struct ClientApiKeyPrivateSpaceCoverageSpace {
     pub(crate) price_acceptance_mode: Option<ClientPrivateSpacePriceAcceptanceMode>,
     #[serde(default)]
     pub(crate) accepted_max_sell_ratio: Option<serde_json::Value>,
-    pub(crate) route_status: String,
+    pub(crate) route_status: PrivateSpaceRouteStatus,
     pub(crate) routable_route_count: i32,
     pub(crate) reasons: Vec<String>,
     pub(crate) routes: Vec<ClientApiKeyPrivateSpaceCoverageRoute>,
@@ -739,7 +759,7 @@ pub(crate) struct ClientApiKeyPrivateSpaceCoverageRoute {
     pub(crate) channel_name: String,
     pub(crate) plan_id: Option<String>,
     pub(crate) plan_name: Option<String>,
-    pub(crate) status: String,
+    pub(crate) status: PrivateSpaceRouteStatus,
     pub(crate) all_models_allowed: bool,
     pub(crate) models: Vec<String>,
     pub(crate) model_price_ratios: std::collections::BTreeMap<String, Option<serde_json::Value>>,
@@ -793,11 +813,11 @@ pub(crate) fn private_space_route_options(
 ) -> Vec<ClientLocalKeyRouteOption> {
     let mut routes = Vec::new();
     for space in &coverage.spaces {
-        if space.routable_route_count <= 0 || space.route_status == "UNROUTABLE" {
+        if space.routable_route_count <= 0 || space.route_status == PrivateSpaceRouteStatus::Unroutable {
             continue;
         }
         for route in &space.routes {
-            if route.status == "UNROUTABLE" {
+            if route.status == PrivateSpaceRouteStatus::Unroutable {
                 continue;
             }
             let Some(provider_code) = non_empty(&route.llm_provider_code) else {
@@ -914,11 +934,11 @@ pub(crate) fn catalog_model_providers(
         add(provider, &byok.model);
     }
     for space in &coverage.spaces {
-        if space.route_status == "UNROUTABLE" {
+        if space.route_status == PrivateSpaceRouteStatus::Unroutable {
             continue;
         }
         for route in &space.routes {
-            if route.status == "UNROUTABLE" {
+            if route.status == PrivateSpaceRouteStatus::Unroutable {
                 continue;
             }
             let Some(provider_code) = non_empty(&route.llm_provider_code) else {
@@ -1011,11 +1031,11 @@ pub(crate) fn catalog_allowed_domains(
     }
 
     for space in &coverage.spaces {
-        if space.route_status == "UNROUTABLE" {
+        if space.route_status == PrivateSpaceRouteStatus::Unroutable {
             continue;
         }
         for route in &space.routes {
-            if route.status == "UNROUTABLE" || route.allowed_upstream_domains.is_empty() {
+            if route.status == PrivateSpaceRouteStatus::Unroutable || route.allowed_upstream_domains.is_empty() {
                 continue;
             }
             let Some(provider_code) = non_empty(&route.llm_provider_code) else {
@@ -1116,11 +1136,11 @@ pub(crate) fn catalog_effort_variant_groups(
         observe(&image.provider_code, &image.model, None);
     }
     for space in &coverage.spaces {
-        if space.route_status == "UNROUTABLE" {
+        if space.route_status == PrivateSpaceRouteStatus::Unroutable {
             continue;
         }
         for route in &space.routes {
-            if route.status == "UNROUTABLE" {
+            if route.status == PrivateSpaceRouteStatus::Unroutable {
                 continue;
             }
             let Some(provider_code) = non_empty(&route.llm_provider_code) else {
@@ -1237,11 +1257,11 @@ pub(crate) fn catalog_allowed_text_models(
         push_model(provider, &byok.model);
     }
     for space in &coverage.spaces {
-        if space.route_status == "UNROUTABLE" {
+        if space.route_status == PrivateSpaceRouteStatus::Unroutable {
             continue;
         }
         for route in &space.routes {
-            if route.status == "UNROUTABLE" {
+            if route.status == PrivateSpaceRouteStatus::Unroutable {
                 continue;
             }
             let Some(provider_code) = non_empty(&route.llm_provider_code) else {
@@ -1305,11 +1325,11 @@ pub(crate) fn catalog_model_reasoning_capabilities(
         observe(provider, model);
     }
     for space in &coverage.spaces {
-        if space.route_status == "UNROUTABLE" {
+        if space.route_status == PrivateSpaceRouteStatus::Unroutable {
             continue;
         }
         for route in &space.routes {
-            if route.status == "UNROUTABLE" {
+            if route.status == PrivateSpaceRouteStatus::Unroutable {
                 continue;
             }
             let Some(provider_code) = non_empty(&route.llm_provider_code) else {

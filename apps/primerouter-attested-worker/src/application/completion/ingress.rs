@@ -401,9 +401,9 @@ fn validate_and_parse_reasoning_effort(
     let protocol = if completion.inbound_operation()
         == crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::ClaudeMessages
     {
-        "CLAUDE"
+        crate::domain::reasoning_policy::ReasoningPolicyProtocol::Claude
     } else {
-        "OPENAI"
+        crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
     };
     let effective = policy.resolve(requested).map_err(mismatch)?;
     let effort_matches = effective.eq_ignore_ascii_case(&frame.reasoning_effort)

@@ -49,6 +49,13 @@ import { ClashNodesPage } from "./features/proxies/clash-nodes-page";
 import { desktopMihomoAvailable } from "./api/desktop-mihomo";
 import { saveJsonFile } from "./api/save-json-file";
 import { TeeTrustView } from "./features/trust/tee-trust-view";
+import {
+  ACCOUNT_EGRESS_SOURCE,
+  ACCOUNT_PURPOSE,
+  MAINTENANCE_OWNER,
+  PARTNER_INSTANCE_ACCESS,
+  REFRESH_OWNER,
+} from "./constants/domain";
 import { useAccountComposer } from "./features/accounts/use-account-composer";
 import { useAccountSelection } from "./features/accounts/use-account-selection";
 import {
@@ -175,7 +182,7 @@ export function App() {
   const [accountComposerOpen, setAccountComposerOpen] = useState(false);
   const [localLoginOpen, setLocalLoginOpen] = useState(false);
   const [composerWorkerName, setComposerWorkerName] = useState<string | null>(null);
-  const [egress, setEgress] = useState<AccountEgress>({egressSource:"PARTNER_CLIENT"});
+  const [egress, setEgress] = useState<AccountEgress>({egressSource:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
   const [uploadAccountKey, setUploadAccountKey] = useState<string | null>(null);
   const [uploadBatchKeys, setUploadBatchKeys] = useState<string[] | null>(null);
   const [fileImportOpen, setFileImportOpen] = useState(false);
@@ -279,7 +286,7 @@ export function App() {
   const accountRows = useMemo(
     () => lifecycleRows.filter(
       (row) => moderationAccountProvisioning
-        || (row.local?.accountPurpose ?? row.remote?.accountPurpose) !== "MODERATION"
+        || (row.local?.accountPurpose ?? row.remote?.accountPurpose) !== ACCOUNT_PURPOSE.MODERATION
     ),
     [lifecycleRows, moderationAccountProvisioning]
   );
@@ -452,7 +459,7 @@ export function App() {
         channelCode: selectedChannel?.channelCode ?? "",
         label,
         publicRouteEnabled,
-        accountPurpose: enterpriseMode ? "BYOK" : accountPurpose,
+        accountPurpose: enterpriseMode ? ACCOUNT_PURPOSE.BYOK : accountPurpose,
         t,
         egress,
         replacement: credentialReplacement(),
@@ -469,7 +476,7 @@ export function App() {
         setNotice({ tone: "default", text: t("byok:provisionSuccess") });
         return;
       }
-      const targetWorkerName = accountPurpose === "MODERATION" ? composerWorkerName : null;
+      const targetWorkerName = accountPurpose === ACCOUNT_PURPOSE.MODERATION ? composerWorkerName : null;
       let savedCount = 0;
       let result: { savedAccounts: OAuthAccountView[]; operations: AccountCommandView[] };
       try {
@@ -527,7 +534,7 @@ export function App() {
       if (!requests.length) {
         throw browserError("PARTNER_WEB_CREDENTIAL_MISSING");
       }
-      const targetWorkerName = accountPurpose === "MODERATION" ? composerWorkerName : null;
+      const targetWorkerName = accountPurpose === ACCOUNT_PURPOSE.MODERATION ? composerWorkerName : null;
       let savedCount = 0;
       let result: { savedAccounts: OAuthAccountView[]; operations: AccountCommandView[] };
       try {
@@ -656,7 +663,7 @@ export function App() {
       operation = await queueNewlySavedCredential(
         saved,
         upload,
-        accountPurpose === "MODERATION" ? composerWorkerName : null
+        accountPurpose === ACCOUNT_PURPOSE.MODERATION ? composerWorkerName : null
       );
     } catch (error) {
       await refresh().catch((refreshError) => console.error("Failed to refresh after saving OAuth credential", refreshError));
@@ -803,8 +810,8 @@ export function App() {
           label: optional(label),
           initialPublicRouteEnabled: replacement
             ? undefined
-            : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
-          moderation: accountPurpose === "MODERATION",
+            : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
+          moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
           ...(confirmedDomains?.length ? { confirmedAllowedUpstreamDomains: confirmedDomains } : {}),
           ...egress,
           ...replacement
@@ -841,8 +848,8 @@ export function App() {
           label: optional(label),
           initialPublicRouteEnabled: replacement
             ? undefined
-            : accountPurpose === "MODERATION" ? false : publicRouteEnabled,
-          moderation: accountPurpose === "MODERATION",
+            : accountPurpose === ACCOUNT_PURPOSE.MODERATION ? false : publicRouteEnabled,
+          moderation: accountPurpose === ACCOUNT_PURPOSE.MODERATION,
           ...(confirmedDomains?.length ? { confirmedAllowedUpstreamDomains: confirmedDomains } : {}),
           ...egress,
           ...replacement
@@ -901,7 +908,7 @@ export function App() {
       let operation: AccountCommandView | null = null;
       try {
         operation = await queueNewlySavedCredential(
-          saved, upload, accountPurpose === "MODERATION" ? composerWorkerName : null
+          saved, upload, accountPurpose === ACCOUNT_PURPOSE.MODERATION ? composerWorkerName : null
         );
       } catch (error) {
         await refresh().catch((refreshError) => console.error("Failed to refresh after importing Codex credential", refreshError));
@@ -928,7 +935,7 @@ export function App() {
   function uploadSaved(accountKey: string) {
     const row = accountRows.find((candidate) => candidate.local?.accountKey === accountKey);
     const purpose = row?.local?.accountPurpose ?? row?.remote?.accountPurpose;
-    if (purpose !== "MODERATION") {
+    if (purpose !== ACCOUNT_PURPOSE.MODERATION) {
       void uploadSavedToWorker(accountKey, null);
       return;
     }
@@ -969,10 +976,10 @@ export function App() {
   async function uploadSelectedAccounts() {
     const uploadableRows = selectedAccountRows.filter(isAccountUploadEligible);
     const standardAccountKeys = uploadableRows
-      .filter((row) => (row.local?.accountPurpose ?? row.remote?.accountPurpose) !== "MODERATION")
+      .filter((row) => (row.local?.accountPurpose ?? row.remote?.accountPurpose) !== ACCOUNT_PURPOSE.MODERATION)
       .map((row) => row.local!.accountKey);
     const moderationAccountKeys = uploadableRows
-      .filter((row) => (row.local?.accountPurpose ?? row.remote?.accountPurpose) === "MODERATION")
+      .filter((row) => (row.local?.accountPurpose ?? row.remote?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION)
       .map((row) => row.local!.accountKey);
     if (standardAccountKeys.length && moderationAccountKeys.length) {
       showError(browserError("PARTNER_WEB_ACCOUNT_PURPOSE_MIXED"));
@@ -1158,15 +1165,15 @@ export function App() {
   }
 
   function openCredentialReplacement(row: PartnerLlmAccountLifecycleView) {
-    setEgress({egressSource:row.local?.egressSource ?? "PARTNER_CLIENT",proxyId:row.local?.proxy?.proxyId});
-    setComposerWorkerName(row.local?.targetWorkerName ?? (row.remote?.accountPurpose === "MODERATION" ? row.remote.workerName : null));
+    setEgress({egressSource:row.local?.egressSource ?? ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT,proxyId:row.local?.proxy?.proxyId});
+    setComposerWorkerName(row.local?.targetWorkerName ?? (row.remote?.accountPurpose === ACCOUNT_PURPOSE.MODERATION ? row.remote.workerName : null));
     accountComposer.prepareForAccount(row);
     setCredentialReplacementTarget(row);
     setAccountComposerOpen(true);
   }
 
   function openNewAccount(provider?: "antigravity") {
-    setEgress({egressSource:enterpriseMode?"ATTESTED_WORKER":"PARTNER_CLIENT"});
+    setEgress({egressSource:enterpriseMode?ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
     setComposerWorkerName(null);
     setCredentialReplacementTarget(null);
     accountComposer.resetOAuthCredential();
@@ -1176,7 +1183,7 @@ export function App() {
   }
 
   function openFileImport() {
-    setEgress({egressSource:"PARTNER_CLIENT"});
+    setEgress({egressSource:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
     setComposerWorkerName(null);
     setCredentialReplacementTarget(null);
     accountComposer.resetImportedCredentials();
@@ -1658,9 +1665,9 @@ export function App() {
         kiroImportContent={kiroImportContent}
         publicRouteEnabled={publicRouteEnabled}
         moderationAccountProvisioning={moderationAccountProvisioning}
-        accountPurpose={enterpriseMode ? "BYOK" : accountPurpose}
+        accountPurpose={enterpriseMode ? ACCOUNT_PURPOSE.BYOK : accountPurpose}
         replacementMode={Boolean(credentialReplacementTarget)}
-        takeoverMode={Boolean(credentialReplacementTarget && (!credentialReplacementTarget.local || credentialReplacementTarget.maintenanceOwner === "OTHER_CLIENT"))}
+        takeoverMode={Boolean(credentialReplacementTarget && (!credentialReplacementTarget.local || credentialReplacementTarget.maintenanceOwner === MAINTENANCE_OWNER.OTHER_CLIENT))}
         onClose={() => {
           if (busy) return;
           setCredentialReplacementTarget(null);
@@ -1873,11 +1880,11 @@ export function App() {
     return renderApiKeyGate();
   }
 
-  if (instanceAccess === "disabled" || instanceAccess === "rechecking") {
+  if (instanceAccess === PARTNER_INSTANCE_ACCESS.DISABLED || instanceAccess === PARTNER_INSTANCE_ACCESS.RECHECKING) {
     return (
       <InstanceAccessGate
         busy={busy}
-        rechecking={instanceAccess === "rechecking"}
+        rechecking={instanceAccess === PARTNER_INSTANCE_ACCESS.RECHECKING}
         clientVersion={status.clientVersion}
         error={notice?.tone === "destructive" ? notice.text : undefined}
         t={t}
@@ -1933,7 +1940,7 @@ export function App() {
             routingEditableCount={selectedBulkCounts.routingEditable}
             privateSpaceConfigurableCount={selectedBulkCounts.privateSpaceConfigurable}
             egressConfigurableCount={selectedBulkCounts.egressConfigurable}
-            localLoginSelected={selectedAccountRows.some((row) => row.actions.configureEgress && (row.local?.refreshOwner ?? row.remote?.refreshOwner) === "officialClient")}
+            localLoginSelected={selectedAccountRows.some((row) => row.actions.configureEgress && (row.local?.refreshOwner ?? row.remote?.refreshOwner) === REFRESH_OWNER.OFFICIAL_CLIENT)}
             privateSpaces={privateSpaces}
             proxies={proxies}
             busy={busy}

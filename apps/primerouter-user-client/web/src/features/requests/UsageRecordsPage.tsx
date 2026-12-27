@@ -24,6 +24,11 @@ import {
   requestUsageSync,
 } from "../../shared/api/client";
 import { requestJson } from "../../shared/api/http";
+import {
+  RELAY_REQUEST_TYPE_LIST,
+  USAGE_ROUTE_SOURCE_TYPE,
+  USAGE_SYNC_PHASE,
+} from "../../shared/constants/domain";
 import { useActiveWindow } from "../../shared/lib/use-active-window";
 import {
   clientErrorPresentation,
@@ -179,7 +184,7 @@ export function UsageRecordsPage({
   const lastOptionsFetchAt = useRef(0);
   const lastManualOptionsReload = useRef(0);
   const syncSettledKey =
-    sync?.phase === "syncing"
+    sync?.phase === USAGE_SYNC_PHASE.SYNCING
       ? null
       : `${sync?.syncedAtMs ?? 0}:${sync?.phase ?? ""}`;
   useEffect(() => {
@@ -268,7 +273,7 @@ export function UsageRecordsPage({
     if (tab !== "usage") return;
     void load();
     if (!autoRefresh || !visible) return;
-    const timer = setInterval(() => void load(), sync?.phase === "syncing" ? 4000 : 10000);
+    const timer = setInterval(() => void load(), sync?.phase === USAGE_SYNC_PHASE.SYNCING ? 4000 : 10000);
     return () => clearInterval(timer);
   }, [load, tab, autoRefresh, visible, sync?.phase]);
   useEffect(() => {
@@ -375,7 +380,7 @@ export function UsageRecordsPage({
               )}
               {updated ? (
                 <span className="inline-flex min-h-4 items-center gap-1.5 text-muted-foreground" role="status">
-                  {sync?.phase === "syncing" && sync.initialComplete ? <><LoaderCircle className="size-3 shrink-0 animate-spin" />{t("syncUpdating", { count: sync.recordCount })}</> : t("lastUpdated", { time: usageTime(updated, locale) })}
+                  {sync?.phase === USAGE_SYNC_PHASE.SYNCING && sync.initialComplete ? <><LoaderCircle className="size-3 shrink-0 animate-spin" />{t("syncUpdating", { count: sync.recordCount })}</> : t("lastUpdated", { time: usageTime(updated, locale) })}
                 </span>
               ) : null}
             </div>
@@ -548,7 +553,7 @@ export function UsageRecordsPage({
                   onChange={(value) => filter("requestType", value)}
                   items={[
                     { id: "all", label: t("allModes") },
-                    ...["SYNC", "STREAM", "WEBSOCKET"].map((value) => ({
+                    ...RELAY_REQUEST_TYPE_LIST.map((value) => ({
                       id: value,
                       label: t(`modes.${value}`),
                     })),
@@ -560,8 +565,8 @@ export function UsageRecordsPage({
                   onChange={(value) => filter("routeSourceType", value)}
                   items={[
                     { id: "all", label: t("allSources") },
-                    { id: "PUBLIC_MARKET", label: t("public") },
-                    { id: "PRIVATE_SPACE", label: t("private") },
+                    { id: USAGE_ROUTE_SOURCE_TYPE.PUBLIC_MARKET, label: t("public") },
+                    { id: USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE, label: t("private") },
                   ]}
                 />
                 <Picker
@@ -580,7 +585,7 @@ export function UsageRecordsPage({
               </>
             ) : null}
           </div>
-          {sync?.phase === "offline" ? (
+          {sync?.phase === USAGE_SYNC_PHASE.OFFLINE ? (
             <div
               role="status"
               className="flex items-start gap-2 border-b bg-muted/30 px-4 py-3 text-xs"

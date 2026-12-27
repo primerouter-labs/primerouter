@@ -15,15 +15,35 @@ use primerouter_compat_contract::{
     ProviderId, ReasoningEffort,
     auxiliary::{AccountProbeKind, AuxObserve, ObserveOpInput, ObserveOpOutput},
 };
+use primerouter_core::account::{AccountConnectionTestMode, AccountConnectionTestStatus};
 use primerouter_error_contract::RemoteErrorIdentity;
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum RouteMonitorStage {
+    Connecting,
+    Connected,
+    Thinking,
+    Streaming,
+}
+
+impl RouteMonitorStage {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Connecting => "connecting",
+            Self::Connected => "connected",
+            Self::Thinking => "thinking",
+            Self::Streaming => "streaming",
+        }
+    }
+}
+
 pub(crate) trait RouteMonitorStreamSink: Send + Sync {
     fn emit_stage<'a>(
         &'a self,
-        stage: &'a str,
+        stage: RouteMonitorStage,
         elapsed_millis: u64,
         ping_latency_millis: Option<u64>,
     ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
@@ -47,7 +67,7 @@ pub(crate) struct RouteMonitorCommand {
     pub(crate) reasoning_effort: String,
     pub(crate) prompt: String,
     pub(crate) expected: String,
-    pub(crate) api_mode: String,
+    pub(crate) api_mode: AccountConnectionTestMode,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -60,7 +80,7 @@ pub(crate) struct RouteMonitorResult {
     pub(crate) transport: Option<primerouter_trust::UsageReceiptTransport>,
     pub(crate) service_tier: Option<String>,
     pub(crate) upstream_response_model: Option<String>,
-    pub(crate) status: String,
+    pub(crate) status: AccountConnectionTestStatus,
     pub(crate) latency_millis: u64,
     pub(crate) first_content_latency_millis: u64,
     pub(crate) ping_latency_millis: Option<u64>,
@@ -86,7 +106,7 @@ pub(crate) async fn run_route_monitor(
         Err(error) => return failed_result(started, &error, None),
     };
     let started = Instant::now();
-    let is_compact = command.api_mode.eq_ignore_ascii_case("compact");
+    let is_compact = command.api_mode == AccountConnectionTestMode::Compact;
     let completion_request = monitor_request(&credential, &command);
     let inbound_operation = completion_request.inbound_operation();
     let request = match InternalCompletionRequest::new(
@@ -97,7 +117,7 @@ pub(crate) async fn run_route_monitor(
         Err(error) => return failed_result(started, &error, None),
     };
     if let Some(sink) = stream_sink {
-        sink.emit_stage("connecting", 0, None).await;
+        sink.emit_stage(RouteMonitorStage::Connecting, 0, None).await;
     }
     let timeout = Duration::from_millis(policy.monitor_timeout_ms);
     if is_compact {
@@ -117,7 +137,7 @@ pub(crate) async fn run_route_monitor(
                 let ping_latency_millis = completion.latency.upstream_connect_millis;
                 if let Some(sink) = stream_sink {
                     sink.emit_stage(
-                        "connected",
+                        RouteMonitorStage::Connected,
                         started.elapsed().as_millis() as u64,
                         ping_latency_millis,
                     )
@@ -147,7 +167,7 @@ pub(crate) async fn run_route_monitor(
         let ping_latency_millis = stream.latency.upstream_connect_millis;
         if let Some(sink) = stream_sink {
             sink.emit_stage(
-                "connected",
+                RouteMonitorStage::Connected,
                 started.elapsed().as_millis() as u64,
                 ping_latency_millis,
             )
@@ -188,7 +208,7 @@ pub(crate) async fn run_route_monitor(
                     emitted_thinking = true;
                     if let Some(sink) = stream_sink {
                         sink.emit_stage(
-                            "thinking",
+                            RouteMonitorStage::Thinking,
                             started.elapsed().as_millis() as u64,
                             ping_latency_millis,
                         )
@@ -203,8 +223,12 @@ pub(crate) async fn run_route_monitor(
                     if !emitted_streaming {
                         emitted_streaming = true;
                         if let Some(sink) = stream_sink {
-                            sink.emit_stage("streaming", elapsed, ping_latency_millis)
-                                .await;
+                            sink.emit_stage(
+                                RouteMonitorStage::Streaming,
+                                elapsed,
+                                ping_latency_millis,
+                            )
+                            .await;
                         }
                     }
                     streamed_text.push_str(&parsed.text);
@@ -304,7 +328,7 @@ fn timeout_result(started: Instant) -> RouteMonitorResult {
         transport: None,
         service_tier: None,
         upstream_response_model: None,
-        status: "error".to_string(),
+        status: AccountConnectionTestStatus::Error,
         latency_millis: started.elapsed().as_millis() as u64,
         first_content_latency_millis: 0,
         ping_latency_millis: None,
@@ -375,7 +399,7 @@ async fn finalize_buffered_completion(
             transport,
             service_tier: facts.service_tier().map(str::to_string),
             upstream_response_model: facts.response_model().map(str::to_string),
-            status: "failed".to_string(),
+            status: AccountConnectionTestStatus::Failed,
             latency_millis,
             first_content_latency_millis,
             ping_latency_millis,
@@ -395,8 +419,12 @@ async fn finalize_buffered_completion(
     if let Some(sink) = stream_sink
         && !response_text.is_empty()
     {
-        sink.emit_stage("streaming", latency_millis, ping_latency_millis)
-            .await;
+        sink.emit_stage(
+            RouteMonitorStage::Streaming,
+            latency_millis,
+            ping_latency_millis,
+        )
+        .await;
         sink.emit_delta(&response_text, latency_millis).await;
     }
     finalize_text_result(
@@ -436,7 +464,7 @@ fn finalize_text_result(
             transport,
             service_tier: facts.service_tier().map(str::to_string),
             upstream_response_model: facts.response_model().map(str::to_string),
-            status: "failed".to_string(),
+            status: AccountConnectionTestStatus::Failed,
             latency_millis,
             first_content_latency_millis,
             ping_latency_millis,
@@ -462,11 +490,10 @@ fn finalize_text_result(
         status: if ping_latency_millis
             .is_some_and(|connect| connect >= policy.degraded_threshold_ms)
         {
-            "degraded"
+            AccountConnectionTestStatus::Degraded
         } else {
-            "operational"
-        }
-        .to_string(),
+            AccountConnectionTestStatus::Operational
+        },
         latency_millis,
         first_content_latency_millis,
         ping_latency_millis,
@@ -659,12 +686,12 @@ fn monitor_request(
         .llm_provider_code
         .eq_ignore_ascii_case("anthropic")
         || credential.llm_provider_code.eq_ignore_ascii_case("claude");
-    let inbound_operation = if command.api_mode.eq_ignore_ascii_case("messages")
+    let inbound_operation = if command.api_mode == AccountConnectionTestMode::Messages
         || (is_anthropic
             && credential.auth_mode != primerouter_trust::PartnerCredentialAuthMode::ApiKey)
     {
         AttestedWorkerProviderEndpoint::ClaudeMessages
-    } else if command.api_mode.eq_ignore_ascii_case("chat_completions") {
+    } else if command.api_mode == AccountConnectionTestMode::ChatCompletions {
         AttestedWorkerProviderEndpoint::OpenAiChatCompletions
     } else {
         AttestedWorkerProviderEndpoint::OpenAiResponses
@@ -677,7 +704,7 @@ fn monitor_request(
                 "Answer the arithmetic challenge exactly and briefly.".to_string()
             }
         });
-    let is_compact = command.api_mode.eq_ignore_ascii_case("compact");
+    let is_compact = command.api_mode == AccountConnectionTestMode::Compact;
     let effort = ReasoningEffort::parse(&command.reasoning_effort);
     let body_json = match inbound_operation {
         AttestedWorkerProviderEndpoint::ClaudeMessages => {
@@ -796,7 +823,7 @@ fn failed_result(
         transport: None,
         service_tier: None,
         upstream_response_model: None,
-        status: "error".to_string(),
+        status: AccountConnectionTestStatus::Error,
         latency_millis: started.elapsed().as_millis() as u64,
         first_content_latency_millis: 0,
         ping_latency_millis,

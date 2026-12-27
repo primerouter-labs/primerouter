@@ -30,6 +30,7 @@ use crate::ports::account::{
 };
 use crate::ports::oauth::{LocalOAuthAccountSaver, OAuthProvider};
 use crate::ports::proxy::LocalProxyRepository;
+use primerouter_core::account::AccountPurpose;
 use primerouter_trust::PartnerProxyConfig;
 
 impl LocalOAuthAccountRepositoryFactory for PartnerDatabase {
@@ -213,7 +214,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         registration_id: &str,
-        purpose: &str,
+        purpose: AccountPurpose,
     ) -> PortResult<PartnerLlmAccountResponse> {
         crate::infrastructure::partner_llm_account::account_projection(
             config,
@@ -290,7 +291,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         registration_id: &str,
-        purpose: &str,
+        purpose: AccountPurpose,
     ) -> PortResult<()> {
         crate::infrastructure::partner_llm_account::refresh_partner_llm_account_token(
             config,
@@ -303,7 +304,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         credential_registration_id: &str,
-        account_purpose: &str,
+        account_purpose: AccountPurpose,
         request_id: Option<&str>,
     ) -> PortResult<PartnerLlmAccountResponse> {
         crate::infrastructure::partner_llm_account::recheck_partner_llm_account(
@@ -318,7 +319,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         credential_registration_id: &str,
-        account_purpose: &str,
+        account_purpose: AccountPurpose,
     ) -> PortResult<PartnerLlmAccountResponse> {
         crate::infrastructure::partner_llm_account::refresh_partner_llm_account_usage(
             config,
@@ -389,7 +390,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         credential_registration_id: &str,
-        account_purpose: &str,
+        account_purpose: AccountPurpose,
         query: PartnerLlmAccountErrorEventQuery,
     ) -> PortResult<PartnerLlmAccountErrorEventPage> {
         crate::infrastructure::partner_llm_account::list_partner_llm_account_errors(
@@ -414,7 +415,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         credential_registration_id: &str,
-        account_purpose: &str,
+        account_purpose: AccountPurpose,
     ) -> PortResult<PartnerLlmAccountConnectionTestOptions> {
         crate::infrastructure::partner_llm_account::partner_llm_account_connection_test_options(
             config,
@@ -427,7 +428,7 @@ impl PartnerAccountRelay for HttpPartnerAccountRelay {
         &self,
         config: &PartnerClientContext,
         credential_registration_id: &str,
-        account_purpose: &str,
+        account_purpose: AccountPurpose,
         request: &PartnerLlmAccountConnectionTestRequest,
     ) -> PortResult<PartnerLlmAccountConnectionTestResult> {
         crate::infrastructure::partner_llm_account::test_partner_llm_account_connection(
@@ -466,7 +467,7 @@ impl AccountCommandCoordinator for PartnerDatabase {
         config: &PartnerClientContext,
         account: Option<&StoredOAuthAccount>,
         credential_registration_id: &str,
-        account_purpose: &str,
+        account_purpose: AccountPurpose,
     ) -> PortResult<crate::domain::account_command::AccountCommandView> {
         crate::infrastructure::coordination::enqueue_delete_account(
             self,

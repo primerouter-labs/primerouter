@@ -5,6 +5,7 @@ import { getRequestRecord } from "../../shared/api/client";
 import { ClientApiError, clientErrorPresentation } from "../../shared/api/errors";
 import { BizCodes } from "../../i18n/generated/biz-codes";
 import type { ClientRequestRecord } from "../../shared/api/types";
+import { CLIENT_REQUEST_STATUS } from "../../shared/constants/domain";
 import { useActiveWindow } from "../../shared/lib/use-active-window";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
@@ -37,7 +38,7 @@ export function RequestDiagnosticDialog({ initial, onClose, onUsage, providerNam
   }
   useEffect(() => { void load(); return () => { epoch.current++; }; }, [initial.requestId]);
   useEffect(() => {
-    if (!active || record.status !== "in_progress") return;
+    if (!active || record.status !== CLIENT_REQUEST_STATUS.IN_PROGRESS) return;
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [active, record.status]);
@@ -45,7 +46,7 @@ export function RequestDiagnosticDialog({ initial, onClose, onUsage, providerNam
   return <Dialog open onOpenChange={open => !open && onClose()}>
     <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-[1000px] flex-col gap-0" closeLabel={t("close")}>
       <header className="shrink-0 border-b px-5 py-4 pr-14">
-        <div className="flex flex-wrap items-center gap-2"><DialogTitle>{t("detailTitle")}</DialogTitle><Badge variant={record.status === "failed" ? "destructive" : record.status === "succeeded" ? "success" : "outline"}>{t(`statuses.${record.status}`)}</Badge><Badge variant="outline">{diagnosticProtocol(record.path)}</Badge></div>
+        <div className="flex flex-wrap items-center gap-2"><DialogTitle>{t("detailTitle")}</DialogTitle><Badge variant={record.status === CLIENT_REQUEST_STATUS.FAILED ? "destructive" : record.status === CLIENT_REQUEST_STATUS.SUCCEEDED ? "success" : "outline"}>{t(`statuses.${record.status}`)}</Badge><Badge variant="outline">{diagnosticProtocol(record.path)}</Badge></div>
         <DialogDescription asChild><div className="mt-2"><UsageCopyValue value={record.requestId} /></div></DialogDescription>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5" data-diagnostic-detail-body>
@@ -69,7 +70,7 @@ export function RequestDiagnosticDialog({ initial, onClose, onUsage, providerNam
             <UsageField label={t("provider")}>{diagnosticProvider(record.provider, providerNames)}</UsageField>
             <UsageField label={t("publicHttp")}>{record.publicHttpStatus == null ? "-" : `HTTP ${record.publicHttpStatus}`}</UsageField>
           </dl>
-          {record.status === "in_progress" ? <p className="mt-4 text-xs text-muted-foreground">{t("unfinishedHint")}</p> : null}
+          {record.status === CLIENT_REQUEST_STATUS.IN_PROGRESS ? <p className="mt-4 text-xs text-muted-foreground">{t("unfinishedHint")}</p> : null}
         </section>
         <details className="border-t pt-4" data-diagnostic-technical>
           <summary className="cursor-pointer text-sm font-medium">{t("technicalDetails")}</summary>

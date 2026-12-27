@@ -1,6 +1,6 @@
 use crate::domain::account_command::AccountCommandPayload;
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult};
-use crate::domain::oauth_account::StoredOAuthAccount;
+use crate::domain::oauth_account::{LocalAccountIntent, StoredOAuthAccount};
 use crate::domain::partner_context::PartnerClientContext;
 use crate::domain::partner_llm_account::PartnerCredentialRegistrationPreparationResponse;
 use crate::domain::provisioning::auth_mode_from_request;
@@ -18,15 +18,38 @@ use crate::infrastructure::trust::util::{generate_protocol_challenge, unix_now};
 use crate::infrastructure::trust::{
     PartnerCredentialUploadRequest, build_partner_credential_upload_envelope,
 };
+use primerouter_core::account::AccountPurpose;
 use primerouter_trust::{PARTNER_E2EE_PROTOCOL_VERSION, PartnerProxyConfig};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum TeeRolloutStatus {
+    Syncing,
+    Switching,
+    Active,
+    Completed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum TeeRolloutPlacementStatus {
+    Allocated,
+    Uploading,
+    Loaded,
+    Activating,
+    Stale,
+    Activated,
+    Failed,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TeeRollout {
     rollout_id: String,
-    status: String,
+    status: TeeRolloutStatus,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -34,7 +57,7 @@ struct TeeRollout {
 struct TeeRolloutPlacement {
     placement_id: String,
     credential_registration_id: String,
-    status: String,
+    status: TeeRolloutPlacementStatus,
     expected_token_revision: u64,
     expected_runtime_config_revision: u64,
     #[serde(default)]
@@ -90,7 +113,10 @@ pub(crate) fn desired_tee_rollout_commands(
     let Some(rollout): Option<TeeRollout> = decode_api_response(&body, "TEE rollout")? else {
         return Ok(Vec::new());
     };
-    if !matches!(rollout.status.as_str(), "SYNCING" | "ACTIVE") {
+    if !matches!(
+        rollout.status,
+        TeeRolloutStatus::Syncing | TeeRolloutStatus::Active
+    ) {
         return Ok(Vec::new());
     }
     let accounts = OAuthAccountStore::load(database, config)
@@ -98,8 +124,13 @@ pub(crate) fn desired_tee_rollout_commands(
         .accounts()
         .map_err(store_error)?
         .into_iter()
-        .filter(|account| account.desired_intent == "ACTIVE")
-        .filter(|account| matches!(account.account_purpose.as_str(), "STANDARD" | "MODERATION"))
+        .filter(|account| account.desired_intent == LocalAccountIntent::Active)
+        .filter(|account| {
+            matches!(
+                account.account_purpose,
+                AccountPurpose::Standard | AccountPurpose::Moderation
+            )
+        })
         .filter_map(|account| {
             account
                 .credential_registration_id
@@ -112,12 +143,15 @@ pub(crate) fn desired_tee_rollout_commands(
     for moderation in [false, true] {
         let ids = accounts
             .iter()
-            .filter(|(_, a)| (a.account_purpose == "MODERATION") == moderation)
+            .filter(|(_, a)| (a.account_purpose == AccountPurpose::Moderation) == moderation)
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for batch in ids.chunks(10) {
             for placement in allocate(config, &rollout.rollout_id, batch, moderation)? {
-                if matches!(placement.status.as_str(), "LOADED" | "ACTIVATED") {
+                if matches!(
+                    placement.status,
+                    TeeRolloutPlacementStatus::Loaded | TeeRolloutPlacementStatus::Activated
+                ) {
                     continue;
                 }
                 let Some(account) = accounts.get(&placement.credential_registration_id) else {
@@ -173,7 +207,7 @@ pub(crate) fn execute_tee_rollout_command(
                 "TEE rollout account no longer exists",
             )
         })?;
-    if account.desired_intent != "ACTIVE"
+    if account.desired_intent != LocalAccountIntent::Active
         || account.credential_registration_id.as_deref() != Some(credential_registration_id)
         || account.runtime_config_revision_id != expected_runtime_config_revision_id
         || account.runtime_config_revision != expected_runtime_config_revision
@@ -190,7 +224,7 @@ pub(crate) fn execute_tee_rollout_command(
         config,
         rollout_id,
         &[credential_registration_id.to_string()],
-        account.account_purpose == "MODERATION",
+        account.account_purpose == AccountPurpose::Moderation,
     )?;
     let placement = placements
         .iter()
@@ -210,7 +244,10 @@ pub(crate) fn execute_tee_rollout_command(
                 "TEE rollout placement revision changed before upload",
             )
         })?;
-    if matches!(placement.status.as_str(), "LOADED" | "ACTIVATED") {
+    if matches!(
+        placement.status,
+        TeeRolloutPlacementStatus::Loaded | TeeRolloutPlacementStatus::Activated
+    ) {
         return Ok(());
     }
     upload_placement(database, config, placement_id, &account)
@@ -255,7 +292,7 @@ fn upload_placement(
     let session_url = format!(
         "{}{}",
         config.relay_service_url.trim_end_matches('/'),
-        if account.account_purpose == "MODERATION" {
+        if account.account_purpose == AccountPurpose::Moderation {
             "/admin/moderation/tee-rollout/sessions"
         } else {
             "/partner-e2ee-operator/rollout-sessions"
@@ -281,7 +318,7 @@ fn upload_placement(
     let prepare_url = format!(
         "{}{}",
         config.relay_service_url.trim_end_matches('/'),
-        if account.account_purpose == "MODERATION" {
+        if account.account_purpose == AccountPurpose::Moderation {
             "/admin/moderation/tee-rollout/prepare"
         } else {
             "/partner-client/tee-rollout/prepare"
@@ -385,7 +422,7 @@ fn upload_placement(
     let upload_url = format!(
         "{}{}",
         config.relay_service_url.trim_end_matches('/'),
-        if account.account_purpose == "MODERATION" {
+        if account.account_purpose == AccountPurpose::Moderation {
             "/admin/moderation/partner-credentials"
         } else {
             "/relay/partner-credentials"

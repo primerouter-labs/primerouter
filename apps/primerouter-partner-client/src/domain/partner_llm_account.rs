@@ -1,7 +1,180 @@
+use crate::domain::account_command::AccountRecovery;
+use crate::domain::credential_key::CredentialKind;
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult};
-use crate::domain::oauth_account::OAuthAccountView;
+use crate::domain::oauth_account::{LocalAccountIntent, OAuthAccountView};
+use primerouter_core::account::{
+    AccountConnectionTestMode, AccountConnectionTestStatus, AccountPurpose, ChannelTypeCode,
+    PartnerAccountKeyType,
+};
+use primerouter_core::relay::{CircuitState, NetworkTransportKind};
 use primerouter_error_contract::is_canonical_error_code;
+use primerouter_trust::{PartnerAccountEgressSource, PartnerCredentialAuthMode};
 use serde::{Deserialize, Deserializer, Serialize};
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum LifecycleRowIntent {
+    LocalOnly,
+    Active,
+    DeleteRequested,
+    RemoteOnly,
+}
+
+impl From<LocalAccountIntent> for LifecycleRowIntent {
+    fn from(value: LocalAccountIntent) -> Self {
+        match value {
+            LocalAccountIntent::LocalOnly => Self::LocalOnly,
+            LocalAccountIntent::Active => Self::Active,
+            LocalAccountIntent::DeleteRequested => Self::DeleteRequested,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum LifecycleSummaryPhase {
+    LocalOnly,
+    Deleting,
+    ActionRequired,
+    Pending,
+    Ready,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PartnerAccountHealthState {
+    Available,
+    Observing,
+    Open,
+    Disabled,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ServingReasonSource {
+    ErrorEvent,
+    RuntimeFact,
+    InconsistentState,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ServingReasonEffect {
+    Block,
+    Pending,
+    Warning,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ClientCleanupStatus {
+    Pending,
+    Acked,
+    Rejected,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AccountMaintenanceProbeStatus {
+    Disabled,
+    Ready,
+    Running,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AccountProblemScopeType {
+    Account,
+    Model,
+    ModelFamily,
+    Capability,
+    ModelCapability,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AccountProblemKind {
+    Auth,
+    Access,
+    IdentityVerification,
+    AuthRefresh,
+    Quota,
+    RateLimit,
+    Concurrency,
+    Unclassified,
+    Route,
+    Model,
+    Operation,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AccountProblemImpact {
+    Credential,
+    AccountAccess,
+    AccountCapacity,
+    EgressRoute,
+    Model,
+    Operation,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AccountProblemRecovery {
+    Reauthorize,
+    RefreshToken,
+    VerifyQuota,
+    VerifyRateLimit,
+    VerifyConcurrency,
+    VerifyRoute,
+    VerifyModel,
+    VerifyOperation,
+}
+
+impl AccountProblemRecovery {
+    pub const fn to_account_recovery(self) -> AccountRecovery {
+        match self {
+            Self::Reauthorize => AccountRecovery::Reauthorize,
+            Self::RefreshToken
+            | Self::VerifyQuota
+            | Self::VerifyRateLimit
+            | Self::VerifyConcurrency
+            | Self::VerifyRoute
+            | Self::VerifyModel
+            | Self::VerifyOperation => AccountRecovery::None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QuotaWindowScopeType {
+    Account,
+    Model,
+    Surface,
+    ModelSurface,
+    ModelGroup,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QuotaWindowObservationStatus {
+    Ok,
+    Allowed,
+    Exhausted,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ModelCapabilityStatus {
+    Discovered,
+    VerifiedAvailable,
+    Restricted,
+    Unavailable,
+}
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -164,7 +337,7 @@ impl From<PartnerLlmAccountServingState> for PartnerAccountAvailabilityState {
 
 #[derive(Debug, Clone)]
 pub struct PartnerLlmAccountSettingsUpdate {
-    pub account_purpose: Option<String>,
+    pub account_purpose: Option<AccountPurpose>,
     pub target_worker_name: Option<String>,
     pub credential_registration_id: String,
     pub routing_enabled: bool,
@@ -175,7 +348,7 @@ pub struct PartnerLlmAccountSettingsUpdate {
 #[derive(Debug, Clone)]
 pub struct PartnerLlmAccountConfigurationUpdate {
     pub credential_registration_id: String,
-    pub account_purpose: Option<String>,
+    pub account_purpose: Option<AccountPurpose>,
     pub routing_enabled: Option<bool>,
     pub public_route_enabled: Option<bool>,
     pub account_display_name: Option<String>,
@@ -261,7 +434,7 @@ pub struct PartnerLlmAccountBatchItemResult {
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountConnectionTestRequest {
     pub model: String,
-    pub api_mode: String,
+    pub api_mode: AccountConnectionTestMode,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -295,18 +468,18 @@ pub struct CredentialProvisionEvidence {
 pub struct PartnerLlmAccountConnectionTestOptions {
     pub provider_code: String,
     pub models: Vec<PartnerLlmAccountConnectionTestModel>,
-    pub modes: Vec<String>,
+    pub modes: Vec<AccountConnectionTestMode>,
     pub default_model: String,
-    pub default_mode: String,
+    pub default_mode: AccountConnectionTestMode,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountConnectionTestResult {
     pub successful: bool,
-    pub status: String,
+    pub status: AccountConnectionTestStatus,
     pub model: String,
-    pub api_mode: String,
+    pub api_mode: AccountConnectionTestMode,
     pub latency_millis: u64,
     pub first_content_latency_millis: u64,
     pub ping_latency_millis: Option<u64>,
@@ -323,7 +496,7 @@ pub struct PartnerLlmAccountConnectionTestResult {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountErrorEvent {
-    pub scope_type: String,
+    pub scope_type: AccountProblemScopeType,
     pub scope_key: Option<String>,
     pub id: String,
     pub account_id: String,
@@ -335,9 +508,9 @@ pub struct PartnerLlmAccountErrorEvent {
     pub route_attempt_id: Option<String>,
     pub attempt_no: Option<u32>,
     pub model: Option<String>,
-    pub problem_kind: String,
-    pub impact: String,
-    pub recovery: String,
+    pub problem_kind: AccountProblemKind,
+    pub impact: AccountProblemImpact,
+    pub recovery: AccountProblemRecovery,
     pub error_code: String,
     pub biz_code: Option<u32>,
     pub http_code: Option<u16>,
@@ -345,7 +518,7 @@ pub struct PartnerLlmAccountErrorEvent {
     pub upstream_status_code: Option<u16>,
     pub failure_reason: Option<String>,
     pub upstream_body: Option<String>,
-    pub egress_source: Option<String>,
+    pub egress_source: Option<PartnerAccountEgressSource>,
     pub partner_instance_id: Option<String>,
     pub worker_name: Option<String>,
     pub runtime_config_revision: Option<u64>,
@@ -390,7 +563,7 @@ impl PartnerLlmAccountErrorEventQuery {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountCircuitResponse {
-    pub state: String,
+    pub state: PartnerAccountHealthState,
     pub available: bool,
     pub error_code: Option<String>,
     pub failure_count: i32,
@@ -415,15 +588,15 @@ pub struct PartnerLlmAccountServingResponse {
 pub struct PartnerLlmAccountServingReasonResponse {
     pub code: String,
     pub dimension: ServingReasonDimension,
-    pub source: String,
-    pub effect: String,
+    pub source: ServingReasonSource,
+    pub effect: ServingReasonEffect,
     pub evidence: Option<PartnerLlmAccountProblemResponse>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountDeletionResponse {
-    pub client_cleanup_status: String,
+    pub client_cleanup_status: ClientCleanupStatus,
     pub worker_cleanup_pending: bool,
     pub attempt_count: u32,
     pub operation_id: String,
@@ -436,7 +609,7 @@ pub struct PartnerLlmAccountDeletionResponse {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountMaintenanceResponse {
-    pub probe_status: String,
+    pub probe_status: AccountMaintenanceProbeStatus,
     pub error_code: Option<String>,
     pub biz_code: Option<u32>,
     pub http_code: Option<u16>,
@@ -470,13 +643,13 @@ pub struct PartnerLlmAccountStatusResponse {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerLlmAccountProblemResponse {
-    pub scope_type: String,
+    pub scope_type: AccountProblemScopeType,
     pub scope_key: Option<String>,
-    pub impact: String,
-    pub recovery: String,
+    pub impact: AccountProblemImpact,
+    pub recovery: AccountProblemRecovery,
     pub event_id: String,
     pub operation_type: String,
-    pub kind: String,
+    pub kind: AccountProblemKind,
     pub model: Option<String>,
     pub error_code: String,
     pub biz_code: Option<i32>,
@@ -500,10 +673,10 @@ pub struct PartnerLlmAccountSubscriptionQuotaWindowStatusResponse {
     pub used_percent: Option<serde_json::Value>,
     pub remaining_percent: Option<serde_json::Value>,
     pub reset_at: Option<String>,
-    pub status: Option<String>,
+    pub status: Option<QuotaWindowObservationStatus>,
     pub threshold_exceeded: Option<bool>,
     pub reserve_percent: Option<serde_json::Value>,
-    pub scope_type: String,
+    pub scope_type: QuotaWindowScopeType,
     pub scope_model_id: Option<String>,
     pub scope_model_name: Option<String>,
     pub scope_surface: Option<String>,
@@ -531,7 +704,7 @@ pub struct PartnerLlmAccountUsageMetricResponse {
 pub struct PartnerLlmAccountModelCapabilityResponse {
     pub model: String,
     pub display_name: String,
-    pub status: String,
+    pub status: ModelCapabilityStatus,
     pub error_code: Option<String>,
     pub reason: Option<String>,
     pub last_verified_at: Option<String>,
@@ -568,17 +741,17 @@ pub struct PartnerLlmAccountResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel_type_code: Option<String>,
+    pub channel_type_code: Option<ChannelTypeCode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_type_display_name: Option<String>,
     pub upstream_account_id: String,
     pub partner_llm_account_key: String,
-    pub partner_llm_account_key_type: String,
-    pub credential_auth_mode: String,
+    pub partner_llm_account_key_type: PartnerAccountKeyType,
+    pub credential_auth_mode: PartnerCredentialAuthMode,
     pub refresh_owner: primerouter_trust::PartnerCredentialRefreshOwner,
     #[serde(rename = "estimatedOAuthRefreshAt")]
     pub estimated_oauth_refresh_at: Option<String>,
-    pub account_purpose: String,
+    pub account_purpose: AccountPurpose,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub org_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -596,8 +769,8 @@ pub struct PartnerLlmAccountResponse {
     pub credential_hint: Option<String>,
     pub account_email: Option<String>,
     pub proxy_display_name: Option<String>,
-    pub egress_source: Option<String>,
-    pub configured_egress_source: Option<String>,
+    pub egress_source: Option<PartnerAccountEgressSource>,
+    pub configured_egress_source: Option<PartnerAccountEgressSource>,
     pub observed_exit_ip: Option<String>,
     pub observed_exit_country: Option<String>,
     pub observed_exit_region: Option<String>,
@@ -681,7 +854,7 @@ impl From<PartnerCredentialBindingStatus> for PartnerAccountDeploymentState {
 #[serde(rename_all = "camelCase")]
 pub struct PartnerAccountCredentialProjection {
     pub state: PartnerAccountCredentialState,
-    pub kind: Option<String>,
+    pub kind: Option<CredentialKind>,
     pub runtime_config_revision: Option<u64>,
     pub runtime_config_revision_id: Option<String>,
     pub token_revision: Option<u64>,
@@ -756,10 +929,10 @@ pub struct PartnerAccountAvailabilityProjection {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerAccountLifecycleSummary {
-    pub phase: String,
+    pub phase: LifecycleSummaryPhase,
     pub code: String,
     pub message: Option<String>,
-    pub recovery: String,
+    pub recovery: AccountRecovery,
     pub user_action_required: bool,
 }
 
@@ -800,7 +973,7 @@ pub struct PartnerLlmAccountLifecycleView {
     pub upstream_account_id: Option<String>,
     pub remote_facts_current: bool,
     pub maintenance_owner: PartnerAccountMaintenanceOwner,
-    pub intent: String,
+    pub intent: LifecycleRowIntent,
     pub credential: PartnerAccountCredentialProjection,
     pub registration: PartnerAccountRegistrationProjection,
     pub deployment: PartnerAccountDeploymentProjection,
@@ -838,7 +1011,7 @@ pub struct PartnerLlmAccountLifecycleUpdate {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartnerAccountChange {
-    pub account_purpose: Option<String>,
+    pub account_purpose: Option<AccountPurpose>,
     pub account_key: Option<String>,
     pub local_account_id: Option<String>,
     pub credential_registration_id: Option<String>,
@@ -960,10 +1133,10 @@ struct PartnerLlmAccountSubscriptionQuotaWindowStatusWireResponse {
     used_percent: Option<serde_json::Value>,
     remaining_percent: Option<serde_json::Value>,
     reset_at: Option<String>,
-    status: Option<String>,
+    status: Option<QuotaWindowObservationStatus>,
     threshold_exceeded: Option<bool>,
     reserve_percent: Option<serde_json::Value>,
-    scope_type: String,
+    scope_type: QuotaWindowScopeType,
     scope_model_id: Option<String>,
     scope_model_name: Option<String>,
     scope_surface: Option<String>,
@@ -986,12 +1159,12 @@ struct PartnerLlmAccountWireResponse {
     plan: Option<PlanRef>,
     upstream_account_id: String,
     partner_llm_account_key: String,
-    partner_llm_account_key_type: String,
-    credential_auth_mode: String,
+    partner_llm_account_key_type: PartnerAccountKeyType,
+    credential_auth_mode: PartnerCredentialAuthMode,
     refresh_owner: primerouter_trust::PartnerCredentialRefreshOwner,
     #[serde(default, rename = "estimatedOAuthRefreshAt")]
     estimated_oauth_refresh_at: Option<String>,
-    account_purpose: String,
+    account_purpose: AccountPurpose,
     #[serde(default)]
     org_id: Option<String>,
     #[serde(default)]
@@ -1015,9 +1188,9 @@ struct PartnerLlmAccountWireResponse {
     proxy_display_name: Option<String>,
     #[serde(default)]
     connection_metrics: Option<PartnerAccountConnectionMetrics>,
-    egress_source: Option<String>,
+    egress_source: Option<PartnerAccountEgressSource>,
     #[serde(default)]
-    configured_egress_source: Option<String>,
+    configured_egress_source: Option<PartnerAccountEgressSource>,
     #[serde(default)]
     observed_exit_ip: Option<String>,
     #[serde(default)]
@@ -1159,8 +1332,7 @@ impl From<PartnerLlmAccountWireResponse> for PartnerLlmAccountResponse {
             channel_code,
             channel_name: (!response.channel.name.trim().is_empty())
                 .then_some(response.channel.name),
-            channel_type_code: (!response.channel.channel_type.code.trim().is_empty())
-                .then_some(response.channel.channel_type.code),
+            channel_type_code: ChannelTypeCode::parse(&response.channel.channel_type.code),
             channel_type_display_name: (!response.channel.channel_type.name.trim().is_empty())
                 .then_some(response.channel.channel_type.name),
             upstream_account_id: response.upstream_account_id,
@@ -1352,8 +1524,8 @@ pub struct NetworkRouteResponse {
     pub partner_instance_id: String,
     pub subject_type: String,
     pub target: String,
-    pub transport: String,
-    pub state: String,
+    pub transport: NetworkTransportKind,
+    pub state: CircuitState,
     pub health_epoch: u64,
     pub score: Option<f64>,
     pub effective_samples: u64,

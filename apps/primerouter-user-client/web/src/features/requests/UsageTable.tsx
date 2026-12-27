@@ -45,6 +45,7 @@ import { hasModerationDetails } from "./UsageModerationDetails";
 import { UsageTokenCell } from "./UsageTokenCell";
 import { UsageContextTierBadge } from "./UsageContextTierBadge";
 import { usageServiceTier } from "./usage-tier";
+import { USAGE_ROUTE_SOURCE_TYPE } from "../../shared/constants/domain";
 import { usageModelName, usageProviderName } from "./usage-model-display";
 import {
   agentLabel,
@@ -371,13 +372,13 @@ export function UsageTable({
         return (
           <div>
             <div>
-              {record.routeSource.type === "PRIVATE_SPACE"
+              {record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE
                 ? (record.routeSource.privateSpaceName ?? t("private"))
-                : record.routeSource.type === "PUBLIC_MARKET"
+                : record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PUBLIC_MARKET
                   ? t("public")
                   : t("routePending")}
             </div>
-            {record.routeSource.type === "PRIVATE_SPACE" ? (
+            {record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE ? (
               <div className="text-[11px] text-muted-foreground">
                 {t("private")}
               </div>

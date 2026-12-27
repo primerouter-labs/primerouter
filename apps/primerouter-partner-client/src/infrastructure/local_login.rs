@@ -657,12 +657,10 @@ impl OfficialLocalLoginReader {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|method| match method.to_ascii_lowercase().as_str() {
-                "social" => "social".to_string(),
-                "idc" | "builder-id" | "builderid" | "iam" => "idc".to_string(),
-                "external_idp" | "externalidp" | "azuread" | "entra" => "external_idp".to_string(),
-                "api_key" | "apikey" => "api_key".to_string(),
-                _ => method.to_string(),
+            .map(|method| {
+                crate::domain::oauth::KiroAuthMethod::parse(method)
+                    .map(|parsed| parsed.as_str().to_string())
+                    .unwrap_or_else(|| method.to_string())
             })
             .unwrap_or_else(|| {
                 if raw_provider.is_some_and(|provider| {
@@ -670,9 +668,13 @@ impl OfficialLocalLoginReader {
                         || provider.eq_ignore_ascii_case("github")
                 }) || (profile_arn.is_some() && start_url.is_none() && client_id_hash.is_none())
                 {
-                    "social".to_string()
+                    crate::domain::oauth::KiroAuthMethod::Social
+                        .as_str()
+                        .to_string()
                 } else {
-                    "idc".to_string()
+                    crate::domain::oauth::KiroAuthMethod::Idc
+                        .as_str()
+                        .to_string()
                 }
             });
         let kiro_provider = raw_provider.map(str::to_string).or_else(|| {
@@ -681,7 +683,7 @@ impl OfficialLocalLoginReader {
                 .is_some_and(|u| u.contains("view.awsapps.com"))
             {
                 Some("BuilderId".to_string())
-            } else if auth_method == "idc" {
+            } else if auth_method == crate::domain::oauth::KiroAuthMethod::Idc.as_str() {
                 Some("Enterprise".to_string())
             } else {
                 None

@@ -161,7 +161,10 @@ fn member_record(row: &mut Value, names: &BTreeMap<String, String>) {
         ] {
             fields.remove(key);
         }
-        fields.insert("routeSource".into(), serde_json::json!({"type":"ENTERPRISE"}));
+        fields.insert(
+            "routeSource".into(),
+            serde_json::json!({"type": UsageRouteSourceType::Enterprise.as_str()}),
+        );
     }
 }
 
@@ -244,7 +247,7 @@ pub(crate) fn local_request_record(
     id: &str,
     provider: &str,
     model: &str,
-    request_type: &str,
+    request_type: crate::domain::provider_api::RelayRequestType,
 ) -> Value {
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     serde_json::json!({
@@ -252,9 +255,13 @@ pub(crate) fn local_request_record(
         "apiKeyId":config.api_key_id, "apiKeyName":config.api_key_name,
         "llmProvider":{"id":"", "code":provider, "name":""},
         "model":{"id":"", "model":model, "displayName":model},
-        "createdAt":now, "updatedAt":now, "status":"RECEIVED", "requestType":request_type,
-        "recordSource":"LOCAL", "clientRequestSource":"UNKNOWN", "reasoningEffort":"DEFAULT",
-        "inboundEndpoint":"", "upstreamEndpoint":"", "routeSource":{"type":"UNKNOWN"}
+        "createdAt":now, "updatedAt":now,
+        "status": primerouter_core::relay::RelayRequestStatus::Received.as_str(),
+        "requestType": request_type.as_wire_name(),
+        "recordSource": UsageRecordSource::Local.as_str(),
+        "clientRequestSource":"UNKNOWN", "reasoningEffort":"DEFAULT",
+        "inboundEndpoint":"", "upstreamEndpoint":"",
+        "routeSource":{"type": UsageRouteSourceType::Unknown.as_str()}
     })
 }
 
@@ -270,17 +277,24 @@ fn observed_speed(payload: &Value) -> &Value {
 pub(crate) fn apply_receipt_facts(
     record: &mut Value,
     original: &str,
-) -> Result<&'static str, serde_json::Error> {
+) -> Result<primerouter_core::relay::RelayRequestStatus, serde_json::Error> {
     let envelope: Value = serde_json::from_str(original)?;
     let payload = &envelope["payload"];
     if let Some(map) = record.as_object_mut() {
         map.remove("signedExecution");
     }
     record["hasUsageReceipt"] = Value::Bool(true);
-    let receipt_status = match payload["outcome"]["status"].as_str() {
-        Some("COMPLETED") => "COMPLETED",
-        Some("CANCELLED") => "CANCELLED",
-        _ => "FAILED",
+    let receipt_status = match payload["outcome"]["status"]
+        .as_str()
+        .and_then(primerouter_trust::UsageReceiptOutcomeStatus::from_wire_name)
+    {
+        Some(primerouter_trust::UsageReceiptOutcomeStatus::Completed) => {
+            primerouter_core::relay::RelayRequestStatus::Completed
+        }
+        Some(primerouter_trust::UsageReceiptOutcomeStatus::Cancelled) => {
+            primerouter_core::relay::RelayRequestStatus::Cancelled
+        }
+        _ => primerouter_core::relay::RelayRequestStatus::Failed,
     };
     for (target, source) in [
         (
@@ -462,27 +476,31 @@ fn verify_original_receipt(original: &str, id: &str, keys: &[String]) -> bool {
         })
 }
 
-fn moderation_status(original: &str, id: &str, keys: &[String]) -> &'static str {
+fn moderation_status(
+    original: &str,
+    id: &str,
+    keys: &[String],
+) -> ModerationVerificationStatus {
     let Ok(receipt) = serde_json::from_str::<primerouter_trust::SignedModerationReceipt>(original)
     else {
-        return "INVALID";
+        return ModerationVerificationStatus::Invalid;
     };
     let Ok(payload) = serde_json::from_str::<Value>(&receipt.payload_json) else {
-        return "INVALID";
+        return ModerationVerificationStatus::Invalid;
     };
     if payload["requestId"] != id {
-        return "INVALID";
+        return ModerationVerificationStatus::Invalid;
     }
     let Some(key) = payload["usageSigningPublicKeyB64"].as_str() else {
-        return "INVALID";
+        return ModerationVerificationStatus::Invalid;
     };
     if !keys.iter().any(|known| known == key) {
-        return "KEY_UNCONFIRMED";
+        return ModerationVerificationStatus::KeyUnconfirmed;
     }
     if primerouter_trust::verify_moderation_receipt(&receipt, key).is_ok() {
-        "VERIFIED"
+        ModerationVerificationStatus::Verified
     } else {
-        "INVALID"
+        ModerationVerificationStatus::Invalid
     }
 }
 
@@ -578,14 +596,16 @@ fn overlay_evidence(detail: &mut Value, record: &Value, evidence: &Value) -> Use
             serde_json::from_str(envelope["payloadJson"].as_str().unwrap_or_default())
                 .unwrap_or(Value::Null);
         let status = if item["locallyVerified"] == true {
-            "VERIFIED"
+            ModerationVerificationStatus::Verified
         } else {
             moderation_status(original, id, &keys)
         };
         receipts.push(serde_json::json!({
             "executionId":payload["executionId"],"signedReceiptJson":original,
             "payloadJson":envelope["payloadJson"],"signatureB64":envelope["signatureB64"],
-            "localSignatureVerified":status=="VERIFIED","localVerificationStatus":status,"receivedAt":item["recordedAtMs"]
+            "localSignatureVerified": status == ModerationVerificationStatus::Verified,
+            "localVerificationStatus": status.as_str(),
+            "receivedAt":item["recordedAtMs"]
         }));
     }
     detail["moderationReceipts"] = json_array(receipts);
@@ -662,7 +682,8 @@ impl ClientUsageSyncService<'_> {
             {
                 continue;
             }
-            let valid = moderation_status(original, id, &keys) == "VERIFIED";
+            let valid =
+                moderation_status(original, id, &keys) == ModerationVerificationStatus::Verified;
             self.evidence_store
                 .save_moderation_receipt(&scope, id, original, valid)?;
         }

@@ -1,4 +1,5 @@
 import type { UsageChargeBreakdown, UsageRecord } from "../../shared/api/types";
+import { MODERATION_FEE_STATUS, RELAY_REQUEST_STATUS } from "../../shared/constants/domain";
 
 export function usageUpstreamCredits(
   breakdown?: UsageChargeBreakdown | null,
@@ -52,30 +53,30 @@ export function reasoningEffortLabel(value: string | null | undefined, defaultLa
   return !effort || effort === "unknown" ? unknownLabel : effort;
 }
 
-export const USAGE_STATUSES = [
-  "RECEIVED",
-  "CHARGE_PENDING",
-  "ATTESTED_WORKER_FORWARDING",
-  "WAITING_USAGE_RECEIPT",
-  "ROUTE_STALE",
-  "COMPLETED",
-  "NOT_CHARGED",
-  "CHARGE_FAILED",
-  "FAILED",
-  "CANCELLED",
+export const USAGE_STATUSES: readonly string[] = [
+  RELAY_REQUEST_STATUS.RECEIVED,
+  RELAY_REQUEST_STATUS.CHARGE_PENDING,
+  RELAY_REQUEST_STATUS.ATTESTED_WORKER_FORWARDING,
+  RELAY_REQUEST_STATUS.WAITING_USAGE_RECEIPT,
+  RELAY_REQUEST_STATUS.ROUTE_STALE,
+  RELAY_REQUEST_STATUS.COMPLETED,
+  RELAY_REQUEST_STATUS.NOT_CHARGED,
+  RELAY_REQUEST_STATUS.CHARGE_FAILED,
+  RELAY_REQUEST_STATUS.FAILED,
+  RELAY_REQUEST_STATUS.CANCELLED,
 ];
-export const LIVE_STATUSES = new Set([
-  "RECEIVED",
-  "CHARGE_PENDING",
-  "ATTESTED_WORKER_FORWARDING",
-  "WAITING_USAGE_RECEIPT",
+export const LIVE_STATUSES = new Set<string>([
+  RELAY_REQUEST_STATUS.RECEIVED,
+  RELAY_REQUEST_STATUS.CHARGE_PENDING,
+  RELAY_REQUEST_STATUS.ATTESTED_WORKER_FORWARDING,
+  RELAY_REQUEST_STATUS.WAITING_USAGE_RECEIPT,
 ]);
 export function usageTone(
   status: string,
 ): "success" | "destructive" | "secondary" | "outline" {
-  if (status === "COMPLETED") return "success";
-  if (["FAILED", "CHARGE_FAILED", "ROUTE_STALE"].includes(status)) return "destructive";
-  if (status === "CANCELLED") return "secondary";
+  if (status === RELAY_REQUEST_STATUS.COMPLETED) return "success";
+  if (status === RELAY_REQUEST_STATUS.FAILED || status === RELAY_REQUEST_STATUS.CHARGE_FAILED || status === RELAY_REQUEST_STATUS.ROUTE_STALE) return "destructive";
+  if (status === RELAY_REQUEST_STATUS.CANCELLED) return "secondary";
   if (LIVE_STATUSES.has(status)) return "outline";
   return "secondary";
 }
@@ -177,7 +178,7 @@ export function usagePercent(value: number | string | null | undefined) {
 export function freeUsage(record: UsageRecord) {
   return record.transactionStatus === "SUCCEEDED" &&
     usageDecimal(record.totalChargedAmount ?? record.amount) === "0" &&
-    (!record.moderation || ["NOT_CHARGED", "WAIVED"].includes(record.moderation.feeStatus));
+    (!record.moderation || record.moderation.feeStatus === MODERATION_FEE_STATUS.NOT_CHARGED || record.moderation.feeStatus === MODERATION_FEE_STATUS.WAIVED);
 }
 export function cacheRate(record: Pick<UsageRecord, "inputTextTokens" | "inputImageTokens" | "cacheReadTokens" | "cacheCreationTokens" | "cacheCreation5mTokens" | "cacheCreation1hTokens">) {
   const visible =

@@ -6,7 +6,7 @@
 //! headers, extracts rate-limit headers, and routes `/probe` + `/refresh`.
 
 use crate::application::upstream_signal::{UpstreamSignalFrames, UpstreamSignalObserver};
-use crate::domain::account_status::SUCCESS_SCOPE_FULL;
+use crate::domain::account_status::AccountSuccessScope;
 use crate::domain::compatibility::PinnedFingerprintBundle;
 use crate::domain::completion_request::CompletionRequest;
 use crate::domain::cpa::{CpaProbeResponse, CpaRefreshResponse, CpaRequestFactsResponse};
@@ -624,7 +624,7 @@ async fn probe_credential_inner(
                 failure: None,
                 quota_windows,
                 quota_windows_authoritative,
-                success_scope: SUCCESS_SCOPE_FULL,
+                success_scope: AccountSuccessScope::Full,
                 capabilities_json,
                 route_observation: None,
                 route_latency_millis: None,
@@ -685,7 +685,7 @@ async fn probe_credential_inner(
             },
             quota_windows_authoritative: classified.quota_windows_authoritative
                 || quota_windows_authoritative,
-            success_scope: SUCCESS_SCOPE_FULL,
+            success_scope: AccountSuccessScope::Full,
             capabilities_json: None,
             route_observation: None,
             route_latency_millis: None,
@@ -998,7 +998,7 @@ fn failed_cpa_probe(error: AttestedWorkerError) -> PartnerLlmAccountProbe {
         failure: Some(decision),
         quota_windows,
         quota_windows_authoritative: false,
-        success_scope: SUCCESS_SCOPE_FULL,
+        success_scope: AccountSuccessScope::Full,
         capabilities_json: None,
         route_observation: None,
         route_latency_millis: None,

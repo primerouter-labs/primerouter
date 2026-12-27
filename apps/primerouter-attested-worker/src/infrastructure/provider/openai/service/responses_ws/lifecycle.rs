@@ -581,7 +581,9 @@ async fn run_prepared_turn_inner(
             .ok_or_else(|| lifecycle_error("prepared connection was lost"))?
             .url
             .clone();
-        lease.network = http_client.network_attempt(&url, "WS").await?;
+        lease.network = http_client
+            .network_attempt(&url, primerouter_core::relay::NetworkTransportKind::Ws)
+            .await?;
         lease.network.register(&request.observed_upstream);
     }
     Ok((wire, value, false))

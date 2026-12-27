@@ -2,10 +2,7 @@ use super::*;
 use crate::domain::completion_request::CompletionRequest;
 
 pub(super) fn separate_operation(endpoint: &ApiKeyProtocolEndpoint) -> bool {
-    matches!(
-        endpoint.protocol.as_str(),
-        "images_generations" | "images_edits" | "openai_models" | "claude_models"
-    )
+    endpoint.protocol.is_separate_operation()
 }
 
 pub(super) fn url(
@@ -16,8 +13,8 @@ pub(super) fn url(
         .operation_path()
         .as_deref()
         .filter(|path| !path.is_empty());
-    let suffix = match endpoint.protocol.as_str() {
-        "responses" => match path {
+    let suffix = match endpoint.protocol {
+        ApiKeyProtocol::Responses => match path {
             None => None,
             Some("/compact") => Some("/compact"),
             _ => {
@@ -28,7 +25,7 @@ pub(super) fn url(
                 ));
             }
         },
-        "openai_models" | "claude_models" => {
+        ApiKeyProtocol::OpenaiModels | ApiKeyProtocol::ClaudeModels => {
             shared::validated_single_segment_upstream_path(path, "API Key models")?
         }
         _ => None,
@@ -48,12 +45,10 @@ fn build_separate_operation_request(
     request: &CompletionRequest,
 ) -> AttestedWorkerResult<UpstreamHttpRequest> {
     let upstream = generation_request(endpoint, credential, request)?;
-    let upstream = if matches!(
-        endpoint.protocol.as_str(),
-        "openai_models" | "claude_models"
-    ) {
+    let upstream = if endpoint.protocol.is_models() {
         upstream
-    } else if endpoint.protocol == "images_edits" && request.wire.body_bytes.is_some() {
+    } else if endpoint.protocol == ApiKeyProtocol::ImagesEdits && request.wire.body_bytes.is_some()
+    {
         let (body, content_type) = super::super::openai::service::api_key_image_edit_body(request)?;
         upstream.header("content-type", &content_type)?.bytes_body(body)
     } else {

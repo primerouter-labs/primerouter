@@ -1,4 +1,4 @@
-use primerouter_trust::{PartnerProxyConfig, PartnerProxyProtocol};
+use primerouter_trust::PartnerProxyConfig;
 use serde::Deserialize;
 use std::time::{Duration, Instant};
 use url::Url;
@@ -298,12 +298,7 @@ fn elapsed_ms(started: Instant) -> u64 {
 }
 
 fn proxy_url(proxy: &PartnerProxyConfig) -> crate::domain::error::PartnerClientResult<Url> {
-    let scheme = match proxy.protocol {
-        PartnerProxyProtocol::Http => "http",
-        PartnerProxyProtocol::Https => "https",
-        PartnerProxyProtocol::Socks5 => "socks5",
-        PartnerProxyProtocol::Socks5h => "socks5h",
-    };
+    let scheme = proxy.protocol.as_wire_name();
     let host = if proxy.host.contains(':') && !proxy.host.starts_with('[') {
         format!("[{}]", proxy.host)
     } else {

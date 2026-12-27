@@ -1,4 +1,4 @@
-use crate::domain::account_status::AccountProbeRouteObservation;
+use crate::domain::account_status::{AccountProbeRouteObservation, AccountSuccessScope};
 use crate::domain::credential::StoredPartnerCredential;
 use crate::domain::error_classifier::{QuotaWindowSnapshot, UpstreamFailureDecision};
 use crate::domain::request_fingerprint::RequestFingerprintContext;
@@ -36,7 +36,7 @@ pub(crate) struct PartnerLlmAccountProbe {
     pub(crate) failure: Option<UpstreamFailureDecision>,
     pub(crate) quota_windows: Vec<QuotaWindowSnapshot>,
     pub(crate) quota_windows_authoritative: bool,
-    pub(crate) success_scope: &'static str,
+    pub(crate) success_scope: AccountSuccessScope,
     pub(crate) capabilities_json: Option<String>,
     pub(crate) route_observation: Option<AccountProbeRouteObservation>,
     pub(crate) route_latency_millis: Option<u64>,

@@ -287,7 +287,9 @@ async fn connect_openai_realtime_once(
             "responses",
         )
         .with_turn_source(context.transport_turn_id.clone());
-        let network = network_context.begin(url, "WS").await?;
+        let network = network_context
+            .begin(url, primerouter_core::relay::NetworkTransportKind::Ws)
+            .await?;
         network.register(&context.observed_upstream);
         let (_, stream, diagnostics) =
             http_client.open_route_stream(url).await.map_err(|error| {
@@ -329,7 +331,12 @@ async fn connect_openai_realtime_once(
                 let error =
                     openai_realtime_connect_error_to_attested_worker_error(context, error).await;
                 if business_status {
-                    network.finish("NEUTRAL", true, "HEADERS", None);
+                    network.finish(
+                        primerouter_core::relay::NetworkTransportOutcome::Neutral,
+                        true,
+                        "HEADERS",
+                        None,
+                    );
                 } else {
                     network.failure("CONNECT", &error);
                 }
@@ -581,14 +588,19 @@ fn configured_responses_websocket_headers(
         headers.insert(name, HeaderValue::from_str(value.trim())?);
     }
     // The upgrade manages transport headers. Supplier credentials always replace caller credentials.
-    let (name, value) = match endpoint.auth.as_str() {
-        "bearer" => (
+    let (name, value) = match endpoint.auth {
+        crate::domain::api_key_execution::ApiKeyEndpointAuth::Bearer => (
             "authorization",
             format!("Bearer {}", context.credential.access_token),
         ),
-        "x-api-key" => ("x-api-key", context.credential.access_token.clone()),
-        "api-key" => ("api-key", context.credential.access_token.clone()),
-        _ => {
+        crate::domain::api_key_execution::ApiKeyEndpointAuth::XApiKey => {
+            ("x-api-key", context.credential.access_token.clone())
+        }
+        crate::domain::api_key_execution::ApiKeyEndpointAuth::ApiKey => {
+            ("api-key", context.credential.access_token.clone())
+        }
+        crate::domain::api_key_execution::ApiKeyEndpointAuth::None
+        | crate::domain::api_key_execution::ApiKeyEndpointAuth::CpaSidecar => {
             return Err(AttestedWorkerError::runtime_message(
                 AttestedWorkerRuntimeStatus::UpstreamHeaderInvalid,
                 "authenticate configured Responses WebSocket",

@@ -227,7 +227,10 @@ pub fn prepare_partner_llm_account_connection_test(
     config: &PartnerClientContext,
     account_id: &str,
     request: PartnerLlmAccountConnectionTestRequest,
-) -> PartnerWebResult<(String, PartnerLlmAccountConnectionTestRequest)> {
+) -> PartnerWebResult<(
+    primerouter_core::account::AccountPurpose,
+    PartnerLlmAccountConnectionTestRequest,
+)> {
     use_cases
         .prepare_partner_llm_account_connection_test(config, account_id, request)
         .map_err(PartnerWebError::from)

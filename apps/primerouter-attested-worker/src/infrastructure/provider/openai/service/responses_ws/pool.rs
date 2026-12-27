@@ -194,7 +194,7 @@ impl OpenAiResponsesWsPool {
         policy: OpenAiResponsesWsRuntimePolicy,
     ) -> Result<OpenAiResponsesWsLease, OpenAiResponsesWsAcquireError> {
         let network = http_client
-            .network_attempt(&url, "WS")
+            .network_attempt(&url, primerouter_core::relay::NetworkTransportKind::Ws)
             .await
             .map_err(|error| OpenAiResponsesWsAcquireError {
                 reason: error.to_string(),
@@ -236,7 +236,12 @@ impl OpenAiResponsesWsPool {
             Err(error) => {
                 acquiring.finish("error");
                 if error.status.is_some() {
-                    network.finish("NEUTRAL", true, "HEADERS", None);
+                    network.finish(
+                        primerouter_core::relay::NetworkTransportOutcome::Neutral,
+                        true,
+                        "HEADERS",
+                        None,
+                    );
                 } else if let Some(source) = error.source_error.as_deref() {
                     network.failure("CONNECT", source);
                 }

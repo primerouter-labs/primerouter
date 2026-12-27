@@ -864,14 +864,18 @@ pub(crate) fn resolve_upstream_operation(
         super::api_key::validate_config(config)?;
         if request.inbound_operation() == Operation::OpenAiAlphaSearch {
             if credential.llm_provider_code.eq_ignore_ascii_case("openai") {
-                return config.select_protocol("responses")?.operation();
+                return config
+                    .select_protocol(crate::domain::api_key_execution::ApiKeyProtocol::Responses)?
+                    .operation();
             }
             if credential
                 .llm_provider_code
                 .eq_ignore_ascii_case("anthropic")
                 || credential.llm_provider_code.eq_ignore_ascii_case("claude")
             {
-                return config.select_protocol("messages")?.operation();
+                return config
+                    .select_protocol(crate::domain::api_key_execution::ApiKeyProtocol::Messages)?
+                    .operation();
             }
         }
         return config.select(request.inbound_operation())?.operation();
@@ -1059,7 +1063,12 @@ async fn complete_alpha_search_request(
             standard_serving::egress_binding_guard(&rendered, &serialized)?;
             rendered.wire.body_json = Some(serialized);
             let completion =
-                super::api_key::complete_raw(http_client, credential, &rendered, "responses")
+                super::api_key::complete_raw(
+                    http_client,
+                    credential,
+                    &rendered,
+                    crate::domain::api_key_execution::ApiKeyProtocol::Responses,
+                )
                     .await?;
             return project_alpha_search_response(
                 request,
@@ -1155,7 +1164,12 @@ async fn complete_alpha_search_request(
             standard_serving::egress_binding_guard(&rendered, &prepared)?;
             rendered.wire.body_json = Some(prepared);
             let completion =
-                super::api_key::complete_raw(http_client, credential, &rendered, "messages")
+                super::api_key::complete_raw(
+                    http_client,
+                    credential,
+                    &rendered,
+                    crate::domain::api_key_execution::ApiKeyProtocol::Messages,
+                )
                     .await?;
             return project_alpha_search_response(
                 request,

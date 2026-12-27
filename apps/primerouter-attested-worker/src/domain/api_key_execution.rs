@@ -3,14 +3,109 @@ use crate::domain::error::{
     AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
 };
 use serde::{Deserialize, Serialize};
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ApiKeyProtocol {
+    ChatCompletions,
+    Responses,
+    ResponsesWebsocket,
+    Messages,
+    Completions,
+    ImagesGenerations,
+    ImagesEdits,
+    OpenaiModels,
+    ClaudeModels,
+}
+
+impl ApiKeyProtocol {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::ChatCompletions => "chat_completions",
+            Self::Responses => "responses",
+            Self::ResponsesWebsocket => "responses_websocket",
+            Self::Messages => "messages",
+            Self::Completions => "completions",
+            Self::ImagesGenerations => "images_generations",
+            Self::ImagesEdits => "images_edits",
+            Self::OpenaiModels => "openai_models",
+            Self::ClaudeModels => "claude_models",
+        }
+    }
+
+    pub(crate) const fn is_default_candidate(self) -> bool {
+        matches!(
+            self,
+            Self::ChatCompletions | Self::Responses | Self::Messages
+        )
+    }
+
+    pub(crate) const fn is_models(self) -> bool {
+        matches!(self, Self::OpenaiModels | Self::ClaudeModels)
+    }
+
+    pub(crate) const fn is_separate_operation(self) -> bool {
+        matches!(
+            self,
+            Self::ImagesGenerations | Self::ImagesEdits | Self::OpenaiModels | Self::ClaudeModels
+        )
+    }
+
+    pub(crate) const fn capability_endpoint_name(self) -> &'static str {
+        match self {
+            Self::ChatCompletions => "chat.completions",
+            Self::ResponsesWebsocket => "responses.websocket",
+            Self::OpenaiModels | Self::ClaudeModels => "models",
+            Self::ImagesGenerations => "images.generations",
+            Self::ImagesEdits => "images.edits",
+            Self::Responses => "responses",
+            Self::Messages => "messages",
+            Self::Completions => "completions",
+        }
+    }
+
+    pub(crate) const fn operation(self) -> Operation {
+        match self {
+            Self::ChatCompletions => Operation::OpenAiChatCompletions,
+            Self::Responses | Self::ResponsesWebsocket => Operation::OpenAiResponses,
+            Self::Messages => Operation::ClaudeMessages,
+            Self::Completions => Operation::OpenAiCompletions,
+            Self::ImagesGenerations => Operation::OpenAiImagesGenerations,
+            Self::ImagesEdits => Operation::OpenAiImagesEdits,
+            Self::OpenaiModels => Operation::OpenAiModels,
+            Self::ClaudeModels => Operation::ClaudeModels,
+        }
+    }
+}
+
+impl fmt::Display for ApiKeyProtocol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Hash)]
+pub(crate) enum ApiKeyEndpointAuth {
+    #[serde(rename = "bearer")]
+    Bearer,
+    #[serde(rename = "x-api-key")]
+    XApiKey,
+    #[serde(rename = "api-key")]
+    ApiKey,
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "cpa_sidecar")]
+    CpaSidecar,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ApiKeyExecutionConfig {
     pub(crate) endpoints: Vec<ApiKeyProtocolEndpoint>,
-    pub(crate) default_protocol: String,
+    pub(crate) default_protocol: ApiKeyProtocol,
     pub(crate) models_url: Option<String>,
-    pub(crate) models_auth: Option<String>,
+    pub(crate) models_auth: Option<ApiKeyEndpointAuth>,
     pub(crate) configured_models: Vec<String>,
     #[serde(default)]
     pub(crate) allow_insecure_http: bool,
@@ -23,33 +118,19 @@ pub(crate) struct ApiKeyExecutionConfig {
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ApiKeyProtocolEndpoint {
-    pub(crate) protocol: String,
+    pub(crate) protocol: ApiKeyProtocol,
     pub(crate) url: String,
-    pub(crate) auth: String,
+    pub(crate) auth: ApiKeyEndpointAuth,
 }
 
 impl ApiKeyProtocolEndpoint {
     pub(crate) fn is_cpa_sidecar(&self) -> bool {
-        self.auth == crate::domain::cpa::CPA_EXECUTION_AUTH_SIDECAR
+        self.auth == ApiKeyEndpointAuth::CpaSidecar
             && self.url.starts_with(crate::domain::cpa::CPA_UDS_URL_PREFIX)
     }
 
     pub(crate) fn operation(&self) -> AttestedWorkerResult<Operation> {
-        match self.protocol.as_str() {
-            "chat_completions" => Ok(Operation::OpenAiChatCompletions),
-            "responses" | "responses_websocket" => Ok(Operation::OpenAiResponses),
-            "messages" => Ok(Operation::ClaudeMessages),
-            "completions" => Ok(Operation::OpenAiCompletions),
-            "images_generations" => Ok(Operation::OpenAiImagesGenerations),
-            "images_edits" => Ok(Operation::OpenAiImagesEdits),
-            "openai_models" => Ok(Operation::OpenAiModels),
-            "claude_models" => Ok(Operation::ClaudeModels),
-            _ => Err(AttestedWorkerError::runtime_message(
-                AttestedWorkerRuntimeStatus::CanonicalCompletionRequestInvalid,
-                "select API Key protocol",
-                "unsupported channel protocol",
-            )),
-        }
+        Ok(self.protocol.operation())
     }
 }
 
@@ -68,29 +149,35 @@ impl ApiKeyExecutionConfig {
         let mut protocols = std::collections::BTreeSet::new();
         for endpoint in &self.endpoints {
             endpoint.operation()?;
-            if !protocols.insert(endpoint.protocol.as_str())
-                || endpoint.url.is_empty()
-                || (!matches!(endpoint.auth.as_str(), "bearer" | "x-api-key" | "api-key")
-                    && !endpoint.is_cpa_sidecar())
-            {
+            let valid_auth = matches!(
+                endpoint.auth,
+                ApiKeyEndpointAuth::Bearer
+                    | ApiKeyEndpointAuth::XApiKey
+                    | ApiKeyEndpointAuth::ApiKey
+            ) || endpoint.is_cpa_sidecar();
+            if !protocols.insert(endpoint.protocol) || endpoint.url.is_empty() || !valid_auth {
                 return Err(invalid(
                     "channel has duplicate protocols or invalid endpoint configuration",
                 ));
             }
         }
-        if !matches!(
-            self.default_protocol.as_str(),
-            "chat_completions" | "responses" | "messages"
-        ) || !protocols.contains(self.default_protocol.as_str())
+        if !self.default_protocol.is_default_candidate()
+            || !protocols.contains(&self.default_protocol)
         {
             return Err(invalid(
                 "channel default protocol must name a configured endpoint",
             ));
         }
-        match (&self.models_url, &self.models_auth) {
+        match (&self.models_url, self.models_auth) {
             (Some(url), Some(auth))
                 if !url.is_empty()
-                    && matches!(auth.as_str(), "bearer" | "x-api-key" | "api-key" | "none") => {}
+                    && matches!(
+                        auth,
+                        ApiKeyEndpointAuth::Bearer
+                            | ApiKeyEndpointAuth::XApiKey
+                            | ApiKeyEndpointAuth::ApiKey
+                            | ApiKeyEndpointAuth::None
+                    ) => {}
             (None, None) => {}
             _ => {
                 return Err(invalid(
@@ -130,7 +217,7 @@ impl ApiKeyExecutionConfig {
         self.validate()?;
         self.endpoints
             .iter()
-            .find(|endpoint| endpoint.protocol == "responses_websocket")
+            .find(|endpoint| endpoint.protocol == ApiKeyProtocol::ResponsesWebsocket)
             .ok_or_else(|| {
                 AttestedWorkerError::runtime_message(
                     AttestedWorkerRuntimeStatus::CanonicalCompletionRequestInvalid,
@@ -142,7 +229,7 @@ impl ApiKeyExecutionConfig {
 
     pub(crate) fn select_protocol(
         &self,
-        protocol: &str,
+        protocol: ApiKeyProtocol,
     ) -> AttestedWorkerResult<&ApiKeyProtocolEndpoint> {
         self.validate()?;
         self.endpoints
@@ -167,11 +254,11 @@ impl ApiKeyExecutionConfig {
             return self
                 .endpoints
                 .iter()
-                .find(|endpoint| endpoint.protocol == "messages")
+                .find(|endpoint| endpoint.protocol == ApiKeyProtocol::Messages)
                 .or_else(|| {
                     self.endpoints
                         .iter()
-                        .find(|endpoint| endpoint.protocol == "responses")
+                        .find(|endpoint| endpoint.protocol == ApiKeyProtocol::Responses)
                 })
                 .ok_or_else(|| {
                     AttestedWorkerError::runtime_message(
@@ -190,8 +277,8 @@ impl ApiKeyExecutionConfig {
         self.endpoints
             .iter()
             .find(|endpoint| {
-                endpoint.protocol != "responses_websocket"
-                    && endpoint.operation().ok() == Some(requested)
+                endpoint.protocol != ApiKeyProtocol::ResponsesWebsocket
+                    && endpoint.protocol.operation() == requested
             })
             .or_else(|| {
                 if text_request {

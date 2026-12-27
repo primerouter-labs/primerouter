@@ -393,7 +393,7 @@ struct AccountRoutingUpdateRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AccountSettingsUpdateRequest {
-    account_purpose: Option<String>,
+    account_purpose: Option<primerouter_core::account::AccountPurpose>,
     target_worker_name: Option<String>,
     account_display_name: String,
     routing_enabled: bool,
@@ -1256,7 +1256,7 @@ async fn partner_llm_account_lifecycle(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LifecycleRowQuery {
-    account_purpose: Option<String>,
+    account_purpose: Option<primerouter_core::account::AccountPurpose>,
 }
 
 async fn partner_llm_account_lifecycle_row(
@@ -1342,7 +1342,7 @@ async fn partner_llm_account_event_stream(
                     if event.probe_progress.is_none() {
                         let change = crate::domain::partner_llm_account::PartnerAccountChange {
                             credential_registration_id: Some(event.account_id.clone()),
-                            account_purpose: Some(event.account_purpose.clone()),
+                            account_purpose: Some(event.account_purpose),
                             ..Default::default()
                         };
                         let update = task::spawn_blocking(move || {
@@ -1753,7 +1753,7 @@ async fn stream_partner_llm_account_connection_test(
         let outcome = crate::infrastructure::partner_llm_account::stream_partner_llm_account_connection_test(
             &config,
             account_id.trim(),
-            &account_purpose,
+            account_purpose,
             &normalized_request,
             || {
                 if let Some(tx) = open_tx.take() {

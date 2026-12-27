@@ -15,6 +15,12 @@ import {
   type SourceType,
   type Translate
 } from "../../domain/llm-provider";
+import {
+  ACCOUNT_PURPOSE,
+  CREDENTIAL_AUTH_MODE,
+  KIRO_AUTH_METHOD,
+  PARTNER_ACCOUNT_KEY_TYPE,
+} from "../../constants/domain";
 import type {
   AccountPurpose,
   AntigravityCredentialMethod,
@@ -43,14 +49,14 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
   const [codexImportContent, setCodexImportContent] = useState("");
   const [kiroCredentialMethod, setKiroCredentialMethod] = useState<KiroCredentialMethod>("deviceAuth");
   const [kiroDeviceAuth, setKiroDeviceAuth] = useState<KiroDeviceAuthStartView | null>(null);
-  const [kiroAuthMethod, setKiroAuthMethod] = useState<"idc" | "social">("idc");
+  const [kiroAuthMethod, setKiroAuthMethod] = useState<"idc" | "social">(KIRO_AUTH_METHOD.IDC);
   const [kiroRegion, setKiroRegion] = useState("us-east-1");
   const [kiroStartUrl, setKiroStartUrl] = useState("https://view.awsapps.com/start");
   const [kiroClientId, setKiroClientId] = useState("");
   const [kiroClientSecret, setKiroClientSecret] = useState("");
   const [kiroImportContent, setKiroImportContent] = useState("");
   const [publicRouteEnabled, setPublicRouteEnabled] = useState(false);
-  const [accountPurpose, setAccountPurpose] = useState<AccountPurpose>("STANDARD");
+  const [accountPurpose, setAccountPurpose] = useState<AccountPurpose>(ACCOUNT_PURPOSE.STANDARD);
 
   const channels = providerChannels.find((provider) => provider.llmProviderCode === llmProviderCode)?.channels ?? [];
   const selectedChannel = channels.find((channel) => channel.channelId === channelId);
@@ -81,12 +87,12 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
   useEffect(() => {
     const modes = selectedChannel?.credentialAuthModes ?? [];
     if (sourceType === "codexAuth" && sourceTypeOptions.includes(sourceType)) {
-      if (codexCredentialMethod === "token" && !modes.includes("codexPat")) setCodexCredentialMethod("oauth");
-      if (codexCredentialMethod !== "token" && !modes.includes("codex")) setCodexCredentialMethod("token");
+      if (codexCredentialMethod === "token" && !modes.includes(CREDENTIAL_AUTH_MODE.CODEX_PAT)) setCodexCredentialMethod("oauth");
+      if (codexCredentialMethod !== "token" && !modes.includes(CREDENTIAL_AUTH_MODE.CODEX)) setCodexCredentialMethod("token");
     }
     if (sourceType === "claudeAuth" && sourceTypeOptions.includes(sourceType)) {
-      if (claudeCredentialMethod !== "setupToken" && !modes.includes("claudeOAuth")) setClaudeCredentialMethod("setupToken");
-      if (claudeCredentialMethod === "setupToken" && !modes.includes("claudeSetupToken")) setClaudeCredentialMethod("oauth");
+      if (claudeCredentialMethod !== "setupToken" && !modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH)) setClaudeCredentialMethod("setupToken");
+      if (claudeCredentialMethod === "setupToken" && !modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN)) setClaudeCredentialMethod("oauth");
     }
   }, [selectedChannel, sourceTypeOptions, sourceType, codexCredentialMethod, claudeCredentialMethod]);
 
@@ -127,7 +133,7 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
 
   function selectAccountPurpose(value: AccountPurpose) {
     setAccountPurpose(value);
-    if (value === "MODERATION") {
+    if (value === ACCOUNT_PURPOSE.MODERATION) {
       setPublicRouteEnabled(false);
     }
   }
@@ -140,7 +146,7 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
   }
 
   function resetAccountPurpose() {
-    setAccountPurpose("STANDARD");
+    setAccountPurpose(ACCOUNT_PURPOSE.STANDARD);
   }
 
   function resetManualCredential() {
@@ -166,7 +172,7 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
     setAntigravityImportContent("");
     setKiroDeviceAuth(null);
     setKiroCredentialMethod("deviceAuth");
-    setKiroAuthMethod("idc");
+    setKiroAuthMethod(KIRO_AUTH_METHOD.IDC);
     setKiroRegion("us-east-1");
     setKiroStartUrl("https://view.awsapps.com/start");
     setKiroClientId("");
@@ -189,7 +195,7 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
       "";
     const credentialKind =
       row.local?.credentialKind?.toLowerCase() ??
-      (row.remote?.partnerLlmAccountKeyType === "API_KEY_SHA256" ? "apikey" : "oauthtokens");
+      (row.remote?.partnerLlmAccountKeyType === PARTNER_ACCOUNT_KEY_TYPE.API_KEY_SHA256 ? "apikey" : "oauthtokens");
     const nextSourceType: SourceType =
       credentialKind === "apikey" || authMode.includes("apikey")
         ? "apiKey"
@@ -223,9 +229,9 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
     setCodexCredentialMethod(authMode.includes("pat") ? "token" : "oauth");
     setCodexImportContent("");
     setPublicRouteEnabled(Boolean(row.remote?.publicRouteEnabled));
-    const purpose = row.local?.accountPurpose === "MODERATION" || row.remote?.accountPurpose === "MODERATION"
-      ? "MODERATION"
-      : "STANDARD";
+    const purpose = row.local?.accountPurpose === ACCOUNT_PURPOSE.MODERATION || row.remote?.accountPurpose === ACCOUNT_PURPOSE.MODERATION
+      ? ACCOUNT_PURPOSE.MODERATION
+      : ACCOUNT_PURPOSE.STANDARD;
     setAccountPurpose(purpose);
   }
 
@@ -320,17 +326,17 @@ function credentialPreviewForImport(jsonText: string, t: Translate): CredentialP
 
 function importedCredentialKind(authMode: string | undefined, t: Translate) {
   switch (authMode) {
-    case "apiKey":
+    case CREDENTIAL_AUTH_MODE.API_KEY:
       return t("upload:apiKey");
-    case "claudeOAuth":
+    case CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH:
       return t("upload:claudeAuth");
-    case "claudeSetupToken":
+    case CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN:
       return t("upload:claudeOAuthSetupToken");
-    case "codexPat":
+    case CREDENTIAL_AUTH_MODE.CODEX_PAT:
       return t("upload:codexCredentialMethodToken");
-    case "antigravity_oauth":
+    case CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH:
       return t("upload:antigravityAuth");
-    case "kiroCpaOAuth":
+    case CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH:
       return t("upload:kiroAuth");
     default:
       return t("upload:codexAuth");

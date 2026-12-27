@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CircleCheck, Clock3, Info, Laptop, LoaderCircle, RefreshCw, Unplug } from "lucide-react";
+import { ACCOUNT_EGRESS_SOURCE } from "../../constants/domain";
 import { AccountEgressFields, needsProxy } from "./account-egress-fields";
 import { OutboundDomainNotice } from "./outbound-domain-notice";
 import { ConfirmOutboundDomainsDialog } from "./confirm-outbound-domains-dialog";
@@ -117,7 +118,7 @@ export function LocalLoginDialog({
     onOpenChange?.(value);
   }, [onOpenChange]);
   const [rows, setRows] = useState<LocalLoginView[]>([]);
-  const [egress,setEgress]=useState<AccountEgress>({egressSource:"PARTNER_CLIENT"});
+  const [egress,setEgress]=useState<AccountEgress>({egressSource:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
   const [selected, setSelected] = useState<LocalLoginView | null>(null);
   const [pendingDomainConfirm, setPendingDomainConfirm] = useState<{
     view: LocalLoginView;
@@ -157,7 +158,7 @@ export function LocalLoginDialog({
       const inspected = await inspectLocalLogin(row.provider);
       setRows(current => current.map(value => value.provider === row.provider ? inspected : value));
       if (inspected.status === "available") {
-        setEgress({egressSource:"PARTNER_CLIENT"});
+        setEgress({egressSource:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
         setSelected(inspected);
       }
     } catch (e) { setError(displayApiErrorMessage(e)); }

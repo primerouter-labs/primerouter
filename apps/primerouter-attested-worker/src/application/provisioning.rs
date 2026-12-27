@@ -45,7 +45,8 @@ pub(crate) struct ProvisionPartnerCredentialCommand {
     pub(crate) channel_id: String,
     pub(crate) channel_code: String,
     pub(crate) expected_partner_llm_account_key: String,
-    pub(crate) expected_partner_llm_account_key_type: String,
+    pub(crate) expected_partner_llm_account_key_type:
+        primerouter_core::account::PartnerAccountKeyType,
     pub(crate) fence: PartnerCredentialFence,
     pub(crate) expected_token_revision: u64,
     pub(crate) expected_sync_key_id: String,
@@ -60,7 +61,7 @@ pub(crate) struct ProvisionPartnerCredentialCommand {
     pub(crate) standby: bool,
     pub(crate) retain_existing_bindings: bool,
     pub(crate) moderation: bool,
-    pub(crate) account_purpose: String,
+    pub(crate) account_purpose: primerouter_core::account::AccountPurpose,
     pub(crate) org_id: Option<String>,
 }
 
@@ -85,10 +86,6 @@ pub(crate) async fn provision_partner_credential(
         || command.channel_id.trim().is_empty()
         || command.channel_code.trim().is_empty()
         || command.expected_partner_llm_account_key.trim().is_empty()
-        || command
-            .expected_partner_llm_account_key_type
-            .trim()
-            .is_empty()
     {
         return Err(AttestedWorkerError::runtime_message(
             AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
@@ -143,7 +140,7 @@ pub(crate) async fn provision_partner_credential(
         ));
     }
 
-    let is_byok = command.account_purpose.trim().eq_ignore_ascii_case("BYOK");
+    let is_byok = command.account_purpose.is_byok();
     if is_byok && command.moderation {
         return Err(AttestedWorkerError::runtime_message(
             AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
@@ -671,8 +668,8 @@ pub(crate) async fn provision_partner_credential(
         bootstrap_refresh,
         authorization_verified_at_unix_millis: matches!(
             profile_probe.success_scope,
-            crate::domain::account_status::SUCCESS_SCOPE_AUTH
-                | crate::domain::account_status::SUCCESS_SCOPE_FULL
+            crate::domain::account_status::AccountSuccessScope::Auth
+                | crate::domain::account_status::AccountSuccessScope::Full
         )
         .then_some(profile_probe_started_at_unix_millis),
     })

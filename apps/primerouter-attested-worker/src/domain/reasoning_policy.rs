@@ -1,15 +1,31 @@
 use crate::domain::completion_request::CompletionRequest;
 use primerouter_core::CanonicalReasoningEffort;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub(crate) enum ReasoningPolicyProtocol {
+    #[serde(rename = "OPENAI")]
+    OpenAi,
+    #[serde(rename = "CLAUDE")]
+    Claude,
+    #[serde(rename = "GOOGLE")]
+    Google,
+    #[serde(rename = "ANTIGRAVITY")]
+    Antigravity,
+    #[serde(rename = "PASSTHROUGH", alias = "passthrough")]
+    Passthrough,
+    #[serde(rename = "CUSTOM", alias = "custom")]
+    Custom,
+}
 
 #[derive(Debug, Clone, Eq, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ReasoningPolicy {
     schema_version: u32,
-    pub source_protocol: String,
-    pub target_protocol: String,
+    pub source_protocol: ReasoningPolicyProtocol,
+    pub target_protocol: ReasoningPolicyProtocol,
     target_operation: Option<String>,
     pub provider_code: String,
     pub model: String,
@@ -45,7 +61,7 @@ impl ReasoningPolicy {
                 .bound_adjustment
                 .as_deref()
                 .is_some_and(|value| value.eq_ignore_ascii_case("PASSTHROUGH"))
-            || self.target_protocol.eq_ignore_ascii_case("PASSTHROUGH")
+            || self.target_protocol == ReasoningPolicyProtocol::Passthrough
     }
 
     pub fn parse(input: &str) -> Result<Self, String> {
@@ -70,11 +86,16 @@ impl ReasoningPolicy {
     fn validate_snapshot(&self) -> Result<(), String> {
         let passthrough = self.is_passthrough();
         let target_protocol_ok = matches!(
-            self.target_protocol.as_str(),
-            "OPENAI" | "CLAUDE" | "GOOGLE" | "ANTIGRAVITY"
+            self.target_protocol,
+            ReasoningPolicyProtocol::OpenAi
+                | ReasoningPolicyProtocol::Claude
+                | ReasoningPolicyProtocol::Google
+                | ReasoningPolicyProtocol::Antigravity
         ) || (passthrough
-            && (self.target_protocol.eq_ignore_ascii_case("PASSTHROUGH")
-                || self.target_protocol.eq_ignore_ascii_case("CUSTOM")));
+            && matches!(
+                self.target_protocol,
+                ReasoningPolicyProtocol::Passthrough | ReasoningPolicyProtocol::Custom
+            ));
         let bound_effort_ok = if passthrough {
             self.bound_effort
                 .as_ref()
@@ -92,7 +113,10 @@ impl ReasoningPolicy {
                     ) == Some(intent.source_operation.as_str())
                 }));
         if self.schema_version != 1
-            || !matches!(self.source_protocol.as_str(), "OPENAI" | "CLAUDE")
+            || !matches!(
+                self.source_protocol,
+                ReasoningPolicyProtocol::OpenAi | ReasoningPolicyProtocol::Claude
+            )
             || !target_protocol_ok
             || self.provider_code.is_empty()
             || self.model.is_empty()
@@ -222,7 +246,7 @@ impl ReasoningPolicy {
     }
 
     pub fn validate_websocket_target(&self) -> Result<(), String> {
-        if self.target_protocol != "OPENAI"
+        if self.target_protocol != ReasoningPolicyProtocol::OpenAi
             || self.target_operation.as_deref() != Some("openai.responses.websocket")
         {
             return Err("WebSocket operation differs from the frozen reasoning target".to_string());
@@ -235,20 +259,26 @@ impl ReasoningPolicy {
         operation: crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint,
     ) -> Result<(), String> {
         if self.is_passthrough()
-            && (self.target_protocol.eq_ignore_ascii_case("PASSTHROUGH")
-                || self.target_protocol.eq_ignore_ascii_case("CUSTOM"))
+            && matches!(
+                self.target_protocol,
+                ReasoningPolicyProtocol::Passthrough | ReasoningPolicyProtocol::Custom
+            )
         {
             return Ok(());
         }
         use crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint;
         let protocol_matches = match operation {
-            AttestedWorkerProviderEndpoint::ClaudeMessages => self.target_protocol == "CLAUDE",
+            AttestedWorkerProviderEndpoint::ClaudeMessages => {
+                self.target_protocol == ReasoningPolicyProtocol::Claude
+            }
             AttestedWorkerProviderEndpoint::AntigravityStreamGenerateContent
             | AttestedWorkerProviderEndpoint::AntigravityGenerateContent => matches!(
-                self.target_protocol.as_str(),
-                "ANTIGRAVITY" | "GOOGLE" | "OPENAI"
+                self.target_protocol,
+                ReasoningPolicyProtocol::Antigravity
+                    | ReasoningPolicyProtocol::Google
+                    | ReasoningPolicyProtocol::OpenAi
             ),
-            _ => self.target_protocol == "OPENAI",
+            _ => self.target_protocol == ReasoningPolicyProtocol::OpenAi,
         };
         let public_operation = if operation == AttestedWorkerProviderEndpoint::ChatGptCodexResponses
         {

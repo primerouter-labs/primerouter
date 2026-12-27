@@ -364,11 +364,14 @@ impl AccountCommandStore {
     ) -> io::Result<bool> {
         let user_id = self.user_id.clone();
         let command_id = command.command_id.clone();
-        let phase = match command.phase.as_str() {
-            "queued" => "QUEUED",
-            "waiting" => "WAITING",
-            "terminal" => "TERMINAL",
-            _ => {
+        let phase = match command.phase {
+            AccountCommandPhase::Queued => AccountCommandPhase::Queued.database_value(),
+            AccountCommandPhase::Waiting => AccountCommandPhase::Waiting.database_value(),
+            AccountCommandPhase::Terminal => AccountCommandPhase::Terminal.database_value(),
+            AccountCommandPhase::Running
+            | AccountCommandPhase::Succeeded
+            | AccountCommandPhase::Superseded
+            | AccountCommandPhase::Cancelled => {
                 return Err(invalid_input(
                     "only an inactive deployment can be superseded",
                 ));
@@ -741,7 +744,7 @@ impl AccountCommandStore {
     pub(crate) fn enqueue_account_configuration_intent(
         &self,
         registration_id: &str,
-        account_purpose: &str,
+        account_purpose: primerouter_core::account::AccountPurpose,
         base_routing_enabled: bool,
         base_public_route_enabled: bool,
         base_account_display_name: &str,
@@ -753,7 +756,6 @@ impl AccountCommandStore {
         now: u64,
     ) -> io::Result<AccountCommandView> {
         let registration_id = registration_id.to_string();
-        let account_purpose = account_purpose.to_string();
         let base_display_name = base_account_display_name.to_string();
         let base_private_space_ids = base_private_space_ids.to_vec();
         let display_name_update = account_display_name_update.map(str::to_string);
@@ -765,7 +767,7 @@ impl AccountCommandStore {
             let mut tx = database.begin_write().await?;
             let provisional_payload = AccountCommandPayload::SyncConfiguration {
                 credential_registration_id: registration_id.clone(),
-                account_purpose: account_purpose.clone(),
+                account_purpose,
                 desired_revision: 1,
                 fields: AccountConfigurationFields::all(),
                 routing_result: None,
@@ -985,17 +987,17 @@ impl AccountCommandStore {
     pub(crate) fn enqueue_pending_account_configuration(
         &self,
         registration_id: &str,
-        account_purpose: &str,
+        account_purpose: primerouter_core::account::AccountPurpose,
         now: u64,
     ) -> io::Result<Option<AccountCommandView>> {
         let user_id = self.user_id.clone();
         let registration = registration_id.to_string();
-        let purpose = account_purpose.to_string();
+        let purpose = account_purpose;
         let database = self.database.clone();
         self.database.execute_blocking(async move {
             let mut tx = database.begin_write().await?;
             let provisional = AccountCommandPayload::SyncConfiguration {
-                credential_registration_id: registration.clone(), account_purpose: purpose.clone(),
+                credential_registration_id: registration.clone(), account_purpose: purpose,
                 desired_revision: 1, fields: AccountConfigurationFields::all(), routing_result: None,
             };
             let identity = command_identity(&mut tx, &user_id, &provisional).await?;
@@ -1070,7 +1072,7 @@ async fn enqueue_locked_command(
         driver,
         user_id,
         &identity.aggregate_key,
-        payload.command_type(),
+        payload.command_type().as_str(),
     )
     .await?;
     if let Some(existing) = existing.as_ref()
@@ -1091,7 +1093,7 @@ async fn enqueue_locked_command(
         tx,
         user_id,
         &identity.aggregate_key,
-        payload.command_type(),
+        payload.command_type().as_str(),
         now,
     )
     .await?;
@@ -1109,7 +1111,7 @@ async fn enqueue_locked_command(
     )
     .bind(&command_id)
     .bind(user_id)
-    .bind(payload.command_type())
+    .bind(payload.command_type().as_str())
     .bind(&identity.aggregate_key)
     .bind(identity.local_account_id.as_deref())
     .bind(identity.account_key.as_deref())
@@ -1274,7 +1276,11 @@ async fn update_intent_for_command(
     .fetch_optional(&mut **tx)
     .await
     .map_err(database_error)?;
-    if intent.as_deref() == Some("DELETE_REQUESTED") {
+    if intent
+        .as_deref()
+        .and_then(crate::domain::oauth_account::LocalAccountIntent::parse)
+        == Some(crate::domain::oauth_account::LocalAccountIntent::DeleteRequested)
+    {
         return Err(invalid_input("account deletion is pending"));
     }
     if matches!(payload, AccountCommandPayload::EnsureDeployed { .. }) {
@@ -1391,7 +1397,7 @@ async fn load_history(
         attempts.push(OperationAttempt {
             attempt_id: row.try_get("attempt_id").map_err(database_error)?,
             operation_id: command.command_id.clone(),
-            operation: command.command_type.clone(),
+            operation: command.command_type.as_str().to_string(),
             phase: "EXECUTE".into(),
             outcome: match outcome.as_str() {
                 "RUNNING" => Outcome::Running,
@@ -1424,7 +1430,9 @@ async fn load_history(
 fn decode_command(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<AccountCommand> {
     let phase_text: String = row.try_get("phase").map_err(database_error)?;
     let recovery_text: String = row.try_get("recovery").map_err(database_error)?;
-    let command_type: String = row.try_get("command_type").map_err(database_error)?;
+    let command_type_text: String = row.try_get("command_type").map_err(database_error)?;
+    let command_type = crate::domain::account_command::AccountCommandType::parse(&command_type_text)
+        .ok_or_else(|| invalid_data(format!("invalid command type {command_type_text}")))?;
     let aggregate_key: String = row.try_get("aggregate_key").map_err(database_error)?;
     let local_account_id: Option<String> =
         row.try_get("local_account_id").map_err(database_error)?;
@@ -1448,7 +1456,7 @@ fn decode_command(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<Accou
         serde_json::from_str(&text_named(&row, "payload_text", driver)?).map_err(json_error)?;
     validate_command_snapshot(
         &payload,
-        &command_type,
+        command_type,
         &aggregate_key,
         local_account_id.as_deref(),
         credential_registration_id.as_deref(),
@@ -1498,7 +1506,7 @@ fn decode_command(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<Accou
 #[allow(clippy::too_many_arguments)]
 fn validate_command_snapshot(
     payload: &AccountCommandPayload,
-    command_type: &str,
+    command_type: crate::domain::account_command::AccountCommandType,
     aggregate_key: &str,
     local_account_id: Option<&str>,
     credential_registration_id: Option<&str>,
@@ -1549,8 +1557,11 @@ fn validate_command_snapshot(
             expected_token_revision,
             expected_secret_fingerprint,
         } => {
-            matches!(account_purpose.as_str(), "STANDARD" | "MODERATION")
-                && local_account_id == payload_local.as_deref()
+            matches!(
+                account_purpose,
+                primerouter_core::account::AccountPurpose::Standard
+                    | primerouter_core::account::AccountPurpose::Moderation
+            ) && local_account_id == payload_local.as_deref()
                 && credential_registration_id == Some(payload_registration.as_str())
                 && runtime_config_revision == *expected_runtime_config_revision
                 && runtime_config_revision_id == expected_runtime_config_revision_id.as_deref()
@@ -1560,11 +1571,10 @@ fn validate_command_snapshot(
         }
         AccountCommandPayload::SyncConfiguration {
             credential_registration_id: payload_registration,
-            account_purpose,
+            account_purpose: _,
             ..
         } => {
-            matches!(account_purpose.as_str(), "STANDARD" | "MODERATION" | "BYOK")
-                && credential_registration_id == Some(payload_registration.as_str())
+            credential_registration_id == Some(payload_registration.as_str())
                 && runtime_config_revision.is_none()
                 && runtime_config_revision_id.is_none()
                 && token_revision.is_none()

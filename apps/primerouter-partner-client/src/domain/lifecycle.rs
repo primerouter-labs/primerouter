@@ -1,11 +1,14 @@
 use std::collections::HashSet;
 
-use crate::domain::account_command::AccountCommandView;
+use crate::domain::account_command::{
+    AccountCommandPhase, AccountCommandType, AccountCommandView, AccountRecovery,
+};
 use crate::domain::error::{PartnerClientError, PartnerClientResult};
-use crate::domain::oauth_account::OAuthAccountView;
+use crate::domain::oauth_account::{LocalAccountIntent, OAuthAccountView};
 use crate::domain::option_text::first_non_empty;
 use crate::domain::partner_llm_account::{
-    PartnerAccountActions, PartnerAccountAuthorizationProjection, PartnerAccountAuthorizationState,
+    LifecycleRowIntent, LifecycleSummaryPhase, PartnerAccountActions,
+    PartnerAccountAuthorizationProjection, PartnerAccountAuthorizationState,
     PartnerAccountAvailabilityProjection, PartnerAccountAvailabilityState,
     PartnerAccountConcurrencyProjection, PartnerAccountCredentialProjection,
     PartnerAccountCredentialState, PartnerAccountDeploymentProjection,
@@ -16,6 +19,8 @@ use crate::domain::partner_llm_account::{
     PartnerCredentialBindingStatus, PartnerLlmAccountLifecycleView, PartnerLlmAccountResponse,
     PartnerLlmAccountServingState, ServingReasonDimension,
 };
+use primerouter_core::account::AccountPurpose;
+use primerouter_trust::PartnerCredentialAuthMode;
 
 pub fn merge_partner_llm_account_lifecycle(
     current_partner_instance_id: &str,
@@ -151,8 +156,8 @@ fn build_row(
     .unwrap_or_else(|| format!("{provider} account"));
     let intent = local
         .as_ref()
-        .map(|value| value.desired_intent.clone())
-        .unwrap_or_else(|| "REMOTE_ONLY".to_string());
+        .map(|value| LifecycleRowIntent::from(value.desired_intent))
+        .unwrap_or(LifecycleRowIntent::RemoteOnly);
     let remote_facts_current = match (local.as_ref(), remote.as_ref()) {
         (Some(local), Some(remote)) => {
             credential_registration_matches(local, remote)
@@ -216,10 +221,10 @@ fn build_row(
     } else {
         deployment.clone()
     };
-    let summary_intent = if remote_maintained && intent != "DELETE_REQUESTED" {
-        "REMOTE_ONLY"
+    let summary_intent = if remote_maintained && intent != LifecycleRowIntent::DeleteRequested {
+        LifecycleRowIntent::RemoteOnly
     } else {
-        &intent
+        intent
     };
     let summary = summary_projection(
         summary_intent,
@@ -229,7 +234,7 @@ fn build_row(
         remote.as_ref(),
         local_credential_relevant,
         replacement_pending,
-    )?;
+    );
     let mut row = PartnerLlmAccountLifecycleView {
         lifecycle_key,
         display_name,
@@ -268,7 +273,7 @@ pub fn attach_account_commands(
             commands
                 .iter()
                 .filter(|command| {
-                    if command.command_type == "SYNC_CONFIGURATION" {
+                    if command.command_type == AccountCommandType::SyncConfiguration {
                         return row.remote.as_ref().is_some_and(|remote| {
                             command.credential_registration_id.as_deref()
                                 == Some(remote.credential_registration_id.as_str())
@@ -307,21 +312,22 @@ pub fn attach_account_commands(
 }
 
 fn apply_account_command_summary(row: &mut PartnerLlmAccountLifecycleView) {
-    if row.summary.phase == "LOCAL_ONLY" {
+    if row.summary.phase == LifecycleSummaryPhase::LocalOnly {
         return;
     }
     let Some(command) = row.account_command.as_ref() else {
         return;
     };
-    if row.summary.phase == "DELETING"
-        && !(command.command_type == "DELETE_ACCOUNT" && command.phase == "terminal")
+    if row.summary.phase == LifecycleSummaryPhase::Deleting
+        && !(command.command_type == AccountCommandType::DeleteAccount
+            && command.phase == AccountCommandPhase::Terminal)
     {
         return;
     }
-    let command_user_action = user_action_recovery(&command.recovery);
+    let command_user_action = user_action_recovery(command.recovery);
     if row.summary.user_action_required
         && (!command_user_action
-            || recovery_priority(&row.summary.recovery) <= recovery_priority(&command.recovery))
+            || recovery_priority(row.summary.recovery) <= recovery_priority(command.recovery))
     {
         return;
     }
@@ -340,27 +346,35 @@ fn apply_account_command_summary(row: &mut PartnerLlmAccountLifecycleView) {
     {
         row.summary.message = Some(failure.identity.message().to_string());
     }
-    row.summary.recovery = command.recovery.clone();
+    row.summary.recovery = command.recovery;
     let user_action_required = command_user_action;
     row.summary.user_action_required = user_action_required;
-    match command.phase.as_str() {
-        "terminal" if user_action_required => {
-            row.summary.phase = "ACTION_REQUIRED".to_string();
+    match command.phase {
+        AccountCommandPhase::Terminal if user_action_required => {
+            row.summary.phase = LifecycleSummaryPhase::ActionRequired;
             row.summary.code = "PARTNER_ACCOUNT_USER_ACTION_REQUIRED".to_string();
         }
-        "terminal" => {
-            row.summary.phase = "BLOCKED".to_string();
+        AccountCommandPhase::Terminal => {
+            row.summary.phase = LifecycleSummaryPhase::Blocked;
             row.summary.code = "PARTNER_ACCOUNT_COMMAND_BLOCKED".to_string();
         }
-        "queued" | "running" | "waiting" if user_action_required => {
-            row.summary.phase = "ACTION_REQUIRED".to_string();
+        AccountCommandPhase::Queued
+        | AccountCommandPhase::Running
+        | AccountCommandPhase::Waiting
+            if user_action_required =>
+        {
+            row.summary.phase = LifecycleSummaryPhase::ActionRequired;
             row.summary.code = "PARTNER_ACCOUNT_USER_ACTION_REQUIRED".to_string();
         }
-        "queued" | "running" | "waiting" => {
-            row.summary.phase = "PENDING".to_string();
+        AccountCommandPhase::Queued
+        | AccountCommandPhase::Running
+        | AccountCommandPhase::Waiting => {
+            row.summary.phase = LifecycleSummaryPhase::Pending;
             row.summary.code = "PARTNER_ACCOUNT_DEPLOYMENT_PENDING".to_string();
         }
-        _ => {}
+        AccountCommandPhase::Succeeded
+        | AccountCommandPhase::Superseded
+        | AccountCommandPhase::Cancelled => {}
     }
 }
 
@@ -368,12 +382,13 @@ fn account_command_is_relevant(
     row: &PartnerLlmAccountLifecycleView,
     command: &AccountCommandView,
 ) -> bool {
-    match command.command_type.as_str() {
-        "DELETE_ACCOUNT" => {
-            row.summary.phase == "DELETING" || (row.local.is_none() && row.remote.is_some())
+    match command.command_type {
+        AccountCommandType::DeleteAccount => {
+            row.summary.phase == LifecycleSummaryPhase::Deleting
+                || (row.local.is_none() && row.remote.is_some())
         }
-        "ENSURE_DEPLOYED" => {
-            row.intent == "ACTIVE"
+        AccountCommandType::EnsureDeployed => {
+            row.intent == LifecycleRowIntent::Active
                 && !row
                     .local
                     .as_ref()
@@ -387,13 +402,13 @@ fn account_command_is_relevant(
                 && !account_deployment_is_current(row)
         }
         // Routing/profile intent belongs to the registration, not a local token revision.
-        "SYNC_CONFIGURATION" => row.remote.is_some(),
-        "TEE_ROLLOUT" => {
-            row.intent == "ACTIVE"
+        AccountCommandType::SyncConfiguration => row.remote.is_some(),
+        AccountCommandType::TeeRollout => {
+            row.intent == LifecycleRowIntent::Active
                 && row.maintenance_owner == PartnerAccountMaintenanceOwner::ThisClient
-                && (command.phase != "terminal" || !account_deployment_is_current(row))
+                && (command.phase != AccountCommandPhase::Terminal
+                    || !account_deployment_is_current(row))
         }
-        _ => false,
     }
 }
 
@@ -410,7 +425,7 @@ fn credential_projection(
     };
     PartnerAccountCredentialProjection {
         state,
-        kind: local.map(|value| value.credential_kind.clone()),
+        kind: local.map(|value| value.credential_kind),
         runtime_config_revision: local.map(|value| value.runtime_config_revision),
         runtime_config_revision_id: local.map(|value| value.runtime_config_revision_id.clone()),
         token_revision: local.map(|value| value.token_revision),
@@ -542,17 +557,18 @@ fn deployment_projection(
     local: Option<&OAuthAccountView>,
     remote: Option<&PartnerLlmAccountResponse>,
 ) -> PartnerAccountDeploymentProjection {
-    let state = if local.is_some_and(|value| value.desired_intent == "LOCAL_ONLY") {
-        PartnerAccountDeploymentState::NotRequested
-    } else {
-        match remote {
-            Some(remote) => remote
-                .binding_status
-                .map(PartnerAccountDeploymentState::from)
-                .unwrap_or(PartnerAccountDeploymentState::Missing),
-            None => PartnerAccountDeploymentState::NotRequested,
-        }
-    };
+    let state =
+        if local.is_some_and(|value| value.desired_intent == LocalAccountIntent::LocalOnly) {
+            PartnerAccountDeploymentState::NotRequested
+        } else {
+            match remote {
+                Some(remote) => remote
+                    .binding_status
+                    .map(PartnerAccountDeploymentState::from)
+                    .unwrap_or(PartnerAccountDeploymentState::Missing),
+                None => PartnerAccountDeploymentState::NotRequested,
+            }
+        };
     PartnerAccountDeploymentProjection {
         state,
         binding_id: remote.and_then(|value| value.active_binding_id.clone()),
@@ -562,78 +578,89 @@ fn deployment_projection(
 }
 
 fn summary_projection(
-    intent: &str,
+    intent: LifecycleRowIntent,
     credential: &PartnerAccountCredentialProjection,
     registration: &PartnerAccountRegistrationProjection,
     deployment: &PartnerAccountDeploymentProjection,
     remote: Option<&PartnerLlmAccountResponse>,
     local_credential_relevant: bool,
     replacement_pending: bool,
-) -> PartnerClientResult<PartnerAccountLifecycleSummary> {
+) -> PartnerAccountLifecycleSummary {
     let remote_reason = remote.and_then(|value| value.serving.primary_reason.as_ref());
-    let remote_action = remote
-        .map(|value| {
-            let mut selected = None;
-            for reason in &value.serving.blockers {
-                let Some(evidence) = reason.evidence.as_ref() else {
-                    continue;
-                };
-                let recovery = recovery_wire_name(&evidence.recovery)?;
-                if recovery == "none" || (replacement_pending && recovery == "reauthorize") {
-                    continue;
-                }
-                if selected.is_none_or(|(_, current)| {
-                    recovery_priority(recovery) < recovery_priority(current)
-                }) {
-                    selected = Some((reason, recovery));
-                }
+    let remote_action = remote.and_then(|value| {
+        let mut selected = None;
+        for reason in &value.serving.blockers {
+            let Some(evidence) = reason.evidence.as_ref() else {
+                continue;
+            };
+            let recovery = evidence.recovery.to_account_recovery();
+            if recovery == AccountRecovery::None
+                || (replacement_pending && recovery == AccountRecovery::Reauthorize)
+            {
+                continue;
             }
-            Ok::<_, PartnerClientError>(selected)
-        })
-        .transpose()?
-        .flatten();
+            if selected
+                .is_none_or(|(_, current)| recovery_priority(recovery) < recovery_priority(current))
+            {
+                selected = Some((reason, recovery));
+            }
+        }
+        selected
+    });
     let remote_recovery = remote_action
         .map(|(_, recovery)| recovery)
-        .unwrap_or("none");
-    let deleting = intent == "DELETE_REQUESTED"
+        .unwrap_or(AccountRecovery::None);
+    let deleting = intent == LifecycleRowIntent::DeleteRequested
         || matches!(
             registration.state,
             PartnerAccountRegistrationState::DeletePending
                 | PartnerAccountRegistrationState::Deleted
         );
     let recovery = if deleting {
-        "none"
+        AccountRecovery::None
     } else if local_credential_relevant
         && credential.state == PartnerAccountCredentialState::ReauthorizationRequired
     {
-        "reauthorize"
+        AccountRecovery::Reauthorize
     } else {
         remote_recovery
     };
     let user_action_required = user_action_recovery(recovery);
-    let (phase, code) = if intent == "LOCAL_ONLY" {
-        ("LOCAL_ONLY", "PARTNER_ACCOUNT_LOCAL_ONLY")
+    let (phase, code) = if intent == LifecycleRowIntent::LocalOnly {
+        (LifecycleSummaryPhase::LocalOnly, "PARTNER_ACCOUNT_LOCAL_ONLY")
     } else if deleting {
-        ("DELETING", "PARTNER_ACCOUNT_DELETING")
+        (LifecycleSummaryPhase::Deleting, "PARTNER_ACCOUNT_DELETING")
     } else if user_action_required {
-        ("ACTION_REQUIRED", "PARTNER_ACCOUNT_USER_ACTION_REQUIRED")
+        (
+            LifecycleSummaryPhase::ActionRequired,
+            "PARTNER_ACCOUNT_USER_ACTION_REQUIRED",
+        )
     } else if registration.state == PartnerAccountRegistrationState::Unregistered
         || deployment.state != PartnerAccountDeploymentState::Loaded
     {
-        ("PENDING", "PARTNER_ACCOUNT_DEPLOYMENT_PENDING")
+        (
+            LifecycleSummaryPhase::Pending,
+            "PARTNER_ACCOUNT_DEPLOYMENT_PENDING",
+        )
     } else if remote
         .is_some_and(|value| value.serving.state == PartnerLlmAccountServingState::Ready)
     {
-        ("READY", "PARTNER_ACCOUNT_READY")
+        (LifecycleSummaryPhase::Ready, "PARTNER_ACCOUNT_READY")
     } else if remote
         .is_some_and(|value| value.serving.state == PartnerLlmAccountServingState::Blocked)
     {
-        ("BLOCKED", "PARTNER_ACCOUNT_SERVING_BLOCKED")
+        (
+            LifecycleSummaryPhase::Blocked,
+            "PARTNER_ACCOUNT_SERVING_BLOCKED",
+        )
     } else {
-        ("PENDING", "PARTNER_ACCOUNT_SERVING_PENDING")
+        (
+            LifecycleSummaryPhase::Pending,
+            "PARTNER_ACCOUNT_SERVING_PENDING",
+        )
     };
-    Ok(PartnerAccountLifecycleSummary {
-        phase: phase.to_string(),
+    PartnerAccountLifecycleSummary {
+        phase,
         code: code.to_string(),
         message: remote_action
             .map(|(reason, _)| reason)
@@ -644,25 +671,26 @@ fn summary_projection(
                     .as_ref()
                     .and_then(|evidence| evidence.message.clone())
             }),
-        recovery: recovery.to_string(),
+        recovery,
         user_action_required,
-    })
+    }
 }
 
 fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
     let running_command = row
         .account_command
         .as_ref()
-        .is_some_and(|command| command.phase == "running");
-    let deleting = row.intent == "DELETE_REQUESTED"
-        || row.summary.phase == "DELETING"
+        .is_some_and(|command| command.phase == AccountCommandPhase::Running);
+    let deleting = row.intent == LifecycleRowIntent::DeleteRequested
+        || row.summary.phase == LifecycleSummaryPhase::Deleting
         || matches!(
             row.registration.state,
             PartnerAccountRegistrationState::DeletePending
                 | PartnerAccountRegistrationState::Deleted
         );
     let failed_delete = row.account_command.as_ref().is_some_and(|command| {
-        command.command_type == "DELETE_ACCOUNT" && command.phase == "terminal"
+        command.command_type == AccountCommandType::DeleteAccount
+            && command.phase == AccountCommandPhase::Terminal
     });
     let has_local = row.local.is_some();
     let has_remote = row.remote.is_some();
@@ -672,11 +700,14 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
         .is_none_or(|remote| remote.worker_deployment_enabled);
     let upload_busy = row.account_command.as_ref().is_some_and(|command| {
         matches!(
-            command.command_type.as_str(),
-            "ENSURE_DEPLOYED" | "TEE_ROLLOUT"
-        ) && matches!(command.phase.as_str(), "queued" | "running")
+            command.command_type,
+            AccountCommandType::EnsureDeployed | AccountCommandType::TeeRollout
+        ) && matches!(
+            command.phase,
+            AccountCommandPhase::Queued | AccountCommandPhase::Running
+        )
     });
-    let uploadable_deployment = row.intent == "ACTIVE"
+    let uploadable_deployment = row.intent == LifecycleRowIntent::Active
         && matches!(
             row.registration.state,
             PartnerAccountRegistrationState::Active | PartnerAccountRegistrationState::Unregistered
@@ -688,7 +719,7 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
             || row
                 .account_command
                 .as_ref()
-                .is_some_and(|command| command.command_type == "TEE_ROLLOUT"));
+                .is_some_and(|command| command.command_type == AccountCommandType::TeeRollout));
     let can_upload = !deleting
         && !upload_busy
         && row.local.as_ref().is_some_and(|local| {
@@ -704,13 +735,14 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
                     .remote
                     .as_ref()
                     .is_none_or(|remote| !local_target_is_superseded(local, remote))
-                && ((row.intent == "LOCAL_ONLY" && !has_remote) || uploadable_deployment);
+                && ((row.intent == LifecycleRowIntent::LocalOnly && !has_remote)
+                    || uploadable_deployment);
             staged_takeover || local_candidate
         });
     let byok_account = row
         .remote
         .as_ref()
-        .is_some_and(|account| account.account_purpose == "BYOK");
+        .is_some_and(|account| account.account_purpose == AccountPurpose::Byok);
     let loaded_online = has_remote
         && (byok_account || row.maintenance_owner == PartnerAccountMaintenanceOwner::ThisClient)
         && row.remote.as_ref().is_some_and(|remote| {
@@ -720,13 +752,9 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
     let standard_account = row
         .remote
         .as_ref()
-        .map(|account| account.account_purpose.as_str())
-        .or_else(|| {
-            row.local
-                .as_ref()
-                .map(|account| account.account_purpose.as_str())
-        })
-        != Some("MODERATION");
+        .map(|account| account.account_purpose)
+        .or_else(|| row.local.as_ref().map(|account| account.account_purpose))
+        != Some(AccountPurpose::Moderation);
 
     row.actions = PartnerAccountActions {
         refresh_token: has_local
@@ -737,10 +765,19 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
                 && row.authorization.state == PartnerAccountAuthorizationState::Refreshing)
             && row.maintenance_owner == PartnerAccountMaintenanceOwner::ThisClient
             && row.local.as_ref().is_some_and(|local| {
+                let auth_mode = local
+                    .auth_mode
+                    .as_deref()
+                    .and_then(PartnerCredentialAuthMode::from_wire_name);
                 local.refresh_owner == primerouter_trust::PartnerCredentialRefreshOwner::Worker
                     && matches!(
-                        local.auth_mode.as_deref(),
-                        Some("codex" | "claudeOAuth" | "antigravity_oauth" | "kiroCpaOAuth")
+                        auth_mode,
+                        Some(
+                            PartnerCredentialAuthMode::Codex
+                                | PartnerCredentialAuthMode::ClaudeOAuth
+                                | PartnerCredentialAuthMode::AntigravityOAuth
+                                | PartnerCredentialAuthMode::KiroCpaOAuth
+                        )
                     )
                     && local.refresh_token_present
                     && row
@@ -776,8 +813,12 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
             && !deleting
             && row.remote.as_ref().is_some_and(|account| {
                 matches!(
-                    account.credential_auth_mode.to_ascii_lowercase().as_str(),
-                    "codex" | "codexpat" | "claudeoauth" | "antigravity_oauth" | "kirocpaoauth"
+                    account.credential_auth_mode,
+                    PartnerCredentialAuthMode::Codex
+                        | PartnerCredentialAuthMode::CodexPat
+                        | PartnerCredentialAuthMode::ClaudeOAuth
+                        | PartnerCredentialAuthMode::AntigravityOAuth
+                        | PartnerCredentialAuthMode::KiroCpaOAuth
                 )
             }),
         view_model_capabilities: has_remote,
@@ -786,39 +827,29 @@ fn refresh_account_actions(row: &mut PartnerLlmAccountLifecycleView) {
     };
 }
 
-fn recovery_wire_name(value: &str) -> PartnerClientResult<&'static str> {
+fn recovery_priority(value: AccountRecovery) -> u8 {
     match value {
-        "REAUTHORIZE" => Ok("reauthorize"),
-        "REFRESH_TOKEN" | "VERIFY_QUOTA" | "VERIFY_RATE_LIMIT" | "VERIFY_CONCURRENCY"
-        | "VERIFY_ROUTE" | "VERIFY_MODEL" | "VERIFY_OPERATION" => Ok("none"),
-        _ => Err(PartnerClientError::new(
-            crate::domain::error::PartnerClientApiStatus::RelayResponsePayloadInvalid,
-            format!("Relay returned unsupported account recovery {value}"),
-        )),
+        AccountRecovery::Reauthorize => 0,
+        AccountRecovery::ReplaceCredential => 1,
+        AccountRecovery::PartnerAuthentication => 2,
+        AccountRecovery::ClientUpdate => 3,
+        AccountRecovery::OperatorIntervention => 4,
+        AccountRecovery::RuntimeSession | AccountRecovery::WorkerOnline => 5,
+        AccountRecovery::PolicyChange => 6,
+        AccountRecovery::None
+        | AccountRecovery::Timer
+        | AccountRecovery::RelayReconciliation => 7,
     }
 }
 
-fn recovery_priority(value: &str) -> u8 {
-    match value {
-        "reauthorize" => 0,
-        "replaceCredential" => 1,
-        "partnerAuthentication" => 2,
-        "clientUpdate" => 3,
-        "operatorIntervention" => 4,
-        "runtimeSession" | "workerOnline" => 5,
-        "policyChange" => 6,
-        _ => 7,
-    }
-}
-
-fn user_action_recovery(value: &str) -> bool {
+fn user_action_recovery(value: AccountRecovery) -> bool {
     matches!(
         value,
-        "partnerAuthentication"
-            | "reauthorize"
-            | "replaceCredential"
-            | "clientUpdate"
-            | "operatorIntervention"
+        AccountRecovery::PartnerAuthentication
+            | AccountRecovery::Reauthorize
+            | AccountRecovery::ReplaceCredential
+            | AccountRecovery::ClientUpdate
+            | AccountRecovery::OperatorIntervention
     )
 }
 
@@ -839,7 +870,7 @@ pub fn binding_needs_upload(
     local: &OAuthAccountView,
     remote: &PartnerLlmAccountResponse,
 ) -> bool {
-    if local.desired_intent != "ACTIVE"
+    if local.desired_intent != LocalAccountIntent::Active
         || !remote.worker_deployment_enabled
         || remote.registration_status != PartnerAccountRegistrationState::Active
         || !remote
@@ -869,7 +900,7 @@ fn deployment_target_matches(
     remote: Option<&PartnerLlmAccountResponse>,
 ) -> bool {
     match (local, remote) {
-        (Some(local), Some(remote)) if local.account_purpose == "MODERATION" => local
+        (Some(local), Some(remote)) if local.account_purpose == AccountPurpose::Moderation => local
             .target_worker_name
             .as_deref()
             .is_some_and(|target| Some(target) == remote.worker_name.as_deref()),
@@ -881,37 +912,36 @@ fn account_command_display_priority(
     row: &PartnerLlmAccountLifecycleView,
     command: &AccountCommandView,
 ) -> (u8, u8, u64) {
-    let type_priority = if row.summary.phase == "DELETING" {
-        match command.command_type.as_str() {
-            "DELETE_ACCOUNT" => 0,
-            "ENSURE_DEPLOYED" => 1,
-            "SYNC_CONFIGURATION" => 2,
-            "TEE_ROLLOUT" => 3,
-            _ => 4,
+    let type_priority = if row.summary.phase == LifecycleSummaryPhase::Deleting {
+        match command.command_type {
+            AccountCommandType::DeleteAccount => 0,
+            AccountCommandType::EnsureDeployed => 1,
+            AccountCommandType::SyncConfiguration => 2,
+            AccountCommandType::TeeRollout => 3,
         }
     } else if !account_deployment_is_current(row) {
-        match command.command_type.as_str() {
-            "ENSURE_DEPLOYED" => 0,
-            "SYNC_CONFIGURATION" => 1,
-            "TEE_ROLLOUT" => 2,
-            "DELETE_ACCOUNT" => 3,
-            _ => 4,
+        match command.command_type {
+            AccountCommandType::EnsureDeployed => 0,
+            AccountCommandType::SyncConfiguration => 1,
+            AccountCommandType::TeeRollout => 2,
+            AccountCommandType::DeleteAccount => 3,
         }
     } else {
-        match command.command_type.as_str() {
-            "SYNC_CONFIGURATION" => 0,
-            "TEE_ROLLOUT" => 1,
-            "ENSURE_DEPLOYED" => 2,
-            "DELETE_ACCOUNT" => 3,
-            _ => 4,
+        match command.command_type {
+            AccountCommandType::SyncConfiguration => 0,
+            AccountCommandType::TeeRollout => 1,
+            AccountCommandType::EnsureDeployed => 2,
+            AccountCommandType::DeleteAccount => 3,
         }
     };
-    let phase_priority = match command.phase.as_str() {
-        "terminal" => 0,
-        "waiting" => 1,
-        "running" => 2,
-        "queued" => 3,
-        _ => 4,
+    let phase_priority = match command.phase {
+        AccountCommandPhase::Terminal => 0,
+        AccountCommandPhase::Waiting => 1,
+        AccountCommandPhase::Running => 2,
+        AccountCommandPhase::Queued => 3,
+        AccountCommandPhase::Succeeded
+        | AccountCommandPhase::Superseded
+        | AccountCommandPhase::Cancelled => 4,
     };
     (type_priority, phase_priority, u64::MAX - command.created_at)
 }

@@ -17,8 +17,10 @@ use crate::domain::credential_key::{
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError};
 use crate::domain::local_login::{LocalLoginAccountSource, LocalLoginProvider};
 use crate::domain::oauth_account::{
-    CredentialImportRecovery, OAuthAccountView, StoredOAuthAccount,
+    CredentialImportRecovery, LocalAccountIntent, OAuthAccountView, RuntimeConfigRevisionAction,
+    StoredOAuthAccount,
 };
+use primerouter_core::account::{AccountPurpose, PartnerAccountKeyType};
 use crate::domain::partner_context::PartnerClientContext;
 use crate::domain::partner_llm_account::{
     PartnerAccountRegistrationState, PartnerCredentialBindingStatus, PartnerLlmAccountResponse,
@@ -338,7 +340,7 @@ impl OAuthAccountStore {
             )
             .await?
             .ok_or_else(|| invalid_data("credential refresh result account is missing"))?;
-            if current.desired_intent == "DELETE_REQUESTED" {
+            if current.desired_intent == LocalAccountIntent::DeleteRequested {
                 return Err(invalid_data(
                     "credential refresh result targets an account pending deletion",
                 ));
@@ -450,7 +452,7 @@ impl OAuthAccountStore {
                 else {
                     continue;
                 };
-                if current.desired_intent != "ACTIVE"
+                if current.desired_intent != LocalAccountIntent::Active
                     || current.runtime_config_revision != runtime_config_revision
                 {
                     continue;
@@ -499,7 +501,7 @@ impl OAuthAccountStore {
             )
             .await?
             .ok_or_else(|| io::Error::other("bootstrap refresh result account is missing"))?;
-            if current.desired_intent != "ACTIVE"
+            if current.desired_intent != LocalAccountIntent::Active
                 || current.runtime_config_revision != payload.runtime_config_revision
                 || current.runtime_config_revision_id != expected_runtime_config_revision_id
                 || current.token_revision != payload.token_revision
@@ -584,7 +586,7 @@ impl OAuthAccountStore {
             )
             .await?
             .ok_or_else(|| io::Error::other("TEE rollout refresh account is missing"))?;
-            if current.desired_intent != "ACTIVE"
+            if current.desired_intent != LocalAccountIntent::Active
                 || current.runtime_config_revision != payload.runtime_config_revision
                 || current.runtime_config_revision_id != expected_runtime_config_revision_id
                 || current.token_revision != payload.token_revision
@@ -778,7 +780,7 @@ impl OAuthAccountStore {
             }
             if existing
                 .as_ref()
-                .is_some_and(|account| account.desired_intent == "DELETE_REQUESTED")
+                .is_some_and(|account| account.desired_intent == LocalAccountIntent::DeleteRequested)
             {
                 return Err(invalid_input("account deletion is pending"));
             }
@@ -847,13 +849,13 @@ impl OAuthAccountStore {
                 account_key: account_key.clone(),
                 desired_intent: existing
                     .as_ref()
-                    .map(|account| account.desired_intent.clone())
-                    .unwrap_or_else(|| "LOCAL_ONLY".to_string()),
+                    .map(|account| account.desired_intent)
+                    .unwrap_or(LocalAccountIntent::LocalOnly),
                 llm_provider_code: provider,
                 account_purpose: if request.moderation {
-                    "MODERATION".to_string()
+                    AccountPurpose::Moderation
                 } else {
-                    "STANDARD".to_string()
+                    AccountPurpose::Standard
                 },
                 moderation_model: None,
                 target_worker_name: if request.moderation {
@@ -1049,15 +1051,15 @@ impl OAuthAccountStore {
             runtime_config_revision,
             expected_runtime_config_revision_id,
             move |account| {
-                if account.desired_intent != "ACTIVE" {
+                if account.desired_intent != LocalAccountIntent::Active {
                     return Err(stale_upload_error());
                 }
                 account.credential_registration_id = Some(credential_registration_id);
                 account.active_binding_id = Some(binding_id);
                 account.attested_worker_generation = Some(attested_worker_generation);
                 account.deployment_accepted = false;
-                if account.runtime_config_revision_action != "takeover" {
-                    account.runtime_config_revision_action = "restore".to_string();
+                if account.runtime_config_revision_action != RuntimeConfigRevisionAction::Takeover {
+                    account.runtime_config_revision_action = RuntimeConfigRevisionAction::Restore;
                 }
                 account.updated_at_unix = now_unix;
                 Ok(())
@@ -1085,7 +1087,7 @@ impl OAuthAccountStore {
             runtime_config_revision,
             expected_runtime_config_revision_id,
             move |account| {
-                if account.desired_intent != "ACTIVE" {
+                if account.desired_intent != LocalAccountIntent::Active {
                     return Err(stale_upload_error());
                 }
                 account.credential_registration_id = Some(credential_registration_id);
@@ -1093,7 +1095,7 @@ impl OAuthAccountStore {
                 account.attested_worker_generation = Some(attested_worker_generation);
                 account.deployment_accepted = true;
                 account.credential.initial_public_route_enabled = None;
-                account.runtime_config_revision_action = "restore".to_string();
+                account.runtime_config_revision_action = RuntimeConfigRevisionAction::Restore;
                 account.updated_at_unix = now_unix;
                 Ok(())
             },
@@ -1151,12 +1153,14 @@ impl OAuthAccountStore {
                     } => {
                         account.credential_registration_id = Some(credential_registration_id);
                         account.runtime_config_revision = recovered_revision;
-                        account.runtime_config_revision_action = "rotate".to_string();
+                        account.runtime_config_revision_action =
+                            RuntimeConfigRevisionAction::Rotate;
                     }
                     CredentialImportRecovery::RecreateRegistration => {
                         account.credential_registration_id = None;
                         account.runtime_config_revision = 1;
-                        account.runtime_config_revision_action = "register".to_string();
+                        account.runtime_config_revision_action =
+                            RuntimeConfigRevisionAction::Register;
                     }
                     CredentialImportRecovery::Preserve
                     | CredentialImportRecovery::TakeoverRemote { .. }
@@ -1304,8 +1308,8 @@ async fn persist_account(
     .bind(account.account_id.as_deref())
     .bind(account.email.as_deref())
     .bind(&display_name)
-    .bind(&account.desired_intent)
-    .bind(&account.account_purpose)
+    .bind(account.desired_intent.as_str())
+    .bind(account.account_purpose.as_str())
     .bind(account.moderation_model.as_deref())
     .bind(account.target_worker_name.as_deref())
     .bind(&allowed_domains_json)
@@ -1336,8 +1340,8 @@ async fn persist_account(
         .bind(account.account_id.as_deref())
         .bind(account.email.as_deref())
         .bind(&display_name)
-        .bind(&account.desired_intent)
-        .bind(&account.account_purpose)
+        .bind(account.desired_intent.as_str())
+        .bind(account.account_purpose.as_str())
         .bind(account.moderation_model.as_deref())
         .bind(account.target_worker_name.as_deref())
         .bind(&allowed_domains_json)
@@ -1376,7 +1380,7 @@ async fn persist_account(
     let token_revision = to_i64(account.token_revision)?;
     let expires_at = to_i64(account.access_token_expires_at_unix)?;
     let last_refresh = optional_i64(account.last_refresh_unix)?;
-    let revision_action = validated_revision_action(&account.runtime_config_revision_action)?;
+    let revision_action = account.runtime_config_revision_action.as_str();
     let credential_update = sqlx::query(
         "UPDATE local_account_credential SET
            credential_json = ?, credential_type = ?, auth_mode = ?, credential_identity = ?,
@@ -1389,7 +1393,7 @@ async fn persist_account(
     .bind(credential_type)
     .bind(account.credential.auth_mode.as_deref())
     .bind(&account.credential_identity)
-    .bind(&account.credential_identity_type)
+    .bind(account.credential_identity_type.as_str())
     .bind(&account.secret_fingerprint)
     .bind(revision)
     .bind(token_revision)
@@ -1419,7 +1423,7 @@ async fn persist_account(
         .bind(credential_type)
         .bind(account.credential.auth_mode.as_deref())
         .bind(&account.credential_identity)
-        .bind(&account.credential_identity_type)
+        .bind(account.credential_identity_type.as_str())
         .bind(&account.secret_fingerprint)
         .bind(revision)
         .bind(token_revision)
@@ -1647,14 +1651,24 @@ fn decode_account(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<Store
     let account_id = optional_string_named(&row, "provider_account_id")?;
     let email = optional_string_named(&row, "email")?;
     let display_name = string_named(&row, "display_name")?;
-    let desired_intent = string_named(&row, "desired_intent")?;
+    let desired_intent_raw = string_named(&row, "desired_intent")?;
+    let desired_intent = LocalAccountIntent::parse(&desired_intent_raw)
+        .ok_or_else(|| invalid_data("stored account desired_intent is invalid"))?;
     let auth_mode = optional_string_named(&row, "auth_mode")?;
     let expires_at = non_negative_named(&row, "access_token_expires_at")?;
     let registration_id = optional_string_named(&row, "credential_registration_id")?;
     let revision = non_negative_named(&row, "runtime_config_revision")?;
     let binding_id = optional_string_named(&row, "binding_id")?;
     let accepted_revision = optional_non_negative_named(&row, "accepted_runtime_config_revision")?;
-    let account_purpose = string_named(&row, "account_purpose")?;
+    let account_purpose_raw = string_named(&row, "account_purpose")?;
+    let account_purpose = AccountPurpose::parse(&account_purpose_raw)
+        .ok_or_else(|| invalid_data("stored account purpose is invalid"))?;
+    let revision_action_raw = string_named(&row, "revision_action")?;
+    let runtime_config_revision_action = RuntimeConfigRevisionAction::parse(&revision_action_raw)
+        .ok_or_else(|| invalid_data("stored credential revision action is invalid"))?;
+    let credential_identity_type_raw = string_named(&row, "credential_identity_type")?;
+    let credential_identity_type = PartnerAccountKeyType::parse(&credential_identity_type_raw)
+        .ok_or_else(|| invalid_data("stored credential identity type is invalid"))?;
     let allowed_upstream_domains = crate::domain::allowed_domains::parse_stored_domains_json(
         optional_text_column_named(&row, "allowed_upstream_domains_json", driver)?.as_deref(),
     );
@@ -1667,7 +1681,7 @@ fn decode_account(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<Store
         account_key,
         desired_intent,
         llm_provider_code: llm_provider_code.clone(),
-        account_purpose: account_purpose.clone(),
+        account_purpose,
         moderation_model: optional_string_named(&row, "moderation_model")?,
         target_worker_name: optional_string_named(&row, "target_worker_name")?,
         channel_code: channel_code.clone(),
@@ -1678,7 +1692,7 @@ fn decode_account(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<Store
             local_installation: secret.local_installation,
             egress_source: secret.egress_source,
             refresh_owner: secret.refresh_owner,
-            moderation: account_purpose == "MODERATION",
+            moderation: account_purpose == AccountPurpose::Moderation,
             llm_provider_code: Some(llm_provider_code),
             channel_id,
             channel_code,
@@ -1713,9 +1727,9 @@ fn decode_account(row: AnyRow, driver: PartnerStorageDriver) -> io::Result<Store
         runtime_config_revision: revision,
         token_revision: non_negative_named(&row, "credential_token_revision")?,
         runtime_config_revision_id: string_named(&row, "runtime_config_revision_id")?,
-        runtime_config_revision_action: string_named(&row, "revision_action")?,
+        runtime_config_revision_action,
         credential_identity: string_named(&row, "credential_identity")?,
-        credential_identity_type: string_named(&row, "credential_identity_type")?,
+        credential_identity_type,
         secret_fingerprint: string_named(&row, "secret_fingerprint")?,
         active_binding_id: binding_id,
         attested_worker_generation: optional_non_negative_named(
@@ -1876,7 +1890,7 @@ struct CredentialImportState {
     credential_registration_id: Option<String>,
     runtime_config_revision: u64,
     runtime_config_revision_id: String,
-    runtime_config_revision_action: String,
+    runtime_config_revision_action: RuntimeConfigRevisionAction,
     revision_changed: bool,
 }
 
@@ -1916,7 +1930,7 @@ fn credential_import_state(
                     .checked_add(1)
                     .ok_or_else(|| invalid_input("runtime revision overflow"))?,
                 runtime_config_revision_id: Uuid::now_v7().to_string(),
-                runtime_config_revision_action: "takeover".into(),
+                runtime_config_revision_action: RuntimeConfigRevisionAction::Takeover,
                 revision_changed: true,
             })
         }
@@ -1928,7 +1942,7 @@ fn credential_import_state(
                 credential_registration_id: None,
                 runtime_config_revision: 1,
                 runtime_config_revision_id: Uuid::now_v7().to_string(),
-                runtime_config_revision_action: "register".to_string(),
+                runtime_config_revision_action: RuntimeConfigRevisionAction::Register,
                 revision_changed: true,
             })
         }
@@ -1956,7 +1970,7 @@ fn credential_import_state(
                         invalid_input("remote runtime config revision cannot be incremented")
                     })?,
                 runtime_config_revision_id: Uuid::now_v7().to_string(),
-                runtime_config_revision_action: "rotate".to_string(),
+                runtime_config_revision_action: RuntimeConfigRevisionAction::Rotate,
                 revision_changed: true,
             })
         }
@@ -1967,7 +1981,8 @@ fn credential_import_state(
                 let registration_state_changed =
                     !same_runtime_config(&existing.credential, request)
                         || existing.runtime_config_revision != 1
-                        || existing.runtime_config_revision_action != "register"
+                        || existing.runtime_config_revision_action
+                            != RuntimeConfigRevisionAction::Register
                         || existing.runtime_config_revision_id.trim().is_empty();
                 return Ok(CredentialImportState {
                     credential_registration_id: None,
@@ -1977,7 +1992,7 @@ fn credential_import_state(
                     } else {
                         existing.runtime_config_revision_id.clone()
                     },
-                    runtime_config_revision_action: "register".to_string(),
+                    runtime_config_revision_action: RuntimeConfigRevisionAction::Register,
                     revision_changed: registration_state_changed,
                 });
             }
@@ -1995,11 +2010,11 @@ fn credential_import_state(
                     _ => Uuid::now_v7().to_string(),
                 },
                 runtime_config_revision_action: if existing.is_some() && revision_changed {
-                    "rotate".to_string()
+                    RuntimeConfigRevisionAction::Rotate
                 } else if let Some(existing) = existing {
-                    existing.runtime_config_revision_action.clone()
+                    existing.runtime_config_revision_action
                 } else {
-                    "register".to_string()
+                    RuntimeConfigRevisionAction::Register
                 },
                 revision_changed,
             })
@@ -2036,13 +2051,6 @@ fn non_empty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
-fn validated_revision_action(value: &str) -> io::Result<&str> {
-    match value.trim() {
-        "register" | "rotate" | "takeover" | "egress_change" | "restore" => Ok(value.trim()),
-        _ => Err(invalid_data("stored credential revision action is invalid")),
-    }
-}
-
 fn validate_account_metadata(account: &StoredOAuthAccount) -> io::Result<()> {
     if account.runtime_config_revision == 0 || account.token_revision == 0 {
         return Err(invalid_data("stored credential revisions must be positive"));
@@ -2051,7 +2059,6 @@ fn validate_account_metadata(account: &StoredOAuthAccount) -> io::Result<()> {
         account.local_account_id.as_str(),
         account.runtime_config_revision_id.as_str(),
         account.credential_identity.as_str(),
-        account.credential_identity_type.as_str(),
         account.secret_fingerprint.as_str(),
     ]
     .iter()
@@ -2061,10 +2068,12 @@ fn validate_account_metadata(account: &StoredOAuthAccount) -> io::Result<()> {
             "stored credential identity metadata is incomplete",
         ));
     }
-    if !matches!(account.account_purpose.as_str(), "STANDARD" | "MODERATION") {
+    if !matches!(
+        account.account_purpose,
+        AccountPurpose::Standard | AccountPurpose::Moderation
+    ) {
         return Err(invalid_data("stored account purpose is invalid"));
     }
-    validated_revision_action(&account.runtime_config_revision_action)?;
     Ok(())
 }
 
@@ -2197,13 +2206,14 @@ impl StoredOAuthAccount {
         Ok(OAuthAccountView {
             egress_source: self.credential.egress_source,
             local_login: None,
-            takeover_pending: self.runtime_config_revision_action == "takeover",
+            takeover_pending: self.runtime_config_revision_action
+                == RuntimeConfigRevisionAction::Takeover,
             refresh_owner: self.credential.refresh_owner,
             local_account_id: self.local_account_id.clone(),
             account_key: self.account_key.clone(),
-            desired_intent: self.desired_intent.clone(),
+            desired_intent: self.desired_intent,
             llm_provider_code: self.llm_provider_code.clone(),
-            account_purpose: self.account_purpose.clone(),
+            account_purpose: self.account_purpose,
             moderation_model: self.moderation_model.clone(),
             target_worker_name: self.target_worker_name.clone(),
             channel_code: self.channel_code.clone(),
@@ -2211,11 +2221,7 @@ impl StoredOAuthAccount {
             label: self.credential.label.clone(),
             email: self.email.clone(),
             account_id: self.account_id.clone(),
-            credential_kind: match kind {
-                CredentialKind::ApiKey => "apiKey",
-                CredentialKind::OAuthTokens => "oauthTokens",
-            }
-            .to_string(),
+            credential_kind: kind,
             credential_hint: credential_display_hint(&self.credential)
                 .map_err(partner_client_input_error)?,
             auth_mode: self.credential.auth_mode.clone(),
@@ -2231,7 +2237,7 @@ impl StoredOAuthAccount {
             runtime_config_revision_id: self.runtime_config_revision_id.clone(),
             token_revision: self.token_revision,
             credential_identity: self.credential_identity.clone(),
-            credential_identity_type: self.credential_identity_type.clone(),
+            credential_identity_type: self.credential_identity_type,
             proxy: self.credential.proxy.clone(),
             allowed_upstream_domains: self.allowed_upstream_domains.clone(),
             allowed_upstream_domains_exact: self.allowed_upstream_domains_exact,

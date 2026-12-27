@@ -155,7 +155,7 @@ pub(super) async fn report_realtime_upstream_status_signal(
                 failure: Some(report_failure),
                 quota_windows,
                 quota_windows_authoritative: false,
-                success_scope: SUCCESS_SCOPE_FULL,
+                success_scope: AccountSuccessScope::Full,
                 access_token_expires_at_unix: None,
                 credential_registration_id: report_credential_registration_id,
                 binding_id: report_binding_id,

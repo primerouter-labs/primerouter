@@ -121,7 +121,7 @@ pub fn exchange_openai_codex_code(
         refresh_token: token.refresh_token,
         id_token: token.id_token,
         account_id: Some(account_id),
-        auth_mode: "codex".to_string(),
+        auth_mode: primerouter_trust::PartnerCredentialAuthMode::Codex,
         cpa_provider: None,
         cpa_auth_json: None,
         organization_id: None,

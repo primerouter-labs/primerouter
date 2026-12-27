@@ -1,4 +1,5 @@
 import type { ClientLocalKeyImageSpecOption, ClientRouteInformation, LocalKeyRouteScope, ModelEffortVariant, PriceSummary } from "../../shared/api/types";
+import { ROUTE_SCOPE_TYPE, ROUTE_SELECTION_MODE } from "../../shared/constants/domain";
 import { normalizeDomainList, presetDomainsForProvider } from "../../shared/lib/outbound-domains";
 
 export type Ratio = string | number | null;
@@ -262,7 +263,7 @@ export function routesFor(data: EditorData): Route[] {
       (item.plan?.planId ?? null) === (privateOffer.planId ?? null));
     if (!route) return [];
     const scope: LocalKeyRouteScope = {
-      ...route.scope, scopeType: "PRIVATE_SPACE", privateSpaceId: room.privateSpaceId, privateSpaceCode: room.spaceCode,
+      ...route.scope, scopeType: ROUTE_SCOPE_TYPE.PRIVATE_SPACE, privateSpaceId: room.privateSpaceId, privateSpaceCode: room.spaceCode,
     };
     return [{
       ...route, id: scopeKey(scope), scope, room, privateOffer, reference: undefined,
@@ -378,6 +379,6 @@ export function routingUpdate(routes: Route[], draft: Draft, saved: Draft, polic
     if (!choice.enabled) return [];
     return [route.room ? { ...route.scope, allModelsAllowed: choice.all, models: models.map(model => model.model) } : route.scope];
   });
-  const selection = mode === "ORDERED" || scopes.some(scope => scope.scopeType === "PRIVATE_SPACE") ? scopes : [];
+  const selection = mode === ROUTE_SELECTION_MODE.ORDERED || scopes.some(scope => scope.scopeType === ROUTE_SCOPE_TYPE.PRIVATE_SPACE) ? scopes : [];
   return { channelPolicies: channelsChanged ? [...channels.values()] : undefined, routeSelection: { mode, scopes: selection } };
 }

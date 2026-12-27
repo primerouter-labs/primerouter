@@ -213,9 +213,9 @@ impl PartnerAuthenticationGateway for HttpPartnerAuthenticationGateway {
 pub(crate) fn account_projection(
     config: &PartnerClientContext,
     registration_id: &str,
-    purpose: &str,
+    purpose: primerouter_core::account::AccountPurpose,
 ) -> PartnerClientResult<PartnerLlmAccountResponse> {
-    if purpose == "BYOK" {
+    if purpose == primerouter_core::account::AccountPurpose::Byok {
         return super::byok::list_partner_byok_accounts(config, &Default::default())?
             .into_iter()
             .find(|account| account.credential_registration_id == registration_id)
@@ -226,7 +226,7 @@ pub(crate) fn account_projection(
                 )
             });
     }
-    let path = if purpose == "MODERATION" {
+    let path = if purpose == primerouter_core::account::AccountPurpose::Moderation {
         "/partner-moderation-accounts"
     } else {
         "/partner-llm-accounts"
@@ -253,7 +253,7 @@ pub(crate) fn account_projection(
 pub fn refresh_partner_llm_account_token(
     config: &PartnerClientContext,
     registration_id: &str,
-    purpose: &str,
+    purpose: primerouter_core::account::AccountPurpose,
 ) -> PartnerClientResult<()> {
     let path = purpose_scoped_account_path(config, registration_id, purpose, "token/refresh")?;
     let body = post_json_to_relay(
@@ -314,7 +314,7 @@ fn list_partner_llm_accounts_from_path(
 pub fn list_partner_llm_account_errors(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     query: PartnerLlmAccountErrorEventQuery,
 ) -> PartnerClientResult<PartnerLlmAccountErrorEventPage> {
     let credential_registration_id = required_registration_id(credential_registration_id)?;
@@ -334,7 +334,7 @@ pub fn list_partner_llm_account_error_history(
 
 fn list_partner_llm_account_error_events(
     config: &PartnerClientContext,
-    credential_registration: Option<(&str, &str)>,
+    credential_registration: Option<(&str, primerouter_core::account::AccountPurpose)>,
     query: PartnerLlmAccountErrorEventQuery,
 ) -> PartnerClientResult<PartnerLlmAccountErrorEventPage> {
     let query = query.normalize()?;
@@ -460,7 +460,7 @@ pub fn update_partner_llm_account_routing(
             let path = purpose_scoped_account_path(
                 config,
                 credential_registration_id,
-                "BYOK",
+                primerouter_core::account::AccountPurpose::Byok,
                 if enabled { "enable" } else { "disable" },
             )?;
             let body = post_json_to_relay(
@@ -470,7 +470,11 @@ pub fn update_partner_llm_account_routing(
             )?;
             return decode_api_response(&body, "update organization account routing");
         }
-        return account_projection(config, credential_registration_id, "BYOK");
+        return account_projection(
+            config,
+            credential_registration_id,
+            primerouter_core::account::AccountPurpose::Byok,
+        );
     }
     let url = format!(
         "{}/partner-llm-accounts/{}/routing",
@@ -512,7 +516,7 @@ pub fn update_partner_llm_account_private_spaces(
 pub fn update_partner_llm_account_profile(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     account_display_name: &str,
 ) -> PartnerClientResult<()> {
     let credential_registration_id = credential_registration_id.trim();
@@ -529,24 +533,21 @@ pub fn update_partner_llm_account_profile(
             "account display name is required",
         ));
     }
-    let path = match account_purpose.trim() {
-        "STANDARD" => format!(
+    let path = match account_purpose {
+        primerouter_core::account::AccountPurpose::Standard => format!(
             "/partner-llm-accounts/{}/profile",
             path_encode(credential_registration_id)
         ),
-        "MODERATION" => format!(
+        primerouter_core::account::AccountPurpose::Moderation => format!(
             "/partner-moderation-accounts/{}/profile",
             path_encode(credential_registration_id)
         ),
-        "BYOK" => {
-            purpose_scoped_account_path(config, credential_registration_id, "BYOK", "profile")?
-        }
-        _ => {
-            return Err(PartnerClientError::new(
-                PartnerClientApiStatus::AccountPurposeInvalid,
-                "account purpose must be STANDARD, MODERATION or BYOK",
-            ));
-        }
+        primerouter_core::account::AccountPurpose::Byok => purpose_scoped_account_path(
+            config,
+            credential_registration_id,
+            primerouter_core::account::AccountPurpose::Byok,
+            "profile",
+        )?,
     };
     let url = format!("{}{path}", config.relay_service_url.trim_end_matches('/'));
     let request = serialize_relay_request(&UpdatePartnerLlmAccountProfileRequest {
@@ -560,7 +561,7 @@ pub fn update_partner_llm_account_profile(
 pub fn recheck_partner_llm_account(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     request_id: Option<&str>,
 ) -> PartnerClientResult<PartnerLlmAccountResponse> {
     post_partner_llm_account_lifecycle_action(
@@ -571,7 +572,7 @@ pub fn recheck_partner_llm_account(
             .map(|id| {
                 format!(
                     "{}?{}",
-                    if account_purpose == "BYOK" {
+                    if account_purpose == primerouter_core::account::AccountPurpose::Byok {
                         "refresh-models"
                     } else {
                         "recheck"
@@ -582,7 +583,7 @@ pub fn recheck_partner_llm_account(
                 )
             })
             .unwrap_or_else(|| {
-                if account_purpose == "BYOK" {
+                if account_purpose == primerouter_core::account::AccountPurpose::Byok {
                     "refresh-models".into()
                 } else {
                     "recheck".into()
@@ -595,7 +596,7 @@ pub fn recheck_partner_llm_account(
 pub fn partner_llm_account_connection_test_options(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
 ) -> PartnerClientResult<PartnerLlmAccountConnectionTestOptions> {
     let credential_registration_id = required_registration_id(credential_registration_id)?;
     let path = purpose_scoped_account_path(
@@ -612,7 +613,7 @@ pub fn partner_llm_account_connection_test_options(
 pub fn test_partner_llm_account_connection(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     request: &PartnerLlmAccountConnectionTestRequest,
 ) -> PartnerClientResult<PartnerLlmAccountConnectionTestResult> {
     let credential_registration_id = required_registration_id(credential_registration_id)?;
@@ -635,7 +636,7 @@ pub fn test_partner_llm_account_connection(
 pub fn stream_partner_llm_account_connection_test<FOpen, FEvent>(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     request: &PartnerLlmAccountConnectionTestRequest,
     on_open: FOpen,
     mut on_event: FEvent,
@@ -755,7 +756,7 @@ where
 pub fn refresh_partner_llm_account_usage(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
 ) -> PartnerClientResult<PartnerLlmAccountResponse> {
     post_partner_llm_account_lifecycle_action(
         config,
@@ -846,7 +847,7 @@ pub fn reset_account_benefits(
 fn post_partner_llm_account_lifecycle_action(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     action: &str,
     operation: &str,
 ) -> PartnerClientResult<PartnerLlmAccountResponse> {
@@ -869,26 +870,20 @@ fn post_partner_llm_account_lifecycle_action(
 fn purpose_scoped_account_path(
     config: &PartnerClientContext,
     credential_registration_id: &str,
-    account_purpose: &str,
+    account_purpose: primerouter_core::account::AccountPurpose,
     action: &str,
 ) -> PartnerClientResult<String> {
-    let prefix = match account_purpose.trim() {
-        "STANDARD" => "/partner-llm-accounts",
-        "MODERATION" => "/admin/moderation/accounts",
-        "BYOK" => "/partner-byok-accounts",
-        _ => {
-            return Err(PartnerClientError::new(
-                PartnerClientApiStatus::AccountPurposeInvalid,
-                "account purpose must be STANDARD, MODERATION or BYOK",
-            ));
-        }
+    let prefix = match account_purpose {
+        primerouter_core::account::AccountPurpose::Standard => "/partner-llm-accounts",
+        primerouter_core::account::AccountPurpose::Moderation => "/admin/moderation/accounts",
+        primerouter_core::account::AccountPurpose::Byok => "/partner-byok-accounts",
     };
     let mut path = format!(
         "{prefix}/{}/{}",
         path_encode(credential_registration_id),
         action
     );
-    if account_purpose == "BYOK" {
+    if account_purpose == primerouter_core::account::AccountPurpose::Byok {
         let org_id = config.org_id.as_deref().ok_or_else(|| {
             PartnerClientError::new(
                 PartnerClientApiStatus::AccountPurposeForbidden,

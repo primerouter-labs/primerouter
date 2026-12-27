@@ -1,18 +1,13 @@
 use std::collections::BTreeSet;
 
 use primerouter_trust::{CpaTrustPolicy, CpaTrustState, TeeProfilePolicy};
+pub(crate) use primerouter_trust::{
+    TeeTrustMode, TeeTrustProfileState, TrustReleaseHistoryKind, TrustReleaseStatus,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::domain::error::{PartnerClientError, PartnerClientResult};
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum TeeTrustMode {
-    #[default]
-    TrustRegistryAll,
-    ManualAllowlist,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -64,14 +59,6 @@ impl TeeTrustPolicy {
             TeeTrustProfileState::Untrusted
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum TeeTrustProfileState {
-    Trusted,
-    Blocked,
-    Untrusted,
 }
 
 #[derive(Debug, Clone)]
@@ -128,21 +115,17 @@ pub(crate) struct PartnerTrustReleaseHistoryQuery {
 }
 
 impl PartnerTrustReleaseHistoryQuery {
-    pub(crate) fn normalized_kind(&self) -> String {
-        let trimmed = self.kind.as_deref().map(str::trim).unwrap_or_default();
-        if trimmed.is_empty() {
-            "all".to_string()
-        } else {
-            trimmed.to_ascii_lowercase()
-        }
+    pub(crate) fn normalized_kind(&self) -> TrustReleaseHistoryKind {
+        self.kind
+            .as_deref()
+            .and_then(TrustReleaseHistoryKind::from_wire_name)
+            .unwrap_or(TrustReleaseHistoryKind::All)
     }
 
-    pub(crate) fn normalized_status(&self) -> Option<String> {
+    pub(crate) fn normalized_status(&self) -> Option<TrustReleaseStatus> {
         self.status
             .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(|value| value.to_ascii_uppercase())
+            .and_then(TrustReleaseStatus::from_wire_name)
     }
 
     pub(crate) fn normalized_page_no(&self) -> u32 {
@@ -163,7 +146,7 @@ impl PartnerTrustReleaseHistoryQuery {
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PartnerTrustReleaseHistoryPageItem {
-    pub(crate) kind: String,
+    pub(crate) kind: TrustReleaseHistoryKind,
     pub(crate) release_id: String,
     pub(crate) version: String,
     #[serde(default)]
@@ -173,7 +156,7 @@ pub(crate) struct PartnerTrustReleaseHistoryPageItem {
     pub(crate) digest: String,
     #[serde(default)]
     pub(crate) registry_sha256: Option<String>,
-    pub(crate) status: String,
+    pub(crate) status: TrustReleaseStatus,
     pub(crate) timestamp_unix_millis: u64,
     #[serde(default)]
     pub(crate) issued_at_unix_millis: Option<u64>,
@@ -202,7 +185,7 @@ pub(crate) struct PartnerTeeReleaseHistoryItem {
     pub(crate) git_commit: Option<String>,
     pub(crate) bundle_sha256: String,
     pub(crate) registry_sha256: String,
-    pub(crate) status: String,
+    pub(crate) status: TrustReleaseStatus,
     pub(crate) issued_at_unix_millis: u64,
     #[serde(default)]
     pub(crate) published_at_unix_millis: Option<u64>,
@@ -215,7 +198,7 @@ pub(crate) struct PartnerCpaReleaseHistoryItem {
     pub(crate) version: String,
     pub(crate) git_commit: String,
     pub(crate) binary_sha256: String,
-    pub(crate) status: String,
+    pub(crate) status: TrustReleaseStatus,
     #[serde(default)]
     pub(crate) activated_at_unix_millis: Option<u64>,
     pub(crate) created_at_unix_millis: u64,

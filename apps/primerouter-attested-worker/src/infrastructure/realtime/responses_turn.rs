@@ -207,8 +207,10 @@ pub(super) fn admit_responses_realtime_client_message(
         .map_err(invalid)?;
     if policy.api_key_route
         != (context.credential.auth_mode == primerouter_trust::PartnerCredentialAuthMode::ApiKey)
-        || policy.source_protocol != "OPENAI"
-        || policy.target_protocol != "OPENAI"
+        || policy.source_protocol
+            != crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
+        || policy.target_protocol
+            != crate::domain::reasoning_policy::ReasoningPolicyProtocol::OpenAi
         || policy.provider_code != context.start.llm_provider_code
         || policy.model != context.start.model
         || !policy

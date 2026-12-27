@@ -244,6 +244,92 @@ pub struct CpaReleaseMetadata {
     pub created_at_unix_millis: u64,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum TeeTrustMode {
+    #[default]
+    TrustRegistryAll,
+    ManualAllowlist,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum TeeTrustProfileState {
+    Trusted,
+    Blocked,
+    Untrusted,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum TrustReleaseHistoryKind {
+    #[default]
+    All,
+    Tee,
+    Cpa,
+}
+
+impl TrustReleaseHistoryKind {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Tee => "tee",
+            Self::Cpa => "cpa",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "all" => Some(Self::All),
+            "tee" => Some(Self::Tee),
+            "cpa" => Some(Self::Cpa),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TrustReleaseStatus {
+    WaitingForWorker,
+    ReadyToMigrate,
+    Syncing,
+    Switching,
+    Uploaded,
+    Active,
+    Draining,
+    Retired,
+}
+
+impl TrustReleaseStatus {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::WaitingForWorker => "WAITING_FOR_WORKER",
+            Self::ReadyToMigrate => "READY_TO_MIGRATE",
+            Self::Syncing => "SYNCING",
+            Self::Switching => "SWITCHING",
+            Self::Uploaded => "UPLOADED",
+            Self::Active => "ACTIVE",
+            Self::Draining => "DRAINING",
+            Self::Retired => "RETIRED",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "WAITING_FOR_WORKER" => Some(Self::WaitingForWorker),
+            "READY_TO_MIGRATE" => Some(Self::ReadyToMigrate),
+            "SYNCING" => Some(Self::Syncing),
+            "SWITCHING" => Some(Self::Switching),
+            "UPLOADED" => Some(Self::Uploaded),
+            "ACTIVE" => Some(Self::Active),
+            "DRAINING" => Some(Self::Draining),
+            "RETIRED" => Some(Self::Retired),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum CpaTrustMode {
@@ -414,13 +500,34 @@ impl UsageReceiptOutcome {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum UsageReceiptOutcomeStatus {
     Completed,
     Failed,
     Incomplete,
     Cancelled,
+}
+
+impl UsageReceiptOutcomeStatus {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::Completed => "COMPLETED",
+            Self::Failed => "FAILED",
+            Self::Incomplete => "INCOMPLETE",
+            Self::Cancelled => "CANCELLED",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "COMPLETED" => Some(Self::Completed),
+            "FAILED" => Some(Self::Failed),
+            "INCOMPLETE" => Some(Self::Incomplete),
+            "CANCELLED" | "CANCELED" => Some(Self::Cancelled),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
@@ -708,7 +815,7 @@ impl Drop for PartnerCredentialPayload {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum PartnerCredentialRefreshOwner {
     #[default]
@@ -716,7 +823,24 @@ pub enum PartnerCredentialRefreshOwner {
     OfficialClient,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+impl PartnerCredentialRefreshOwner {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::Worker => "worker",
+            Self::OfficialClient => "officialClient",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim() {
+            "worker" => Some(Self::Worker),
+            "officialClient" => Some(Self::OfficialClient),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PartnerAccountEgressSource {
     AttestedWorker,
@@ -726,12 +850,26 @@ pub enum PartnerAccountEgressSource {
 }
 
 impl PartnerAccountEgressSource {
-    pub fn wire_value(self) -> &'static str {
+    pub const fn wire_value(self) -> &'static str {
         match self {
             Self::AttestedWorker => "ATTESTED_WORKER",
             Self::PartnerClient => "PARTNER_CLIENT",
             Self::Proxy => "PROXY",
             Self::PartnerProxy => "PARTNER_PROXY",
+        }
+    }
+
+    pub const fn as_wire_name(self) -> &'static str {
+        self.wire_value()
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "ATTESTED_WORKER" => Some(Self::AttestedWorker),
+            "PARTNER_CLIENT" => Some(Self::PartnerClient),
+            "PROXY" => Some(Self::Proxy),
+            "PARTNER_PROXY" => Some(Self::PartnerProxy),
+            _ => None,
         }
     }
 }
@@ -902,12 +1040,31 @@ impl PartnerProxyConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum PartnerProxyFallbackMode {
     None,
     Direct,
     Proxy,
+}
+
+impl PartnerProxyFallbackMode {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Direct => "direct",
+            Self::Proxy => "proxy",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "none" => Some(Self::None),
+            "direct" => Some(Self::Direct),
+            "proxy" => Some(Self::Proxy),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -930,7 +1087,7 @@ impl std::fmt::Display for PartnerProxyResolutionError {
 
 impl std::error::Error for PartnerProxyResolutionError {}
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum PartnerProxyProtocol {
     Http,
@@ -939,7 +1096,28 @@ pub enum PartnerProxyProtocol {
     Socks5h,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+impl PartnerProxyProtocol {
+    pub const fn as_wire_name(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Https => "https",
+            Self::Socks5 => "socks5",
+            Self::Socks5h => "socks5h",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "http" => Some(Self::Http),
+            "https" => Some(Self::Https),
+            "socks5" => Some(Self::Socks5),
+            "socks5h" => Some(Self::Socks5h),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum PartnerCredentialAuthMode {
     ApiKey,
@@ -953,7 +1131,7 @@ pub enum PartnerCredentialAuthMode {
 }
 
 impl PartnerCredentialAuthMode {
-    pub fn as_wire_name(self) -> &'static str {
+    pub const fn as_wire_name(self) -> &'static str {
         match self {
             Self::ApiKey => "apiKey",
             Self::Codex => "codex",
@@ -962,6 +1140,32 @@ impl PartnerCredentialAuthMode {
             Self::ClaudeSetupToken => "claudeSetupToken",
             Self::AntigravityOAuth => "antigravity_oauth",
             Self::KiroCpaOAuth => "kiroCpaOAuth",
+        }
+    }
+
+    pub fn from_wire_name(value: &str) -> Option<Self> {
+        match value.trim() {
+            "apiKey" => Some(Self::ApiKey),
+            "codex" => Some(Self::Codex),
+            "codexPat" => Some(Self::CodexPat),
+            "claudeOAuth" => Some(Self::ClaudeOAuth),
+            "claudeSetupToken" => Some(Self::ClaudeSetupToken),
+            "antigravity_oauth" => Some(Self::AntigravityOAuth),
+            "kiroCpaOAuth" => Some(Self::KiroCpaOAuth),
+            _ => None,
+        }
+    }
+
+    pub fn from_wire_name_ignore_case(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "apikey" => Some(Self::ApiKey),
+            "codex" => Some(Self::Codex),
+            "codexpat" => Some(Self::CodexPat),
+            "claudeoauth" => Some(Self::ClaudeOAuth),
+            "claudesetuptoken" => Some(Self::ClaudeSetupToken),
+            "antigravity_oauth" => Some(Self::AntigravityOAuth),
+            "kirocpaoauth" => Some(Self::KiroCpaOAuth),
+            _ => None,
         }
     }
 

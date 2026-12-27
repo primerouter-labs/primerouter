@@ -6,6 +6,14 @@ import {
   providerDisplayNameFromCatalog
 } from "./llm-provider-channel-catalog";
 import {
+  AVAILABILITY_STATE,
+  CONCURRENCY_STATE,
+  LIFECYCLE_ROW_INTENT,
+  LIFECYCLE_SUMMARY_PHASE,
+  QUOTA_STATE,
+  RATE_LIMIT_STATE,
+} from "../constants/domain";
+import {
   hasAuthProblem,
   hasHealthCircuitProblem,
   hasPendingProbe,
@@ -36,14 +44,14 @@ export type AccountBulkCounts = ReturnType<typeof summarizeSelectedAccountRows>;
 
 export function summarizeAccountRows(accountRows: PartnerLlmAccountLifecycleView[]) {
   const remote = accountRows.filter((row) => row.remote).length;
-  const active = accountRows.filter((row) => row.availability.state === "READY").length;
+  const active = accountRows.filter((row) => row.availability.state === AVAILABILITY_STATE.READY).length;
   const degraded = accountRows.filter((row) =>
-    row.availability.state === "PENDING" || row.availability.state === "BLOCKED"
+    row.availability.state === AVAILABILITY_STATE.PENDING || row.availability.state === AVAILABILITY_STATE.BLOCKED
   ).length;
   const refreshable = accountRows.filter((row) => row.local?.refreshTokenPresent).length;
   const attention = accountRows.filter((row) =>
-    row.summary.phase === "ACTION_REQUIRED" ||
-    row.summary.phase === "BLOCKED" ||
+    row.summary.phase === LIFECYCLE_SUMMARY_PHASE.ACTION_REQUIRED ||
+    row.summary.phase === LIFECYCLE_SUMMARY_PHASE.BLOCKED ||
     hasAuthProblem(row) ||
     hasPendingProbe(row) ||
     hasQualityStatusProblem(row) ||
@@ -56,21 +64,21 @@ export function summarizeAccountRows(accountRows: PartnerLlmAccountLifecycleView
     remote,
     active,
     healthy: accountRows.filter((row) =>
-      row.availability.state === "READY" &&
+      row.availability.state === AVAILABILITY_STATE.READY &&
       !hasAuthProblem(row) &&
       !hasPendingProbe(row) &&
       !hasHealthCircuitProblem(row) &&
       !hasQualityStatusProblem(row)
     ).length,
     degraded,
-    localOnly: accountRows.filter((row) => row.summary.phase === "LOCAL_ONLY").length,
-    remoteOnly: accountRows.filter((row) => row.intent === "REMOTE_ONLY").length,
+    localOnly: accountRows.filter((row) => row.summary.phase === LIFECYCLE_SUMMARY_PHASE.LOCAL_ONLY).length,
+    remoteOnly: accountRows.filter((row) => row.intent === LIFECYCLE_ROW_INTENT.REMOTE_ONLY).length,
     refreshable,
     attention,
     authIssues: accountRows.filter(hasAuthProblem).length,
-    quotaIssues: accountRows.filter((row) => row.quota.state === "EXHAUSTED").length,
-    rateLimitIssues: accountRows.filter((row) => row.rateLimit.state === "RATE_LIMITED").length,
-    concurrencyIssues: accountRows.filter((row) => row.concurrency.state === "LIMITED").length,
+    quotaIssues: accountRows.filter((row) => row.quota.state === QUOTA_STATE.EXHAUSTED).length,
+    rateLimitIssues: accountRows.filter((row) => row.rateLimit.state === RATE_LIMIT_STATE.RATE_LIMITED).length,
+    concurrencyIssues: accountRows.filter((row) => row.concurrency.state === CONCURRENCY_STATE.LIMITED).length,
     probeIssues: accountRows.filter(hasProbeFailure).length,
     healthIssues: accountRows.filter(hasHealthCircuitProblem).length
   };
@@ -194,7 +202,7 @@ function matchesIssueFilter(
   }
   if (issueFilter === "healthy") {
     return Boolean(
-      row.availability.state === "READY" &&
+      row.availability.state === AVAILABILITY_STATE.READY &&
       !hasAuthProblem(row) &&
       !hasPendingProbe(row) &&
       !hasHealthCircuitProblem(row) &&
@@ -203,8 +211,8 @@ function matchesIssueFilter(
   }
   if (issueFilter === "attention") {
     return Boolean(
-      row.summary.phase === "ACTION_REQUIRED" ||
-      row.summary.phase === "BLOCKED" ||
+      row.summary.phase === LIFECYCLE_SUMMARY_PHASE.ACTION_REQUIRED ||
+      row.summary.phase === LIFECYCLE_SUMMARY_PHASE.BLOCKED ||
       hasAuthProblem(row) ||
       hasPendingProbe(row) ||
       hasQualityStatusProblem(row) ||
@@ -215,13 +223,13 @@ function matchesIssueFilter(
     return hasAuthProblem(row);
   }
   if (issueFilter === "quota") {
-    return row.quota.state === "EXHAUSTED";
+    return row.quota.state === QUOTA_STATE.EXHAUSTED;
   }
   if (issueFilter === "rateLimit") {
-    return row.rateLimit.state === "RATE_LIMITED";
+    return row.rateLimit.state === RATE_LIMIT_STATE.RATE_LIMITED;
   }
   if (issueFilter === "concurrency") {
-    return row.concurrency.state === "LIMITED";
+    return row.concurrency.state === CONCURRENCY_STATE.LIMITED;
   }
   if (issueFilter === "probe") {
     return hasProbeFailure(row);
@@ -229,7 +237,7 @@ function matchesIssueFilter(
   if (issueFilter === "health") {
     return hasHealthCircuitProblem(row);
   }
-  return row.summary.phase === "LOCAL_ONLY";
+  return row.summary.phase === LIFECYCLE_SUMMARY_PHASE.LOCAL_ONLY;
 }
 
 function compareAccountRows(

@@ -19,6 +19,12 @@ import { UsageChargeDetails, UsageChargeFooter } from "./UsageChargeDetails";
 import { UsageCopyValue as CopyValue, UsageField as Field, UsageProof as JsonSection, UsageReceiptDetails, UsageRouteDetails, UsageTokenDetails } from "./UsageDetailSections";
 import type { UsageDetailTab } from "./UsageTable";
 import type { UsageDetail, UsageRecord } from "../../shared/api/types";
+import {
+  MODERATION_FEE_STATUS,
+  RELAY_REQUEST_STATUS,
+  USAGE_RECORD_SOURCE,
+  USAGE_ROUTE_SOURCE_TYPE,
+} from "../../shared/constants/domain";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
@@ -62,7 +68,7 @@ export function UsageDetailDialog({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const epoch = useRef(0);
-  const managed = request.routeSource.type === "ENTERPRISE";
+  const managed = request.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.ENTERPRISE;
   const tabs: UsageDetailTab[] = managed ? ["overview", "tokens"] : ["overview", "tokens", "routes", "moderation", "receipt"];
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   async function load(refresh = false) {
@@ -92,7 +98,7 @@ export function UsageDetailDialog({
   }, [request.requestId]);
   useEffect(() => {
     const record = detail?.request ?? request;
-    if (!active || (!detail?.platformDetailPending && !LIVE_STATUSES.has(record.status) && record.moderation?.status !== "PENDING" && !["PENDING", "AWAITING_REQUEST_OUTCOME"].includes(record.moderation?.feeStatus ?? ""))) return;
+    if (!active || (!detail?.platformDetailPending && !LIVE_STATUSES.has(record.status) && record.moderation?.status !== "PENDING" && ![MODERATION_FEE_STATUS.PENDING, MODERATION_FEE_STATUS.AWAITING_REQUEST_OUTCOME].includes(record.moderation?.feeStatus as typeof MODERATION_FEE_STATUS.PENDING | typeof MODERATION_FEE_STATUS.AWAITING_REQUEST_OUTCOME))) return;
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [detail?.platformDetailPending, detail?.request.status, detail?.request.moderation?.feeStatus, detail?.request.moderation?.status, request.moderation?.status, request.status, request.requestId, active]);
@@ -143,11 +149,11 @@ export function UsageDetailDialog({
             </Button>
           </DialogDescription>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            {record.recordSource === "LOCAL" ? <Badge variant="outline">{t("localRecord")}</Badge> : null}
+            {record.recordSource === USAGE_RECORD_SOURCE.LOCAL ? <Badge variant="outline">{t("localRecord")}</Badge> : null}
             {record.platformStatus ? <Badge variant="secondary">{t("platformStatus")}: {t(`status.${record.platformStatus}`, { defaultValue: record.platformStatus })}</Badge> : null}
             {record.transactionStatus ? <Badge variant={record.transactionStatus === "SUCCEEDED" ? "success" : "secondary"}>{t("modelSettlementStatus")}: {t(`billingStatuses.${record.transactionStatus}`, { defaultValue: record.transactionStatus })}</Badge> : null}
             <Badge variant="outline">{agentLabel(record.clientRequestSource, t("unknownAgent"), record.clientRequestSourceVersion)}</Badge>
-            {!managed && <><Badge variant="outline">{record.routeSource.type === "PRIVATE_SPACE" ? record.routeSource.privateSpaceName ?? t("private") : record.routeSource.type === "PUBLIC_MARKET" ? t("public") : t("routePending")}</Badge></>}
+            {!managed && <><Badge variant="outline">{record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE ? record.routeSource.privateSpaceName ?? t("private") : record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PUBLIC_MARKET ? t("public") : t("routePending")}</Badge></>}
             {effectiveTier && (
               <Badge variant="secondary">
                 {t("serviceTiers." + effectiveTier, { defaultValue: effectiveTier })}
@@ -211,7 +217,7 @@ export function UsageDetailDialog({
               {error}
             </div>
           ) : null}
-          {(record.status === "FAILED" || record.status === "CANCELLED") && record.platformStatus === "COMPLETED" ? <p className="mb-4 text-sm text-destructive">{t("deliveryMismatch")}</p> : null}
+          {(record.status === RELAY_REQUEST_STATUS.FAILED || record.status === RELAY_REQUEST_STATUS.CANCELLED) && record.platformStatus === RELAY_REQUEST_STATUS.COMPLETED ? <p className="mb-4 text-sm text-destructive">{t("deliveryMismatch")}</p> : null}
           {loading && !detail ? (
             <div className="grid min-h-40 place-items-center">
               <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
@@ -237,9 +243,9 @@ export function UsageDetailDialog({
                   {agentLabel(record.clientRequestSource, t("unknownAgent"), record.clientRequestSourceVersion)}
                 </Field>
                 {!managed && <><Field label={t("source")}>
-                  {record.routeSource.type === "PRIVATE_SPACE"
+                  {record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE
                     ? (record.routeSource.privateSpaceName ?? t("private"))
-                    : record.routeSource.type === "PUBLIC_MARKET"
+                    : record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PUBLIC_MARKET
                       ? t("public")
                       : t("routePending")}
                 </Field></>}

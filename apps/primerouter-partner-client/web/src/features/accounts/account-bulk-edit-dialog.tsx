@@ -24,6 +24,7 @@ import {
 import { Switch } from "../../components/ui/switch";
 import { AccountEgressModeSelect } from "./account-egress-mode-select";
 import type { AccountEgressSource } from "../../api";
+import { ACCOUNT_EGRESS_SOURCE } from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
 import { isFailClosedProxy } from "../../domain/proxy-runtime";
 
@@ -77,7 +78,7 @@ function AccountBulkEditDialogContent({
   const [applyPrivateSpaces, setApplyPrivateSpaces] = useState(false);
   const [privateSpaceIds, setPrivateSpaceIds] = useState<Set<string>>(new Set());
   const [applyProxy, setApplyProxy] = useState(false);
-  const [egressSource, setEgressSource] = useState<AccountEgressSource>("PARTNER_CLIENT");
+  const [egressSource, setEgressSource] = useState<AccountEgressSource>(ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT);
   const [proxyId, setProxyId] = useState("direct");
   const activePrivateSpaces = privateSpaces.filter((space) => space.status === "ACTIVE");
   const selectableProxies = proxies.filter(
@@ -200,7 +201,7 @@ function AccountBulkEditDialogContent({
                 {applyProxy ? (
                   <div className="grid gap-2">
                   <AccountEgressModeSelect value={egressSource} onChange={setEgressSource} disabled={busy} allowWorker={!localLoginSelected} t={t} />
-                  <Select value={proxyId} onValueChange={setProxyId} disabled={busy || egressSource !== "PROXY"}>
+                  <Select value={proxyId} onValueChange={setProxyId} disabled={busy || egressSource !== ACCOUNT_EGRESS_SOURCE.PROXY}>
                     <SelectTrigger className="mt-4 max-w-xl">
                       <SelectValue />
                     </SelectTrigger>
@@ -228,13 +229,13 @@ function AccountBulkEditDialogContent({
         <DialogFooter className="border-t border-border/70 bg-muted/20 px-6 py-4">
           <DialogClose asChild><Button variant="outline" disabled={busy}>{t("common:cancel")}</Button></DialogClose>
           <Button
-            disabled={busy || !hasChanges || (applyProxy && egressSource === "PROXY" && proxyId === "direct")}
+            disabled={busy || !hasChanges || (applyProxy && egressSource === ACCOUNT_EGRESS_SOURCE.PROXY && proxyId === "direct")}
             onClick={() => onSave({
               routingEnabled: applyRouting ? routingEnabled : undefined,
               publicRouteEnabled: applyOfficialMarket ? publicRouteEnabled : undefined,
               privateSpaceIds: applyPrivateSpaces ? Array.from(privateSpaceIds) : undefined,
               egressSource: applyProxy ? egressSource : undefined,
-              proxyId: applyProxy ? (egressSource !== "PROXY" || proxyId === "direct" ? null : proxyId) : undefined
+              proxyId: applyProxy ? (egressSource !== ACCOUNT_EGRESS_SOURCE.PROXY || proxyId === "direct" ? null : proxyId) : undefined
             })}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}

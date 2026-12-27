@@ -506,16 +506,49 @@ impl EnclaveAttestedWorkerService {
         &self,
         request: pb::EncryptedPartnerCredentialRequest,
     ) -> AttestedWorkerResult<pb::EncryptedPartnerCredentialResponse> {
-        let refresh_owner = match request.refresh_owner.as_str() {
-            "worker" => primerouter_trust::PartnerCredentialRefreshOwner::Worker,
-            "officialClient" => primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient,
-            _ => {
-                return Err(AttestedWorkerError::runtime_message(
+        let refresh_owner =
+            primerouter_trust::PartnerCredentialRefreshOwner::from_wire_name(&request.refresh_owner)
+                .ok_or_else(|| {
+                    AttestedWorkerError::runtime_message(
+                        AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
+                        "read Relay credential policy",
+                        "credential refresh owner is missing or invalid",
+                    )
+                })?;
+        let expected_egress_source =
+            primerouter_trust::PartnerAccountEgressSource::from_wire_name(
+                &request.configured_egress_source,
+            )
+            .ok_or_else(|| {
+                AttestedWorkerError::runtime_message(
                     AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
-                    "read Relay credential policy",
-                    "credential refresh owner is missing or invalid",
-                ));
-            }
+                    "parse account egress source",
+                    "configured egress source is missing or invalid",
+                )
+            })?;
+        let expected_partner_llm_account_key_type =
+            primerouter_core::account::PartnerAccountKeyType::parse(
+                &request.partner_llm_account_key_type,
+            )
+            .ok_or_else(|| {
+                AttestedWorkerError::runtime_message(
+                    AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
+                    "parse prepared account key type",
+                    "prepared partner LLM account key type is missing or invalid",
+                )
+            })?;
+        let account_purpose = if request.account_purpose.trim().is_empty() {
+            primerouter_core::account::AccountPurpose::Standard
+        } else {
+            primerouter_core::account::AccountPurpose::parse(&request.account_purpose).ok_or_else(
+                || {
+                    AttestedWorkerError::runtime_message(
+                        AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
+                        "parse account purpose",
+                        "account purpose is invalid",
+                    )
+                },
+            )?
         };
         let upstream_route = attested_worker_upstream_route_from_grpc(
             request.upstream_route_mode,
@@ -541,11 +574,7 @@ impl EnclaveAttestedWorkerService {
             self.account_probe.as_ref(),
             self.oauth_refresh.as_ref(),
             ProvisionPartnerCredentialCommand {
-                expected_egress_source: serde_json::from_value(serde_json::Value::String(request.configured_egress_source.clone()))
-                    .map_err(|error| AttestedWorkerError::runtime(
-                        crate::domain::error::AttestedWorkerRuntimeStatus::ProvisionCredentialFieldsMissing,
-                        "parse account egress source", error
-                    ))?,
+                expected_egress_source,
                 expected_refresh_owner: refresh_owner,
                 provision_id: request.provision_id,
                 session_id: request.session_id,
@@ -554,7 +583,7 @@ impl EnclaveAttestedWorkerService {
                 channel_id: request.channel_id,
                 channel_code: request.channel_code,
                 expected_partner_llm_account_key: request.partner_llm_account_key,
-                expected_partner_llm_account_key_type: request.partner_llm_account_key_type,
+                expected_partner_llm_account_key_type,
                 fence,
                 expected_token_revision: request.token_revision,
                 expected_sync_key_id: request.sync_key_id,
@@ -580,7 +609,7 @@ impl EnclaveAttestedWorkerService {
                 standby: request.standby,
                 retain_existing_bindings: request.retain_existing_bindings,
                 moderation: request.moderation,
-                account_purpose: request.account_purpose,
+                account_purpose,
                 org_id: (!request.org_id.trim().is_empty()).then_some(request.org_id),
             },
         )

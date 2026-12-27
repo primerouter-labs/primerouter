@@ -510,7 +510,9 @@ impl StoredPartnerCredential {
             channel_code: resolved_channel_code,
             upstream_account_id: credential.upstream_account_id.clone(),
             partner_llm_account_key,
-            partner_llm_account_key_type: "OAUTH_ACCOUNT_ID".to_string(),
+            partner_llm_account_key_type: primerouter_core::account::PartnerAccountKeyType::OAuthAccountId
+                .as_str()
+                .to_string(),
             account_tier: String::new(),
             organization_id: normalize_optional_text(credential.organization_id.as_deref()),
             organization_role: normalize_optional_text(credential.organization_role.as_deref()),
@@ -1211,7 +1213,7 @@ impl PartnerCredentialFence {
 #[derive(Debug)]
 pub(crate) struct PartnerLlmAccountIdentity {
     pub(crate) key: String,
-    pub(crate) key_type: &'static str,
+    pub(crate) key_type: primerouter_core::account::PartnerAccountKeyType,
 }
 
 pub(crate) fn openai_account_id_from_token(token: &str) -> Option<String> {
@@ -1244,7 +1246,7 @@ pub(crate) fn partner_llm_account_identity(
     match credential.auth_mode {
         PartnerCredentialAuthMode::ApiKey => Ok(PartnerLlmAccountIdentity {
             key: sha256_hex(credential.access_token.as_bytes()),
-            key_type: "API_KEY_SHA256",
+            key_type: primerouter_core::account::PartnerAccountKeyType::ApiKeySha256,
         }),
         PartnerCredentialAuthMode::Codex
         | PartnerCredentialAuthMode::CodexPat
@@ -1273,7 +1275,7 @@ pub(crate) fn partner_llm_account_identity(
                 })?;
             Ok(PartnerLlmAccountIdentity {
                 key: account_id,
-                key_type: "OAUTH_ACCOUNT_ID",
+                key_type: primerouter_core::account::PartnerAccountKeyType::OAuthAccountId,
             })
         }
         PartnerCredentialAuthMode::KiroCpaOAuth => {
@@ -1286,7 +1288,7 @@ pub(crate) fn partner_llm_account_identity(
                 })?;
             Ok(PartnerLlmAccountIdentity {
                 key: account_id,
-                key_type: "OAUTH_ACCOUNT_ID",
+                key_type: primerouter_core::account::PartnerAccountKeyType::OAuthAccountId,
             })
         }
     }

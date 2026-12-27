@@ -1,3 +1,7 @@
+pub(crate) use primerouter_core::relay::{
+    RelayCompletionFrameKind, RelayCompletionPayloadPartKind, RelayRequestType,
+    RequestCharacteristic,
+};
 use primerouter_error_contract::RemoteErrorIdentity;
 use primerouter_trust::{AttestationDocument, TeeProfile, WireNoisePayload};
 use serde::{Deserialize, Serialize};
@@ -48,16 +52,6 @@ pub(crate) struct RelayCompletionPayloadPart {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RelayCompletionPayloadPartKind {
-    ContentType,
-    HeaderName,
-    HeaderValue,
-    MetadataEnd,
-    Body,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
 pub(crate) enum InboundOperation {
     #[serde(rename = "openai.chat_completions")]
     OpenAiChatCompletions,
@@ -92,21 +86,6 @@ pub(crate) enum InboundOperation {
     ClaudeOauthUsage,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum RequestCharacteristic {
-    Compaction,
-    ImageGeneration,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub(crate) enum RelayRequestType {
-    Sync,
-    Stream,
-    Websocket,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct RelayCompletionRequestMetadata<'a> {
     pub(crate) inbound_operation: InboundOperation,
@@ -114,16 +93,6 @@ pub(crate) struct RelayCompletionRequestMetadata<'a> {
     pub(crate) request_type: RelayRequestType,
     pub(crate) client_request_source: String,
     pub(crate) client_request_source_version: String,
-}
-
-impl RelayRequestType {
-    pub(crate) fn as_wire_name(self) -> &'static str {
-        match self {
-            Self::Sync => "SYNC",
-            Self::Stream => "STREAM",
-            Self::Websocket => "WEBSOCKET",
-        }
-    }
 }
 
 impl InboundOperation {
@@ -222,20 +191,6 @@ pub(crate) struct LocalAttestedWorkerCompletionResponseHistoryItem<'a> {
     pub(crate) output: &'a [serde_json::Value],
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RelayCompletionFrameKind {
-    SessionStart,
-    RequestStart,
-    RequestStartChunk,
-    RequestBodyChunk,
-    RequestBodyEnd,
-    ResponseHandshake,
-    ResponseChunk,
-
-    Error,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RelayCompletionFrame {
@@ -303,10 +258,7 @@ impl RelayCompletionFrame {
             operation_path: metadata.operation_path.unwrap_or_default().to_string(),
             request_characteristics: request_characteristics
                 .iter()
-                .map(|value| match value {
-                    RequestCharacteristic::Compaction => "COMPACTION".to_string(),
-                    RequestCharacteristic::ImageGeneration => "IMAGE_GENERATION".to_string(),
-                })
+                .map(|value| value.as_str().to_string())
                 .collect(),
             request_type: metadata.request_type.as_wire_name().to_string(),
             client_request_source: metadata.client_request_source.as_str().to_string(),

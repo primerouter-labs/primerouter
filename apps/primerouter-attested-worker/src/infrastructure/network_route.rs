@@ -7,6 +7,7 @@ use crate::domain::error::{
 use crate::domain::upstream_route::{AttestedWorkerUpstreamRoute, AttestedWorkerUpstreamRouteMode};
 use crate::infrastructure::coordinator::{coordinator_client, coordinator_request};
 use crate::infrastructure::coordinator_error::AttestedWorkerCoordinatorError;
+use primerouter_core::relay::{NetworkTransportKind, NetworkTransportOutcome};
 use primerouter_error_contract::{ErrorContract, FailureRecord};
 use primerouter_proto::attested_worker_coordinator::{
     NetworkTransportResult, NetworkTransportStart, SubscriptionTransportRequest,
@@ -154,13 +155,14 @@ impl NetworkContext {
                 failure,
             ));
         }
-        Ok(result.selected_transport == "HTTP")
+        Ok(NetworkTransportKind::parse(&result.selected_transport)
+            == Some(NetworkTransportKind::Http))
     }
 
     pub(crate) async fn begin(
         &self,
         url: &str,
-        transport: &str,
+        transport: NetworkTransportKind,
     ) -> AttestedWorkerResult<NetworkAttempt> {
         if !self.scored && self.configured_proxy_ids.is_empty() {
             return Ok(NetworkAttempt(None));
@@ -189,9 +191,9 @@ impl NetworkContext {
             target_host: parsed.host_str().unwrap_or_default().into(),
             target_port: parsed.port_or_known_default().unwrap_or(443).into(),
             transport: if self.request_id.is_empty() {
-                "BIND".into()
+                NetworkTransportKind::Bind.as_str().into()
             } else {
-                transport.into()
+                transport.as_str().into()
             },
         };
         let mut client = coordinator_client(&self.channel);
@@ -306,7 +308,7 @@ impl NetworkAttempt {
     }
     pub(crate) fn finish(
         &self,
-        outcome: &str,
+        outcome: NetworkTransportOutcome,
         terminal: bool,
         phase: &str,
         error: Option<&AttestedWorkerError>,
@@ -336,9 +338,9 @@ impl NetworkAttempt {
         );
         self.finish(
             if network {
-                "NETWORK_FAILURE"
+                NetworkTransportOutcome::NetworkFailure
             } else {
-                "NEUTRAL"
+                NetworkTransportOutcome::Neutral
             },
             false,
             phase,
@@ -371,15 +373,15 @@ impl NetworkAttempt {
             ));
         }
         if observed.done {
-            self.finish("SUCCESS", true, "TERMINAL", None);
+            self.finish(NetworkTransportOutcome::Success, true, "TERMINAL", None);
             return Ok(true);
         }
         if let Some(terminal) = observed.terminal {
             self.finish(
                 if terminal.status == "completed" {
-                    "SUCCESS"
+                    NetworkTransportOutcome::Success
                 } else {
-                    "NEUTRAL"
+                    NetworkTransportOutcome::Neutral
                 },
                 true,
                 "TERMINAL",
@@ -394,14 +396,19 @@ impl NetworkAttempt {
     fn observe_or_neutral(&self, value: &serde_json::Value) {
         if let Err(error) = self.json_event(value) {
             tracing::warn!(error = %error, "network terminal observation failed");
-            self.finish("NEUTRAL", false, "OBSERVATION", Some(&error));
+            self.finish(
+                NetworkTransportOutcome::Neutral,
+                false,
+                "OBSERVATION",
+                Some(&error),
+            );
         }
     }
 }
 impl AttemptInner {
     fn finish(
         &self,
-        outcome: &str,
+        outcome: NetworkTransportOutcome,
         terminal: bool,
         phase: &str,
         error: Option<&AttestedWorkerError>,
@@ -416,7 +423,7 @@ impl AttemptInner {
             worker_incarnation_id: self.context.config.worker_incarnation_id.clone(),
             transport_attempt_id: self.attempt_id.clone(),
             lease_token: self.token.clone(),
-            outcome: outcome.into(),
+            outcome: outcome.as_str().into(),
             legal_terminal_observed: terminal,
             cancelled: phase == "CANCEL",
             phase: phase.into(),
@@ -452,7 +459,7 @@ impl AttemptInner {
 impl Drop for AttemptInner {
     fn drop(&mut self) {
         // Dropped futures/consumer cancellation never become a guessed network failure.
-        self.finish("NEUTRAL", false, "CANCEL", None);
+        self.finish(NetworkTransportOutcome::Neutral, false, "CANCEL", None);
     }
 }
 
@@ -467,7 +474,7 @@ pub(crate) struct HttpTerminalObserver {
 impl HttpTerminalObserver {
     pub(crate) fn new(attempt: NetworkAttempt, sse: bool, status: u16) -> Self {
         if status >= 400 {
-            attempt.finish("NEUTRAL", true, "HEADERS", None);
+            attempt.finish(NetworkTransportOutcome::Neutral, true, "HEADERS", None);
         }
         Self {
             attempt,
@@ -481,7 +488,8 @@ impl HttpTerminalObserver {
             self.attempt.observe_or_neutral(&event);
         }
         if self.decoder.has_invalid_event() {
-            self.attempt.finish("NEUTRAL", false, "READ", None);
+            self.attempt
+                .finish(NetworkTransportOutcome::Neutral, false, "READ", None);
         }
     }
     pub(crate) fn push(&mut self, bytes: &[u8]) {
@@ -503,17 +511,27 @@ impl HttpTerminalObserver {
                     "upstream stream ended before a legal terminal event",
                 ),
             );
-            self.attempt
-                .finish("NETWORK_FAILURE", false, "READ", Some(&error));
+            self.attempt.finish(
+                NetworkTransportOutcome::NetworkFailure,
+                false,
+                "READ",
+                Some(&error),
+            );
         } else if self.status < 400 {
-            self.attempt.finish("SUCCESS", true, "TERMINAL", None);
+            self.attempt
+                .finish(NetworkTransportOutcome::Success, true, "TERMINAL", None);
         }
     }
 }
 
 impl crate::domain::outbound_observation::TransportObservation for AttemptInner {
     fn failure(&self, error: &AttestedWorkerError) {
-        self.finish("NETWORK_FAILURE", false, "READ", Some(error));
+        self.finish(
+            NetworkTransportOutcome::NetworkFailure,
+            false,
+            "READ",
+            Some(error),
+        );
     }
 }
 
@@ -559,7 +577,8 @@ impl<S> TrackedWebSocket<S> {
             );
             self.attempt.failure("READ", &error);
         } else {
-            self.attempt.finish("NEUTRAL", false, "CANCEL", None);
+            self.attempt
+                .finish(NetworkTransportOutcome::Neutral, false, "CANCEL", None);
         }
     }
 }
@@ -595,7 +614,12 @@ where
                 if let Some(error) =
                     crate::infrastructure::upstream_websocket::service_restart(frame.as_ref())
                 {
-                    this.attempt.finish("NEUTRAL", false, "READ", Some(&error));
+                    this.attempt.finish(
+                        NetworkTransportOutcome::Neutral,
+                        false,
+                        "READ",
+                        Some(&error),
+                    );
                 } else {
                     this.read_failure("upstream closed before terminal");
                 }
@@ -635,7 +659,9 @@ where
             if this.attempt.is_finished() {
                 let context = this.context.clone();
                 let url = this.url.clone();
-                this.pending = Some(Box::pin(async move { context.begin(&url, "WS").await }));
+                this.pending = Some(Box::pin(async move {
+                    context.begin(&url, NetworkTransportKind::Ws).await
+                }));
                 this.buffered = Some(item);
                 return Ok(());
             }
@@ -671,7 +697,8 @@ where
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Result<(), Self::Error>> {
         let this = self.get_mut();
-        this.attempt.finish("NEUTRAL", false, "CANCEL", None);
+        this.attempt
+            .finish(NetworkTransportOutcome::Neutral, false, "CANCEL", None);
         std::pin::Pin::new(&mut this.inner).poll_close(cx)
     }
 }
@@ -696,7 +723,7 @@ fn start_lease_renewal(attempt: std::sync::Weak<AttemptInner>) {
                 worker_incarnation_id: attempt.context.config.worker_incarnation_id.clone(),
                 transport_attempt_id: attempt.attempt_id.clone(),
                 lease_token: attempt.token.clone(),
-                outcome: "IN_PROGRESS".into(),
+                outcome: NetworkTransportOutcome::InProgress.as_str().into(),
                 phase: "LEASE".into(),
                 legal_terminal_observed: false,
                 cancelled: false,

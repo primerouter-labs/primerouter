@@ -57,7 +57,10 @@ for (const code of serving.codes) {
 // and the absence-of-facts presentation translated in every supported locale.
 const workerRuntimeSource = await readFile(path.join(sourceRoot, "domain/account-lifecycle.ts"), "utf8");
 for (const state of ["ONLINE", "OFFLINE", "GENERATION_STALE"]) {
-  if (!workerRuntimeSource.includes(`case "${state}":`)) {
+  if (
+    !workerRuntimeSource.includes(`case "${state}":`)
+    && !workerRuntimeSource.includes(`case WORKER_RUNTIME_STATE.${state}:`)
+  ) {
     failures.push(`Worker runtime state ${state} has no explicit client presentation`);
   }
 }
