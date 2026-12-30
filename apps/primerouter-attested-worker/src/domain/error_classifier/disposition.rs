@@ -951,11 +951,21 @@ pub(crate) fn classify_remote_identity(identity: &RemoteErrorIdentity) -> Status
     if is_partner_route_retry_code(identity.error_code()) {
         return SWITCH_EXCLUDE_PARTNER_INSTANCE;
     }
+    if is_transient_relay_retry_code(identity.error_code()) {
+        return SWITCH_TRANSIENT_NO_EFFECT;
+    }
     if (400..=499).contains(&identity.http_code()) {
         CLIENT_ERROR
     } else {
         FATAL
     }
+}
+
+fn is_transient_relay_retry_code(code: &str) -> bool {
+    matches!(
+        code,
+        "NO_ROUTABLE_PARTNER_LLM_ACCOUNT" | "RELAY_INSTANCE_NOT_ACTIVE"
+    )
 }
 
 fn is_partner_route_retry_code(code: &str) -> bool {

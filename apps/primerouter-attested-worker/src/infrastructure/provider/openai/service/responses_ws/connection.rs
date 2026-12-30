@@ -20,6 +20,12 @@ impl OpenAiResponsesWsLease {
             .unwrap_or_default()
     }
 
+    pub(super) fn is_socket_closed(&self) -> bool {
+        self.conn
+            .as_ref()
+            .is_none_or(|conn| conn.websocket.is_closed())
+    }
+
     pub(super) fn response_headers(&self) -> AttestedWorkerResult<&HeaderMap> {
         self.conn
             .as_ref()

@@ -114,6 +114,7 @@ impl ResponsesWebSocketIo {
                                     request_id = ?observation.as_ref().map(|observation| observation.request_id.as_str()), last_request_id = ?last_request_id,
                                         operation = "pong", %error, "Upstream WebSocket I/O ended");
                                     record_failure(&mut observation, proxy.as_deref(), AttestedWorkerRuntimeStatus::OpenAiResponsesWebSocketWriteFailed, error.to_string());
+                                    drop(inbound);
                                     let _ = outbound.send(Err(error)).await;
                                     break;
                                 }
@@ -154,14 +155,20 @@ impl ResponsesWebSocketIo {
                                         record_failure(&mut observation, proxy.as_deref(), AttestedWorkerRuntimeStatus::OpenAiResponsesWebSocketStreamClosed, reason);
                                     }
                                 }
-                                if outbound.send(Ok(ObservedMessage { message, observation: observed })).await.is_err() || closed { break }
+                                if closed {
+                                    drop(inbound);
+                                    let _ = outbound.send(Ok(ObservedMessage { message, observation: observed })).await;
+                                    break;
+                                }
+                                if outbound.send(Ok(ObservedMessage { message, observation: observed })).await.is_err() { break }
                             }
                             Some(Err(error)) => {
                                 tracing::info!(observation = "websocket.terminal", %connection_id, ping_count, pong_count,
                                     request_id = ?observation.as_ref().map(|observation| observation.request_id.as_str()), last_request_id = ?last_request_id,
                                     operation = "read", %error, "Upstream WebSocket I/O ended");
                                 record_failure(&mut observation, proxy.as_deref(), AttestedWorkerRuntimeStatus::OpenAiResponsesWebSocketReadFailed, error.to_string());
-                                let _ = outbound.send(Err(error));
+                                drop(inbound);
+                                let _ = outbound.send(Err(error)).await;
                                 break;
                             }
                             None => {

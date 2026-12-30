@@ -133,8 +133,9 @@ pub(super) async fn run_delivery(
                 return Err(error);
             }
             let waiting = event.1.pre_output_wait;
+            let terminal = event.1.response_terminal;
             pending.push_back(event);
-            if !waiting {
+            if !waiting && (terminal || !lease.is_socket_closed()) {
                 return Ok((pending, quota_windows));
             }
         }
