@@ -21,7 +21,10 @@ pub(super) async fn record_turn_failure(
             .observed_upstream
             .recorder()
             .record_upstream_failure(source);
-        lease.network.failure("READ", source);
+        lease.network.failure(
+            crate::infrastructure::network_route::NetworkAttemptPhase::Read,
+            source,
+        );
     } else if let Some(classified) = error.classified.as_ref() {
         // Propagate classified event failures (including prewarm failures that
         // ran with an isolated non-billing observer) with zero billed tokens.
@@ -48,14 +51,14 @@ pub(super) async fn record_turn_failure(
         lease.network.finish(
             primerouter_core::relay::NetworkTransportOutcome::Neutral,
             true,
-            "TERMINAL",
+            crate::infrastructure::network_route::NetworkAttemptPhase::Terminal,
             None,
         );
     } else {
         lease.network.finish(
             primerouter_core::relay::NetworkTransportOutcome::Neutral,
             true,
-            "TERMINAL",
+            crate::infrastructure::network_route::NetworkAttemptPhase::Terminal,
             None,
         );
     }

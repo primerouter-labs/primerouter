@@ -354,7 +354,10 @@ fn execute_json_completion_endpoint_with_options(
     if operation_path == Some("/compact") {
         request
             .public_contract
-            .validate_envelope("openai.responses_compact", &value)
+            .validate_envelope(
+                primerouter_core::protocol::operation::OPENAI_RESPONSES_COMPACT,
+                &value,
+            )
             .map_err(crate::application::provider_api::public_request_error)?;
     }
     let mut body_mutated = false;
@@ -564,8 +567,18 @@ pub(crate) fn semantic_error_kind_from_error(error: &UserClientError) -> Option<
 fn detect_inline_responses_semantic_error(body: &[u8]) -> Option<UpstreamErrorKind> {
     if let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) {
         let is_error_body = value.get("error").is_some_and(|e| !e.is_null())
-            || value.get("type").and_then(serde_json::Value::as_str) == Some("response.failed")
-            || value.get("status").and_then(serde_json::Value::as_str) == Some("failed");
+            || value
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .and_then(ResponsesServerEventKind::parse)
+                == Some(ResponsesServerEventKind::Terminal(
+                    primerouter_core::responses_websocket::ResponsesTerminalEvent::Failed,
+                ))
+            || value
+                .get("status")
+                .and_then(serde_json::Value::as_str)
+                .map(primerouter_core::responses_websocket::ResponsesItemStatus::parse)
+                == Some(primerouter_core::responses_websocket::ResponsesItemStatus::Failed);
         if is_error_body {
             return crate::application::provider_error::semantic_error_kind_from_value(&value);
         }
@@ -1270,11 +1283,13 @@ pub(crate) fn responses_failed_stream_body(
     }
 
     let mut body = Vec::new();
+    let failed_event =
+        primerouter_core::responses_websocket::ResponsesTerminalEvent::Failed.as_wire_type();
     push_sse_event(
         &mut body,
-        "response.failed",
+        failed_event,
         &json!({
-            "type": "response.failed",
+            "type": failed_event,
             "response": response,
             "request_id": response_id
         }),

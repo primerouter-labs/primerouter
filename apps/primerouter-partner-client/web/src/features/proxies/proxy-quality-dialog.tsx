@@ -1,5 +1,10 @@
 import { Activity, AlertTriangle, CheckCircle2, MapPinOff, RefreshCw, ShieldCheck, X, XCircle } from "lucide-react";
 import type { PartnerProxyQualityItem, PartnerProxyQualityReport, PartnerProxyView } from "../../api";
+import {
+  PARTNER_PROXY_QUALITY_STATUS,
+  PROXY_QUALITY_CHECK_STATUS,
+  PROXY_QUALITY_TARGET,
+} from "../../constants/domain";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
@@ -39,32 +44,52 @@ export function ProxyQualityDialog({ proxy, report, loading, t, onCheck, onClose
 }
 
 function QualityBadge({ status, t }: { status: PartnerProxyQualityReport["status"]; t: Translate }) {
-  const tone = status === "healthy" ? "success" : status === "warning" ? "warning" : "danger";
+  const tone = status === PARTNER_PROXY_QUALITY_STATUS.HEALTHY
+    ? "success"
+    : status === PARTNER_PROXY_QUALITY_STATUS.WARNING
+      ? "warning"
+      : "danger";
   return <Badge tone={tone}>{t(`proxies:qualityStatus.${status}`)}</Badge>;
 }
 
 function ItemStatus({ item, t }: { item: PartnerProxyQualityItem; t: Translate }) {
-  const icon = item.status === "passed" ? <CheckCircle2 className="size-4" /> : item.status === "warning" ? <AlertTriangle className="size-4" /> : item.status === "challenge" ? <MapPinOff className="size-4" /> : <XCircle className="size-4" />;
-  const className = item.status === "passed" ? "text-emerald-700 dark:text-emerald-400" : item.status === "warning" ? "text-amber-700 dark:text-amber-400" : "text-destructive";
+  const icon = item.status === PROXY_QUALITY_CHECK_STATUS.PASSED
+    ? <CheckCircle2 className="size-4" />
+    : item.status === PROXY_QUALITY_CHECK_STATUS.WARNING
+      ? <AlertTriangle className="size-4" />
+      : item.status === PROXY_QUALITY_CHECK_STATUS.CHALLENGE
+        ? <MapPinOff className="size-4" />
+        : <XCircle className="size-4" />;
+  const className = item.status === PROXY_QUALITY_CHECK_STATUS.PASSED
+    ? "text-emerald-700 dark:text-emerald-400"
+    : item.status === PROXY_QUALITY_CHECK_STATUS.WARNING
+      ? "text-amber-700 dark:text-amber-400"
+      : "text-destructive";
   return <div className={`flex items-center gap-1.5 text-sm font-medium ${className}`}>{icon}{t(`proxies:qualityItemStatus.${item.status}`)}</div>;
 }
 
 function targetName(target: string, t: Translate) {
-  return target === "baseConnectivity" ? t("proxies:qualityTargetBase") : target === "openai" ? "OpenAI" : target === "anthropic" ? "Anthropic" : target;
+  return target === PROXY_QUALITY_TARGET.BASE_CONNECTIVITY
+    ? t("proxies:qualityTargetBase")
+    : target === PROXY_QUALITY_TARGET.OPENAI
+      ? "OpenAI"
+      : target === PROXY_QUALITY_TARGET.ANTHROPIC
+        ? "Anthropic"
+        : target;
 }
 
 function qualityMessage(item: PartnerProxyQualityItem, t: Translate) {
-  if (item.target === "baseConnectivity") {
-    return t(item.status === "passed" ? "proxies:qualityMessageBasePassed" : "proxies:qualityMessageBaseFailed");
+  if (item.target === PROXY_QUALITY_TARGET.BASE_CONNECTIVITY) {
+    return t(item.status === PROXY_QUALITY_CHECK_STATUS.PASSED ? "proxies:qualityMessageBasePassed" : "proxies:qualityMessageBaseFailed");
   }
-  if (item.status === "challenge") return t("proxies:qualityMessageChallenge");
+  if (item.status === PROXY_QUALITY_CHECK_STATUS.CHALLENGE) return t("proxies:qualityMessageChallenge");
   if (item.httpStatus !== null) {
-    if (item.status === "passed") {
+    if (item.status === PROXY_QUALITY_CHECK_STATUS.PASSED) {
       if (item.httpStatus === 401) return t("proxies:qualityMessageAuthenticationExpected", { status: item.httpStatus });
       if (item.httpStatus === 405) return t("proxies:qualityMessageMethodExpected", { status: item.httpStatus });
       return t("proxies:qualityMessageHttpPassed", { status: item.httpStatus });
     }
-    if (item.status === "warning") return t("proxies:qualityMessageHttpRestricted", { status: item.httpStatus });
+    if (item.status === PROXY_QUALITY_CHECK_STATUS.WARNING) return t("proxies:qualityMessageHttpRestricted", { status: item.httpStatus });
     return t("proxies:qualityMessageHttpFailed", { status: item.httpStatus });
   }
   return t("proxies:qualityMessageRequestFailed");

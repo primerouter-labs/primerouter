@@ -3,6 +3,7 @@ import type { FailureRecord, OperationContext } from "../../i18n/generated/resol
 import { AlertCircle, Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 import { credentialProvisionEvidence, type AccountCommandView, type CredentialProvisionEvidence } from "../../api";
+import { OPERATION_CONTEXT_NAME } from "../../constants/domain";
 import { displayApiErrorMessage, tryFailureMessage } from "../../domain/partner-web-errors";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -42,7 +43,7 @@ export function AccountCommandDetails({ command, label, t }: { command: AccountC
   })) : [];
   const cause = failures[failures.length - 1];
   const provisionId = failures.flatMap(({ record }) => record.contexts ?? [])
-    .find(context => context.operation === "credential_provision" && context.requestId)?.requestId;
+    .find(context => context.operation === OPERATION_CONTEXT_NAME.CREDENTIAL_PROVISION && context.requestId)?.requestId;
 
   const causeHeadline = cause ? resolveCommandStepHeadline(cause.record) : null;
   const causeRawMessage = cleanText(cause?.message);
@@ -64,7 +65,7 @@ export function AccountCommandDetails({ command, label, t }: { command: AccountC
       || (causeRawMessage && !isSameText(causeRawMessage, causeHeadline))
       || Boolean(cause.protocolCode)
       || causeParamEntries.length > 0
-      || allContexts.some((context) => context.operation !== "credential_provision")
+      || allContexts.some((context) => context.operation !== OPERATION_CONTEXT_NAME.CREDENTIAL_PROVISION)
     )
   );
   const rawErrorCopyText = cause ? [

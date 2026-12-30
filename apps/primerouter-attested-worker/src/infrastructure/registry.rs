@@ -288,9 +288,9 @@ async fn attested_worker_registry_loop(
             let egress_result =
                 crate::infrastructure::egress::observe_direct(&config, &relay_channel).await;
             egress_activity.finish(if egress_result.is_ok() {
-                "success"
+                primerouter_core::observation::ObservationOutcome::Success
             } else {
-                "error"
+                primerouter_core::observation::ObservationOutcome::Error
             });
             match egress_result {
                 Ok(value) => {
@@ -315,7 +315,11 @@ async fn attested_worker_registry_loop(
         } else {
             register_attested_worker(&config, &relay_channel, verified, &tee_profile).await
         };
-        sync.finish(if result.is_ok() { "success" } else { "error" });
+        sync.finish(if result.is_ok() {
+            primerouter_core::observation::ObservationOutcome::Success
+        } else {
+            primerouter_core::observation::ObservationOutcome::Error
+        });
         match result {
             Ok(()) => {
                 registered = true;

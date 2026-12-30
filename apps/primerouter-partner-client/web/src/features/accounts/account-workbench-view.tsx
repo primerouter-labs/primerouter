@@ -16,6 +16,7 @@ import type {
   AccountScopeFilter,
   AccountSort
 } from "../../domain/account-workbench";
+import { CREDENTIAL_SOURCE_TYPE, PROVIDER_CODE } from "../../constants/domain";
 import { sourceTypesForChannel, type LlmProviderFilter, type Translate } from "../../domain/llm-provider";
 import { AccountBulkActionBar } from "./account-bulk-action-bar";
 import { AccountFilterBar } from "./account-filter-bar";
@@ -54,7 +55,7 @@ type AccountWorkbenchViewProps = {
   allFilteredSelected: boolean;
   composerDialog: ReactNode;
   t: Translate;
-  onAddAccount: (provider?: "antigravity") => void;
+  onAddAccount: (provider?: typeof PROVIDER_CODE.ANTIGRAVITY) => void;
   onLocalLoginChanged: () => Promise<void>;
   onImportFile: () => void;
   onExportAll: () => void;
@@ -179,9 +180,9 @@ export function AccountWorkbenchView({
           busy={busy}
           t={t}
           onAddAccount={() => onAddAccount()}
-          onAddAntigravity={providerChannels.some(provider => provider.llmProviderCode === "antigravity" &&
-            provider.channels.some(channel => sourceTypesForChannel(channel).includes("antigravityAuth")))
-            ? () => onAddAccount("antigravity") : undefined}
+          onAddAntigravity={providerChannels.some(provider => provider.llmProviderCode === PROVIDER_CODE.ANTIGRAVITY &&
+            provider.channels.some(channel => sourceTypesForChannel(channel).includes(CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH)))
+            ? () => onAddAccount(PROVIDER_CODE.ANTIGRAVITY) : undefined}
           onLocalLoginChanged={onLocalLoginChanged}
           onImportFile={onImportFile}
           onExport={onExportAll}

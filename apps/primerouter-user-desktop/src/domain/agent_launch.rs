@@ -178,18 +178,23 @@ fn is_auxiliary_model(model_id: &str) -> bool {
 
 fn default_model(source: &Source, agent: Agent) -> Option<&str> {
     let interactive = |model: &&crate::domain::tool_config::Model| !is_auxiliary_model(&model.id);
+    use primerouter_user_client::operation;
     match agent {
         Agent::CodexApp | Agent::CodexCli => source
             .models
             .iter()
             .find(|model| {
-                interactive(model) && model.reasoning_capabilities.contains_key("openai.responses")
+                interactive(model)
+                    && model
+                        .reasoning_capabilities
+                        .contains_key(operation::OPENAI_RESPONSES)
             })
             .or_else(|| {
-                source
-                    .models
-                    .iter()
-                    .find(|model| model.reasoning_capabilities.contains_key("openai.responses"))
+                source.models.iter().find(|model| {
+                    model
+                        .reasoning_capabilities
+                        .contains_key(operation::OPENAI_RESPONSES)
+                })
             })
             .or_else(|| source.models.iter().find(interactive))
             .or_else(|| source.models.first())
@@ -200,19 +205,24 @@ fn default_model(source: &Source, agent: Agent) -> Option<&str> {
             .find(|model| {
                 interactive(model)
                     && model.id.to_ascii_lowercase().starts_with("claude-")
-                    && model.reasoning_capabilities.contains_key("claude.messages")
+                    && model
+                        .reasoning_capabilities
+                        .contains_key(operation::CLAUDE_MESSAGES)
             })
             .or_else(|| {
                 source.models.iter().find(|model| {
                     interactive(model)
-                        && model.reasoning_capabilities.contains_key("claude.messages")
+                        && model
+                            .reasoning_capabilities
+                            .contains_key(operation::CLAUDE_MESSAGES)
                 })
             })
             .or_else(|| {
-                source
-                    .models
-                    .iter()
-                    .find(|model| model.reasoning_capabilities.contains_key("claude.messages"))
+                source.models.iter().find(|model| {
+                    model
+                        .reasoning_capabilities
+                        .contains_key(operation::CLAUDE_MESSAGES)
+                })
             })
             .map(|model| model.id.as_str()),
         Agent::ClaudeDesktop => None,

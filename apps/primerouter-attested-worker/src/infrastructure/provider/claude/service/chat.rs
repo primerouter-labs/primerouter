@@ -228,12 +228,16 @@ async fn probe_claude_models(
         Some(credential.access_token.as_str()),
         response,
         |body| {
+            use crate::domain::api_key_execution::ModelCapabilityEndpoint;
             model_capability_snapshot_json(
                 &pinned,
                 body,
-                "anthropic",
+                primerouter_compat_contract::ProviderId::Anthropic.as_str(),
                 "anthropic_models",
-                &["messages", "models"],
+                &[
+                    ModelCapabilityEndpoint::Messages,
+                    ModelCapabilityEndpoint::Models,
+                ],
             )
         },
     )
@@ -789,7 +793,11 @@ fn completion_from_parts(
     }
     if !raw_observed_at_transport {
         request.observed_upstream.set_response_headers(headers.clone());
-        crate::infrastructure::provider::error_identity::observe_body(request, "messages", &body)?;
+        crate::infrastructure::provider::error_identity::observe_body(
+            request,
+            crate::domain::error_classifier::ObservationProtocol::Messages,
+            &body,
+        )?;
     }
     // Single-pass ABI v1 response translation: preserve raw SSE content & content-type so
     // `dispatch.rs` runs ONE `response.translate` (`content_is_sse: true`) without double conversion.
@@ -809,16 +817,7 @@ fn completion_from_parts(
 }
 
 fn claude_http_transport() -> UsageReceiptTransport {
-    UsageReceiptTransport {
-        family: "claude_http".to_string(),
-        policy_mode: "http_only".to_string(),
-        attempted: "http".to_string(),
-        final_transport: "http".to_string(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: Some("skipped".to_string()),
-        websocket_failure_reason: None,
-    }
+    UsageReceiptTransport::http_only(primerouter_trust::ReceiptTransportFamily::ClaudeHttp)
 }
 
 fn observe_claude_http_error(error: AttestedWorkerError) -> AttestedWorkerError {

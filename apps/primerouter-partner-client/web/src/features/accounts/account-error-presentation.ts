@@ -4,6 +4,15 @@ import type {
   PartnerLlmAccountProblem,
   PartnerLlmAccountServingReason
 } from "../../api";
+import {
+  ACCOUNT_PROBLEM_KIND,
+  ACCOUNT_PROBLEM_SCOPE_TYPE,
+  SERVING_REASON_DIMENSION,
+  SERVING_REASON_EFFECT,
+  SERVING_REASON_SOURCE,
+} from "../../constants/domain";
+import { ACCOUNT_SERVING_REASON_CODE, ApiErrorCode } from "../../constants/error-codes";
+import { BizCodes } from "../../i18n/generated/biz-codes";
 import type { Translate } from "../../domain/llm-provider";
 import {
   displayErrorCode,
@@ -17,18 +26,18 @@ export function isIdentityVerificationErrorCode(
   errorCode: string | null | undefined,
   bizCode?: number | null
 ): boolean {
-  return errorCode === "ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED"
-    || errorCode === "ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED"
-    || bizCode === 330456
-    || bizCode === 330455;
+  return errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED
+    || errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED;
 }
 
 export function isTosViolationErrorCode(
   errorCode: string | null | undefined,
   bizCode?: number | null
 ): boolean {
-  return errorCode === "ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION"
-    || bizCode === 330458;
+  return errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION;
 }
 
 export function isAccountAccessBlockErrorCode(
@@ -36,32 +45,32 @@ export function isAccountAccessBlockErrorCode(
   bizCode?: number | null
 ): boolean {
   return isTosViolationErrorCode(errorCode, bizCode)
-    || errorCode === "ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED"
-    || errorCode === "ATTESTED_WORKER_OAUTH_REFRESH_ACCOUNT_ON_HOLD"
-    || errorCode === "ATTESTED_WORKER_UPSTREAM_OAUTH_ORGANIZATION_NOT_ALLOWED"
-    || errorCode === "ATTESTED_WORKER_UPSTREAM_API_KEY_AUTHENTICATION_DISABLED"
-    || errorCode === "ATTESTED_WORKER_UPSTREAM_CLAUDE_SUBSCRIPTION_ACCESS_DISABLED"
-    || errorCode === "PARTNER_CLIENT_OAUTH_PROVIDER_ACCESS_RESTRICTED"
-    || bizCode === 330437
-    || bizCode === 331565
-    || bizCode === 330446
-    || bizCode === 330447
-    || bizCode === 330448;
+    || errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED
+    || errorCode === ApiErrorCode.ATTESTED_WORKER_OAUTH_REFRESH_ACCOUNT_ON_HOLD
+    || errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_OAUTH_ORGANIZATION_NOT_ALLOWED
+    || errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_API_KEY_AUTHENTICATION_DISABLED
+    || errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_CLAUDE_SUBSCRIPTION_ACCESS_DISABLED
+    || errorCode === ApiErrorCode.PARTNER_CLIENT_OAUTH_PROVIDER_ACCESS_RESTRICTED
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED
+    || bizCode === BizCodes.ATTESTED_WORKER_OAUTH_REFRESH_ACCOUNT_ON_HOLD
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_OAUTH_ORGANIZATION_NOT_ALLOWED
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_API_KEY_AUTHENTICATION_DISABLED
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_CLAUDE_SUBSCRIPTION_ACCESS_DISABLED;
 }
 
 export function isUnclassifiedErrorCode(
   errorCode: string | null | undefined,
   bizCode?: number | null
 ): boolean {
-  return errorCode === "ATTESTED_WORKER_UPSTREAM_ERROR_UNCLASSIFIED"
-    || bizCode === 330457;
+  return errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_ERROR_UNCLASSIFIED
+    || bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_ERROR_UNCLASSIFIED;
 }
 
 export function isIdentityVerificationProblem(
   problem: Pick<PartnerLlmAccountProblem, "kind" | "errorCode" | "bizCode"> | null | undefined
 ): boolean {
   if (!problem) return false;
-  return problem.kind === "IDENTITY_VERIFICATION"
+  return problem.kind === ACCOUNT_PROBLEM_KIND.IDENTITY_VERIFICATION
     || isIdentityVerificationErrorCode(problem.errorCode, problem.bizCode);
 }
 
@@ -77,7 +86,7 @@ export function isIdentityVerificationErrorEvent(
   event: Pick<PartnerLlmAccountErrorEvent, "problemKind" | "errorCode" | "bizCode"> | null | undefined
 ): boolean {
   if (!event) return false;
-  return event.problemKind === "IDENTITY_VERIFICATION"
+  return event.problemKind === ACCOUNT_PROBLEM_KIND.IDENTITY_VERIFICATION
     || isIdentityVerificationErrorCode(event.errorCode, event.bizCode);
 }
 
@@ -107,7 +116,7 @@ export function isAccountAccessBlockProblem(
   problem: Pick<PartnerLlmAccountProblem, "kind" | "errorCode" | "bizCode"> | null | undefined
 ): boolean {
   if (!problem) return false;
-  return problem.kind === "ACCESS"
+  return problem.kind === ACCOUNT_PROBLEM_KIND.ACCESS
     || isAccountAccessBlockErrorCode(problem.errorCode, problem.bizCode);
 }
 
@@ -123,7 +132,7 @@ export function isAccountAccessBlockErrorEvent(
   event: Pick<PartnerLlmAccountErrorEvent, "problemKind" | "errorCode" | "bizCode"> | null | undefined
 ): boolean {
   if (!event) return false;
-  return event.problemKind === "ACCESS"
+  return event.problemKind === ACCOUNT_PROBLEM_KIND.ACCESS
     || isAccountAccessBlockErrorCode(event.errorCode, event.bizCode);
 }
 
@@ -131,7 +140,7 @@ export function isUnclassifiedProblem(
   problem: Pick<PartnerLlmAccountProblem, "kind" | "errorCode" | "bizCode"> | null | undefined
 ): boolean {
   if (!problem) return false;
-  return problem.kind === "UNCLASSIFIED"
+  return problem.kind === ACCOUNT_PROBLEM_KIND.UNCLASSIFIED
     || isUnclassifiedErrorCode(problem.errorCode, problem.bizCode);
 }
 
@@ -147,7 +156,7 @@ export function isUnclassifiedErrorEvent(
   event: Pick<PartnerLlmAccountErrorEvent, "problemKind" | "errorCode" | "bizCode"> | null | undefined
 ): boolean {
   if (!event) return false;
-  return event.problemKind === "UNCLASSIFIED"
+  return event.problemKind === ACCOUNT_PROBLEM_KIND.UNCLASSIFIED
     || isUnclassifiedErrorCode(event.errorCode, event.bizCode);
 }
 
@@ -181,8 +190,8 @@ function summarizeUpstreamBody(formattedBody: string | null): string | null {
 }
 
 function effectPriority(effect: PartnerLlmAccountServingReason["effect"]): number {
-  if (effect === "BLOCK") return 3;
-  if (effect === "PENDING") return 2;
+  if (effect === SERVING_REASON_EFFECT.BLOCK) return 3;
+  if (effect === SERVING_REASON_EFFECT.PENDING) return 2;
   return 1;
 }
 
@@ -228,7 +237,8 @@ function mergeServingReasonPair(
   const bestEffect = effectPriority(duplicate.effect) > effectPriority(primary.effect)
     ? duplicate.effect
     : primary.effect;
-  const bestSource = primary.source === "INCONSISTENT_STATE" && duplicate.source !== "INCONSISTENT_STATE"
+  const bestSource = primary.source === SERVING_REASON_SOURCE.INCONSISTENT_STATE
+    && duplicate.source !== SERVING_REASON_SOURCE.INCONSISTENT_STATE
     ? duplicate.source
     : primary.source;
   const bestCode = isIdentityMissingCode(primary.code) && !isIdentityMissingCode(duplicate.code)
@@ -283,7 +293,7 @@ export function resolveServingReasonPresentation(
   const tosViolation = isTosViolationReason(reason);
   const accountAccessBlocked = isAccountAccessBlockReason(reason);
 
-  const reasonTranslated = reason.source === "INCONSISTENT_STATE"
+  const reasonTranslated = reason.source === SERVING_REASON_SOURCE.INCONSISTENT_STATE
     ? t("accounts:servingReasonEvidenceMissing")
     : reasonCode
       ? tryDisplayErrorCode(reasonCode)
@@ -298,8 +308,8 @@ export function resolveServingReasonPresentation(
 
   const cleanedCircuitReason = cleanText(circuitLastReason);
   const circuitRelevant = cleanedCircuitReason != null
-    && (reason.dimension === "CIRCUIT"
-      || reason.code === "PARTNER_LLM_ACCOUNT_CIRCUIT_OPEN"
+    && (reason.dimension === SERVING_REASON_DIMENSION.CIRCUIT
+      || reason.code === ACCOUNT_SERVING_REASON_CODE.PARTNER_LLM_ACCOUNT_CIRCUIT_OPEN
       || (!rawMessage && !upstreamBody));
 
   const upstreamStatusFallback = upstreamStatusCode != null
@@ -310,7 +320,7 @@ export function resolveServingReasonPresentation(
   let headline: string | null = null;
   let contextNote: string | null = null;
 
-  if (reason.source === "INCONSISTENT_STATE") {
+  if (reason.source === SERVING_REASON_SOURCE.INCONSISTENT_STATE) {
     headline = rawMessage
       ?? (circuitRelevant ? cleanedCircuitReason : null)
       ?? evidenceTranslated
@@ -548,14 +558,14 @@ export function findMatchingProblemForModels(
     if (problemModel && modelSet.has(problemModel)) {
       specificity = 4;
     } else if (
-      (problem.scopeType === "MODEL" || problem.scopeType === "MODEL_CAPABILITY")
+      (problem.scopeType === ACCOUNT_PROBLEM_SCOPE_TYPE.MODEL || problem.scopeType === ACCOUNT_PROBLEM_SCOPE_TYPE.MODEL_CAPABILITY)
       && problemScopeKey
       && [...modelSet].some((candidate) =>
         problemScopeKey === candidate || problemScopeKey.startsWith(`${candidate}:`)
       )
     ) {
       specificity = 4;
-    } else if (problem.scopeType === "MODEL_FAMILY" && problemScopeKey) {
+    } else if (problem.scopeType === ACCOUNT_PROBLEM_SCOPE_TYPE.MODEL_FAMILY && problemScopeKey) {
       const familySuffix = problemScopeKey.split(":").pop() ?? "";
       if (
         familySuffix
@@ -564,7 +574,7 @@ export function findMatchingProblemForModels(
         specificity = 3;
       }
     } else if (errorCodeSet.size && errorCodeSet.has(problem.errorCode)) {
-      if (problem.scopeType !== "ACCOUNT") {
+      if (problem.scopeType !== ACCOUNT_PROBLEM_SCOPE_TYPE.ACCOUNT) {
         specificity = 2;
       } else if (
         cleanText(problem.upstreamBody)

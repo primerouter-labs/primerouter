@@ -8,12 +8,12 @@ use crate::domain::error::{
     AttestedWorkerApiStatus, AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
 };
 use crate::domain::error_classifier::{
-    ErrorClassifier, HttpFailureContext, StreamEventFailureContext, UpstreamProtocol,
-    now_unix_millis_best_effort,
+    ErrorClassifier, HttpFailureContext, ObservationProtocol, StreamEventFailureContext,
+    UpstreamProtocol, now_unix_millis_best_effort,
 };
 use crate::domain::outbound_observation::OutboundObservation;
 use crate::domain::upstream_facts::UpstreamFactsRecorder;
-use crate::domain::usage_receipt::outcome_from_attested_worker_error;
+use crate::domain::usage_receipt::{UsageFormat, outcome_from_attested_worker_error};
 use crate::infrastructure::provider::error_identity::{
     EventObservation, ObservationSource, observe_event, observe_frame,
 };
@@ -30,7 +30,7 @@ use zeroize::Zeroize;
 pub(crate) struct RawHttpResponseObservation {
     pinned: PinnedFingerprintBundle,
     source: OutboundObservation,
-    protocol: &'static str,
+    protocol: ObservationProtocol,
     auth_mode: PartnerCredentialAuthMode,
     channel_id: String,
     provider_code: String,
@@ -71,7 +71,7 @@ impl ObservationSource for RawHttpResponseObservation {
     fn observation_configuration(&self) -> AttestedWorkerResult<PinnedFingerprintBundle> {
         Ok(self.pinned.clone())
     }
-    fn response_protocol(&self) -> &'static str {
+    fn response_protocol(&self) -> ObservationProtocol {
         self.protocol
     }
     fn upstream_facts(&self) -> Option<&OutboundObservation> {
@@ -135,7 +135,7 @@ impl RawHttpResponseObservation {
                         | "application/x-subrip"
                         | "text/srt"
                 )
-                || (self.protocol == "openai_files" && status < 400));
+                || (self.protocol == ObservationProtocol::OpenAiFiles && status < 400));
         let observer = RawHttpStreamObserver {
             pinned: self.pinned.clone(),
             recorder: self.source.recorder().clone(),
@@ -175,7 +175,7 @@ impl RawHttpResponseObservation {
 pub(crate) struct RawHttpStreamObserver {
     pinned: PinnedFingerprintBundle,
     recorder: UpstreamFactsRecorder,
-    protocol: &'static str,
+    protocol: ObservationProtocol,
     auth_mode: PartnerCredentialAuthMode,
     channel_id: String,
     provider_code: String,
@@ -251,7 +251,7 @@ impl RawHttpStreamObserver {
     pub(crate) fn for_request(
         request: &CompletionRequest,
         credential: &StoredPartnerCredential,
-        protocol: &'static str,
+        protocol: ObservationProtocol,
         content_type: &str,
         headers: HeaderMap,
     ) -> AttestedWorkerResult<Self> {
@@ -314,7 +314,7 @@ impl RawHttpStreamObserver {
             .snapshot()
             .upstream_outcome()
             .is_none()
-            && self.protocol == "chat"
+            && self.protocol == ObservationProtocol::Chat
             && !self.choice_finishes.is_empty()
             && self.choice_finishes.values().all(|finished| *finished)
         {
@@ -328,7 +328,10 @@ impl RawHttpStreamObserver {
             .snapshot()
             .upstream_outcome()
             .is_none()
-            && matches!(self.protocol, "antigravity" | "google")
+            && matches!(
+                self.protocol,
+                ObservationProtocol::Antigravity | ObservationProtocol::Google
+            )
             && self.antigravity_observed_output
         {
             // Antigravity/Gemini tool-call SSE streams can reach clean EOF without
@@ -337,7 +340,7 @@ impl RawHttpStreamObserver {
                 .record_upstream_outcome(UsageReceiptOutcome::completed("stream_eof"));
         }
 
-        if self.protocol == "openai_audio"
+        if self.protocol == ObservationProtocol::OpenAiAudio
             && self.http_status < 400
             && let Some(chars) = self.audio_input_characters
         {
@@ -346,7 +349,7 @@ impl RawHttpStreamObserver {
                 if let Some(map) = current.as_object_mut() {
                     map.entry("input_characters").or_insert_with(|| serde_json::json!(chars));
                 }
-                facts.format = Some("openai_audio".into());
+                facts.format = Some(UsageFormat::OpenAiAudio.as_str().into());
             });
         }
 
@@ -490,7 +493,7 @@ impl RawHttpStreamObserver {
                 .then_some(self.http_status)
                 .or_else(|| observation.error.as_ref().and_then(|e| e.status));
             let ctx = StreamEventFailureContext {
-                protocol: UpstreamProtocol::from_wire_str(self.protocol),
+                protocol: UpstreamProtocol::from_observation(self.protocol),
                 raw_frame: &payload,
                 canonical: None,
                 response_headers: Some(&self.headers),
@@ -516,33 +519,21 @@ impl RawHttpStreamObserver {
                 &observation,
             );
             if self.buffered && facts.usage.is_some() {
-                facts.format = Some(
-                    match self.protocol {
-                        "messages" => "anthropic.messages.usage",
-                        "responses" => "openai.responses.usage",
-                        "antigravity" => "google.antigravity.usage",
-                        "openai_audio" => "openai_audio",
-                        "openai_files" => "openai_files",
-                        "google" => "google",
-                        "google_interactions" => "google_interactions",
-                        _ => "openai.chat_completion.usage",
-                    }
-                    .into(),
-                );
+                facts.format = Some(self.protocol.usage_format().as_str().into());
             }
-            if self.protocol == "openai_audio"
+            if self.protocol == ObservationProtocol::OpenAiAudio
                 && self.http_status < 400
                 && let Some(chars) = self.audio_input_characters
                 && observation
                     .terminal
                     .as_ref()
-                    .is_some_and(|t| t.status == "completed")
+                    .is_some_and(|t| t.status == UsageReceiptOutcomeStatus::Completed)
             {
                 let current = facts.usage.get_or_insert_with(|| serde_json::json!({}));
                 if let Some(map) = current.as_object_mut() {
                     map.insert("input_characters".into(), serde_json::json!(chars));
                 }
-                facts.format = Some("openai_audio".into());
+                facts.format = Some(UsageFormat::OpenAiAudio.as_str().into());
             }
             if let Some(classified) = classified_event {
                 let terminal_event = observation
@@ -570,8 +561,10 @@ impl RawHttpStreamObserver {
         for (index, finished) in &observation.choices {
             *self.choice_finishes.entry(*index).or_default() |= finished;
         }
-        if matches!(self.protocol, "antigravity" | "google")
-            && !observation.is_failure_event()
+        if matches!(
+            self.protocol,
+            ObservationProtocol::Antigravity | ObservationProtocol::Google
+        ) && !observation.is_failure_event()
             && observation.error.is_none()
             && (observation.semantic || observation.usage.is_some())
         {

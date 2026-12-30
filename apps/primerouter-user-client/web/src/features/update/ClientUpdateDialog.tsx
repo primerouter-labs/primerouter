@@ -10,6 +10,7 @@ import {
   Terminal
 } from "lucide-react";
 import type { ClientUpdateSnapshot } from "../../shared/api/client";
+import { CLIENT_UPDATE_PHASE, DISTRIBUTION_KIND } from "../../shared/constants/domain";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
@@ -23,9 +24,25 @@ import { Switch } from "../../components/ui/switch";
 import { cn } from "../../lib/utils";
 import { useTranslation } from "react-i18next";
 
+const CHECK_BLOCKED_PHASES: readonly string[] = [
+  CLIENT_UPDATE_PHASE.CHECKING,
+  CLIENT_UPDATE_PHASE.DOWNLOADING,
+  CLIENT_UPDATE_PHASE.VERIFYING,
+  CLIENT_UPDATE_PHASE.READY_TO_INSTALL,
+  CLIENT_UPDATE_PHASE.INSTALLING,
+];
+
+const PROGRESS_PHASES: readonly string[] = [
+  CLIENT_UPDATE_PHASE.DOWNLOADING,
+  CLIENT_UPDATE_PHASE.VERIFYING,
+  CLIENT_UPDATE_PHASE.READY_TO_INSTALL,
+  CLIENT_UPDATE_PHASE.INSTALLING,
+  CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION,
+];
+
 export function canCheckClientUpdate(busy: boolean, status: ClientUpdateSnapshot | null) {
   const phase = status?.phase;
-  return !busy && !["CHECKING", "DOWNLOADING", "VERIFYING", "READY_TO_INSTALL", "INSTALLING"].includes(phase ?? "");
+  return !busy && !CHECK_BLOCKED_PHASES.includes(phase ?? "");
 }
 
 export function ClientUpdateTrigger({
@@ -92,17 +109,15 @@ export function ClientUpdateDialog({
   onAutoUpdateChange
 }: ClientUpdateDialogProps) {
   const { t, i18n } = useTranslation("app");
-  const packageManaged = status?.build.distributionKind === "DESKTOP" && !status.build.installSupported;
-  const dockerCompose = status?.build.distributionKind === "DOCKER_COMPOSE";
+  const packageManaged = status?.build.distributionKind === DISTRIBUTION_KIND.DESKTOP && !status.build.installSupported;
+  const dockerCompose = status?.build.distributionKind === DISTRIBUTION_KIND.DOCKER_COMPOSE;
   const resolution = status?.resolution;
   const updateAvailable = resolution?.updateAvailable === true;
   const required = resolution?.required === true;
   const showProgress = status
-    ? ["DOWNLOADING", "VERIFYING", "READY_TO_INSTALL", "INSTALLING", "PENDING_CONFIRMATION"].includes(
-        status.phase
-      )
+    ? PROGRESS_PHASES.includes(status.phase)
     : false;
-  const checking = status?.phase === "CHECKING";
+  const checking = status?.phase === CLIENT_UPDATE_PHASE.CHECKING;
   const checkDisabled = !canCheckClientUpdate(busy, status);
 
   useEffect(() => {
@@ -128,7 +143,7 @@ export function ClientUpdateDialog({
           size="icon"
           variant="ghost"
           disabled={checkDisabled}
-          aria-label={t(status?.phase === "PENDING_CONFIRMATION" ? "settings.refreshPolicy" : "settings.checkUpdate")}
+          aria-label={t(status?.phase === CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION ? "settings.refreshPolicy" : "settings.checkUpdate")}
           onClick={() => void onCheck()}
         >
           <RefreshCcw className={busy ? "animate-spin" : undefined} />
@@ -144,7 +159,7 @@ export function ClientUpdateDialog({
               <div className="text-4xl font-semibold tabular-nums text-foreground">
                 v{status.build.version}
               </div>
-              {resolution?.latestVersion && status.phase !== "CHECKING" && status.phase !== "FAILED" ? (
+              {resolution?.latestVersion && status.phase !== CLIENT_UPDATE_PHASE.CHECKING && status.phase !== CLIENT_UPDATE_PHASE.FAILED ? (
                 <p className="mt-2 text-sm text-muted-foreground">
                   {t("settings.latestVersion", { version: resolution.latestVersion })}
                 </p>
@@ -193,7 +208,7 @@ export function ClientUpdateDialog({
                   disabled={busy || checking || showProgress}
                   onClick={() => void onInstall()}
                 >
-                  {busy && status.phase === "INSTALLING" ? (
+                  {busy && status.phase === CLIENT_UPDATE_PHASE.INSTALLING ? (
                     <Loader2 className="animate-spin" />
                   ) : (
                     <Download />
@@ -206,24 +221,24 @@ export function ClientUpdateDialog({
             {showProgress ? (
               <div className="border-t bg-muted/20 px-5 py-4">
                 <div className="flex items-center gap-2 text-xs">
-                  {status.phase === "PENDING_CONFIRMATION" ? (
+                  {status.phase === CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION ? (
                     <CircleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                  ) : status.phase === "READY_TO_INSTALL" ? (
+                  ) : status.phase === CLIENT_UPDATE_PHASE.READY_TO_INSTALL ? (
                     <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                  ) : status.phase !== "DOWNLOADING" || !status.totalBytes ? (
+                  ) : status.phase !== CLIENT_UPDATE_PHASE.DOWNLOADING || !status.totalBytes ? (
                     <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
                   ) : null}
                   <span className="font-medium" role="status" aria-live="polite">
                     {t(`settings.phase.${status.phase}`)}
                   </span>
-                  {status.phase === "DOWNLOADING" ? (
+                  {status.phase === CLIENT_UPDATE_PHASE.DOWNLOADING ? (
                     <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">
                       {formatBytes(status.downloadedBytes)}
                       {status.totalBytes ? ` / ${formatBytes(status.totalBytes)} (${downloadProgress(status)}%)` : ""}
                     </span>
                   ) : null}
                 </div>
-                {status.phase === "DOWNLOADING" && status.totalBytes ? (
+                {status.phase === CLIENT_UPDATE_PHASE.DOWNLOADING && status.totalBytes ? (
                   <div
                     className="mt-2 h-2 overflow-hidden rounded-full bg-primary/20"
                     role="progressbar"
@@ -238,7 +253,7 @@ export function ClientUpdateDialog({
                     />
                   </div>
                 ) : null}
-                {status.phase === "DOWNLOADING" && status.activeSource ? (
+                {status.phase === CLIENT_UPDATE_PHASE.DOWNLOADING && status.activeSource ? (
                   <p className="mt-2 break-words text-xs text-muted-foreground">
                     {t("settings.downloadSource", { source: status.activeSource })}
                   </p>
@@ -301,10 +316,10 @@ function UpdateStateBanner({ status }: { status: ClientUpdateSnapshot }) {
   const resolution = status.resolution;
   const requiredUnavailable = resolution?.required && !resolution.updateAvailable;
   const available = resolution?.updateAvailable === true;
-  const checking = status.phase === "CHECKING";
-  const failed = status.phase === "FAILED";
+  const checking = status.phase === CLIENT_UPDATE_PHASE.CHECKING;
+  const failed = status.phase === CLIENT_UPDATE_PHASE.FAILED;
 
-  if (status.phase === "PENDING_CONFIRMATION") {
+  if (status.phase === CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION) {
     return (
       <div className="px-5 pb-4">
         <div className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200" role="status" aria-live="polite">

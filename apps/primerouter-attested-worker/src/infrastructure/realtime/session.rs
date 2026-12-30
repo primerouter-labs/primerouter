@@ -77,7 +77,11 @@ pub(super) async fn run_realtime_session(
     sender.execution.retain_context(&context);
 
     if context.credential.auth_mode != primerouter_trust::PartnerCredentialAuthMode::ApiKey
-        && !context.start.llm_provider_code.eq_ignore_ascii_case("openai")
+        && crate::infrastructure::provider::endpoints::provider_id_for_code(
+            &context.start.llm_provider_code,
+        )
+        .ok()
+            != Some(primerouter_compat_contract::ProviderId::OpenAi)
     {
         return Err(AttestedWorkerError::UnsupportedLlmProvider {
             llm_provider_code: context.start.llm_provider_code.clone(),
@@ -169,7 +173,7 @@ pub(super) async fn run_realtime_session(
     }
 
     tap_lifecycle.finish("session_ended");
-    stream_observation.finish("closed");
+    stream_observation.finish(crate::application::observation::ActivityOutcome::Closed);
     Ok(())
 
     })).await

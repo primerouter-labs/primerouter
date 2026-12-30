@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileJson, FileUp, X } from "lucide-react";
 import type { PartnerProxyDataFile } from "../../api";
 import { browserError, PartnerWebApiError } from "../../api";
+import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { displayApiErrorMessage } from "../../domain/partner-web-errors";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
@@ -79,13 +80,13 @@ export function ProxyDataDialog({ open, busy, t, onClose, onImport }: Props) {
       }
       const parsed = JSON.parse(await file.text()) as Partial<PartnerProxyDataFile>;
       if (parsed.version !== 1 || !Array.isArray(parsed.proxies)) {
-        throw browserError("PARTNER_WEB_PROXY_DATA_INVALID");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_PROXY_DATA_INVALID);
       }
       setData(parsed as PartnerProxyDataFile);
     } catch (cause) {
       setError(
         displayApiErrorMessage(
-          cause instanceof PartnerWebApiError ? cause : browserError("PARTNER_WEB_PROXY_DATA_INVALID", {}, { cause }),
+          cause instanceof PartnerWebApiError ? cause : browserError(PartnerWebErrorCode.PARTNER_WEB_PROXY_DATA_INVALID, {}, { cause }),
         ),
       );
     }

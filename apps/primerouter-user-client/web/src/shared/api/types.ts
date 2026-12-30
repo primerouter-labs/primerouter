@@ -1,52 +1,90 @@
 import type { RemoteErrorIdentity } from "../../i18n/generated/resolve-error";
-import type {
-  ChannelTypeCode,
-  ClientLocalKeyRouteSource,
-  ClientPrivateSpacePriceAcceptanceMode,
-  ClientProduct,
-  ClientRequestStatus,
-  ModerationExecutionMode,
-  ModerationFeeStatus,
-  ModerationVerificationStatus,
-  PrivateSpaceRouteStatus,
-  RelayRequestStatus,
-  RelayRequestType,
-  ReviewDecisionSource,
-  ReviewRuleLogic,
-  RouteScopeType,
-  RouteSelectionMode,
-  ServiceTier,
-  TeeTrustMode,
-  TeeTrustProfileState,
-  TrustReleaseHistoryKind,
-  TrustReleaseStatus,
-  UsageRecordSource,
-  UsageRouteSourceType,
-  UsageSyncPhase,
-  UserClientInstanceKind,
+import {
+  SERVICE_TIER,
+  TRUST_RELEASE_STATUS,
+  type BillingTransactionStatus,
+  type ChannelTypeCode,
+  type ChargeLineItemType,
+  type ChargeUnit,
+  type ClientLocalKeyRouteSource,
+  type ClientPrivateSpacePriceAcceptanceMode,
+  type ClientProduct,
+  type ClientRequestSource,
+  type ClientRequestStatus,
+  type ClientUpdatePhase,
+  type DistributionKind,
+  type EffortVariantLevel,
+  type ModelType,
+  type ModerationExecutionMode,
+  type ModerationFeeStatus,
+  type ModerationUserRuleField,
+  type ModerationUserRuleOperator,
+  type ModerationVerificationStatus,
+  type PrivateSpaceRouteStatus,
+  type ReasoningEffortAdjustment,
+  type RelayRequestStatus,
+  type RelayRequestType,
+  type RequestModerationStatus,
+  type ReviewDecisionSource,
+  type ReviewRuleLogic,
+  type RouteScopeType,
+  type RouteSelectionMode,
+  type ServiceTier,
+  type SessionReadiness,
+  type TeeTrustMode,
+  type TeeTrustProfileState,
+  type ThinkingMode,
+  type TrustReleaseHistoryKind,
+  type TrustReleaseStatus,
+  type UpstreamTransportFailureReason,
+  type UpstreamTransportFamily,
+  type UpstreamTransportKind,
+  type UpstreamTransportPolicy,
+  type UsageRecordSource,
+  type UsageRouteSourceType,
+  type UsageSyncPhase,
+  type UserClientInstanceKind,
 } from "../constants/domain";
 
 export type {
+  BillingTransactionStatus,
   ChannelTypeCode,
+  ChargeLineItemType,
+  ChargeUnit,
   ClientLocalKeyRouteSource,
   ClientPrivateSpacePriceAcceptanceMode,
   ClientProduct,
+  ClientRequestSource,
   ClientRequestStatus,
+  ClientUpdatePhase,
+  DistributionKind,
+  EffortVariantLevel,
+  ModelType,
   ModerationExecutionMode,
   ModerationFeeStatus,
+  ModerationUserRuleField,
+  ModerationUserRuleOperator,
   ModerationVerificationStatus,
   PrivateSpaceRouteStatus,
+  ReasoningEffortAdjustment,
   RelayRequestStatus,
   RelayRequestType,
+  RequestModerationStatus,
   ReviewDecisionSource,
   ReviewRuleLogic,
   RouteScopeType,
   RouteSelectionMode,
   ServiceTier,
+  SessionReadiness,
   TeeTrustMode,
   TeeTrustProfileState,
+  ThinkingMode,
   TrustReleaseHistoryKind,
   TrustReleaseStatus,
+  UpstreamTransportFailureReason,
+  UpstreamTransportFamily,
+  UpstreamTransportKind,
+  UpstreamTransportPolicy,
   UsageRecordSource,
   UsageRouteSourceType,
   UsageSyncPhase,
@@ -74,7 +112,7 @@ export type ClientWorkspaceModel = {
   supportsImageInput: boolean;
   speedModes: string[];
   imageSizes: string[];
-  modelType?: import("../constants/domain").ModelType | null;
+  modelType?: ModelType | null;
   effortVariant: ModelEffortVariant | null;
 };
 
@@ -106,7 +144,7 @@ export type ClientEnterpriseCatalogSummary = {
 
 export type ClientConnectionStatus = {
   clientInstance: UserClientInstance;
-  status: "ready" | "needs_api_key";
+  status: SessionReadiness;
   service: string;
   apiKeyPresent: boolean;
   apiKeyPreview: string | null;
@@ -153,8 +191,8 @@ export type ClientPolicySyncStatus = {
 };
 
 export type ModelSpeedModes = {
-  openai: "standard" | "fast" | "ultrafast" | null;
-  anthropic: "standard" | "fast" | null;
+  openai: typeof SERVICE_TIER.STANDARD | typeof SERVICE_TIER.FAST | typeof SERVICE_TIER.ULTRAFAST | null;
+  anthropic: typeof SERVICE_TIER.STANDARD | typeof SERVICE_TIER.FAST | null;
 };
 
 export type ServiceTierMultiplierSummary = {
@@ -183,7 +221,7 @@ export type PriceSummary = {
   badges?: string[];
 };
 
-export type ModelEffortLevel = "low" | "medium" | "high" | "xhigh";
+export type ModelEffortLevel = EffortVariantLevel;
 
 export type ModelEffortVariant = {
   baseModel: string;
@@ -281,8 +319,8 @@ export type ClientReviewRule = {
   selected: boolean;
   plan: ClientReviewPlan;
   conditions: {
-    field: string;
-    operator: string;
+    field: ModerationUserRuleField | (string & {});
+    operator: ModerationUserRuleOperator | (string & {});
     value: string | number;
     actual: string | number | null;
     category: string;
@@ -404,7 +442,7 @@ export type TeeTrustPolicyUpdate = {
   upstreamDomainPolicy?: UpstreamDomainPolicy;
 };
 
-export type TrustReleaseHistoryStatusFilter = "" | "ACTIVE" | "RETIRED";
+export type TrustReleaseHistoryStatusFilter = "" | typeof TRUST_RELEASE_STATUS.ACTIVE | typeof TRUST_RELEASE_STATUS.RETIRED;
 
 export type TrustReleaseHistoryQuery = {
   kind: TrustReleaseHistoryKind;
@@ -473,16 +511,16 @@ export type UsageRecord = {
   channel?: { id: string; code: string; name: string; type: { code: ChannelTypeCode | (string & {}); name: string } } | null;
   plan?: { id: string; name: string } | null;
   routeSource: { type: UsageRouteSourceType | (string & {}); privateSpaceId?: string | null; privateSpaceName?: string | null; privateSpaceCode?: string | null };
-  status: RelayRequestStatus | (string & {}); requestType: RelayRequestType | (string & {}); clientRequestSource: string; inboundEndpoint: string; upstreamEndpoint: string;
+  status: RelayRequestStatus | (string & {}); requestType: RelayRequestType | (string & {}); clientRequestSource: ClientRequestSource | (string & {}); inboundEndpoint: string; upstreamEndpoint: string;
   clientRequestSourceVersion?: string | null;
-  reasoningEffort: string; requestedReasoningEffort?: string | null; reasoningEffortAdjustment?: string | null;
-  thinking?: { mode?: string | null; budgetTokens?: number | null } | null;
+  reasoningEffort: string; requestedReasoningEffort?: string | null; reasoningEffortAdjustment?: ReasoningEffortAdjustment | (string & {}) | null;
+  thinking?: { mode?: ThinkingMode | (string & {}) | null; budgetTokens?: number | null } | null;
   requestedServiceTier?: string | null; routedServiceTier?: string | null;
   billedServiceTier?: string | null; actualServiceTier?: string | null; upstreamResponseModel?: string | null;
-  upstreamTransport?: { family: string; policyMode: "auto_session_route" | "ws_then_http" | "force_ws" | "force_http" | (string & {}); attempted: string; finalTransport: string; httpVersion?: string | null; responseContentType?: string | null; websocketOutcome?: string | null; websocketFailureReason?: string | null } | null;
+  upstreamTransport?: { family: UpstreamTransportFamily | (string & {}); policyMode: UpstreamTransportPolicy | (string & {}); attempted: UpstreamTransportKind | (string & {}); finalTransport: UpstreamTransportKind | (string & {}); httpVersion?: string | null; responseContentType?: string | null; websocketOutcome?: string | null; websocketFailureReason?: UpstreamTransportFailureReason | (string & {}) | null } | null;
   workerFingerprintPlatform?: string | null; clientOperatingSystem?: string | null; cwdExtractionStatus?: string | null;
   sellRatio?: string | number | null; amount?: string | number | null; totalChargedAmount?: string | number | null;
-  transactionId?: string | null; transactionStatus?: string | null; walletTxId?: string | null;
+  transactionId?: string | null; transactionStatus?: BillingTransactionStatus | (string & {}) | null; walletTxId?: string | null;
   firstTokenLatencyMillis?: number | null; totalDurationMillis?: number | null;
   inputTokens?: number | null; outputTokens?: number | null; totalTokens?: number | null; cachedTokens?: number | null;
   cacheCreationTokens?: number | null; cacheCreation5mTokens?: number | null; cacheCreation1hTokens?: number | null; cacheReadTokens?: number | null; reasoningTokens?: number | null;
@@ -495,7 +533,7 @@ export type UsageRecord = {
   moderation?: UsageModeration | null;
 };
 export type UsageModeration = {
-  status: string; types: string[]; upstreamBlocked: boolean; violationStatus: string; promptRecorded: boolean;
+  status: RequestModerationStatus | (string & {}); types: string[]; upstreamBlocked: boolean; violationStatus: string; promptRecorded: boolean;
   modelLatencyMillis?: number | null; inputTokens: number; outputTokens: number; totalTokens: number; usageIncomplete: boolean;
   feeAmount: number | string; chargedAmount: number | string; feeStatus: ModerationFeeStatus | (string & {}); feeWaiverReasons: string[];
   feeDetails?: Array<{ model: string; billingMultiplier: number | string; amount: number | string; chargeBreakdown: UsageRecord['chargeBreakdown']; reviewSource?: string; upstreamDomain?: string | null }>;
@@ -508,7 +546,7 @@ export type UsageChargeBreakdown = {
   contextMultipliers?: Record<string, string | number>;
   serviceTier?: string | null;
   serviceTierMultiplier?: string | number | null;
-  lineItems: Array<{ type: string; quantity: number | string; originalUnitPrice: string | number; priceRatio?: string | number | null; unitPrice: string | number; originalAmount: string | number; amount: string | number; unit: string; model?: string | null; size?: string | null; quality?: string | null }>;
+  lineItems: Array<{ type: ChargeLineItemType | (string & {}); quantity: number | string; originalUnitPrice: string | number; priceRatio?: string | number | null; unitPrice: string | number; originalAmount: string | number; amount: string | number; unit: ChargeUnit | (string & {}); model?: string | null; size?: string | null; quality?: string | null }>;
 };
 export type UsageReceiptUpstream = {
   url?: string;
@@ -517,7 +555,7 @@ export type UsageReceiptUpstream = {
   sentServiceTier?: string | null;
   sentSpeed?: string | null;
   sentServiceTierObserved?: boolean | null;
-  thinking?: { mode?: string | null; budgetTokens?: number | null } | null;
+  thinking?: { mode?: ThinkingMode | (string & {}) | null; budgetTokens?: number | null } | null;
   responseReceived?: boolean;
   status?: number | null;
   executionConfigSha256?: string | null;
@@ -563,14 +601,14 @@ export type ClientUpdateSnapshot = {
   autoUpdateEnabled: boolean;
   build: {
     product: ClientProduct;
-    distributionKind: "SOURCE_BUILD" | "STANDALONE" | "DESKTOP" | "DOCKER_COMPOSE";
+    distributionKind: DistributionKind;
     version: string;
     targetOs: string;
     targetArch: string;
     instanceId: string;
     installSupported: boolean;
   };
-  phase: "IDLE" | "CHECKING" | "AVAILABLE" | "DOWNLOADING" | "VERIFYING" | "READY_TO_INSTALL" | "INSTALLING" | "PENDING_CONFIRMATION" | "COMPLETED" | "FAILED";
+  phase: ClientUpdatePhase;
   resolution: {
     latestVersion?: string | null;
     updateAvailable: boolean;

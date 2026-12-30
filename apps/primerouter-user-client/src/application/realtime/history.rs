@@ -1052,25 +1052,15 @@ fn remove_encrypted_content_from_value(value: &mut Value) -> bool {
     match value {
         Value::Object(object) => {
             if let Some(item_type) = object.get("type").and_then(Value::as_str).map(str::trim) {
-                match item_type {
-                    "reasoning" => {
+                use primerouter_core::responses_websocket::ToolCallKind;
+                match ResponsesItemKind::parse(item_type) {
+                    ResponsesItemKind::Reasoning => {
                         if object.remove("encrypted_content").is_some() {
                             object.remove("id");
                             changed = true;
                         }
                     }
-                    "compaction" | "context_compaction" => {
-                        let is_capsule = object
-                            .get("encrypted_content")
-                            .and_then(Value::as_str)
-                            .map(str::trim)
-                            .is_some_and(|enc| enc.starts_with("prc_") || enc.starts_with("prc1:"));
-                        if !is_capsule && object.remove("encrypted_content").is_some() {
-                            object.remove("id");
-                            changed = true;
-                        }
-                    }
-                    "function_call" => {
+                    ResponsesItemKind::ToolCall(ToolCallKind::FunctionCall) => {
                         if object.remove("encrypted_content").is_some() {
                             changed = true;
                         }
@@ -1078,16 +1068,35 @@ fn remove_encrypted_content_from_value(value: &mut Value) -> bool {
                             changed = true;
                         }
                     }
-                    "message"
-                    | "custom_tool_call"
-                    | "tool_search_call"
-                    | "web_search_call"
-                    | "image_generation_call" => {
+                    ResponsesItemKind::Message
+                    | ResponsesItemKind::ToolCall(
+                        ToolCallKind::CustomToolCall | ToolCallKind::ToolSearchCall,
+                    ) => {
                         if object.remove("encrypted_content").is_some() {
                             changed = true;
                         }
                     }
-                    _ => {}
+                    _ => match item_type {
+                        "compaction" | "context_compaction" => {
+                            let is_capsule = object
+                                .get("encrypted_content")
+                                .and_then(Value::as_str)
+                                .map(str::trim)
+                                .is_some_and(|enc| {
+                                    enc.starts_with("prc_") || enc.starts_with("prc1:")
+                                });
+                            if !is_capsule && object.remove("encrypted_content").is_some() {
+                                object.remove("id");
+                                changed = true;
+                            }
+                        }
+                        "web_search_call" | "image_generation_call" => {
+                            if object.remove("encrypted_content").is_some() {
+                                changed = true;
+                            }
+                        }
+                        _ => {}
+                    },
                 }
             }
             for child in object.values_mut() {
@@ -1132,7 +1141,9 @@ fn is_empty_encrypted_only_item(value: &Value) -> bool {
     let Some(item_type) = object.get("type").and_then(Value::as_str).map(str::trim) else {
         return false;
     };
-    if !matches!(item_type, "reasoning" | "compaction" | "context_compaction") {
+    if ResponsesItemKind::parse(item_type) != ResponsesItemKind::Reasoning
+        && !matches!(item_type, "compaction" | "context_compaction")
+    {
         return false;
     }
     object.iter().all(|(key, val)| {

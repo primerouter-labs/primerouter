@@ -1,6 +1,79 @@
 use crate::account::ClientProduct;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Locale {
+    Zh,
+    #[default]
+    En,
+    Ru,
+}
+
+impl Locale {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Zh => "zh",
+            Self::En => "en",
+            Self::Ru => "ru",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "zh" => Some(Self::Zh),
+            "en" => Some(Self::En),
+            "ru" => Some(Self::Ru),
+            _ => None,
+        }
+    }
+
+    pub fn from_lang_tag(raw: &str) -> Self {
+        let lower = raw.trim().to_ascii_lowercase();
+        if lower.starts_with("zh") {
+            Self::Zh
+        } else if lower.starts_with("ru") {
+            Self::Ru
+        } else {
+            Self::En
+        }
+    }
+}
+
+impl fmt::Display for Locale {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ClientNoticeContentFormat {
+    PlainText,
+}
+
+impl ClientNoticeContentFormat {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PlainText => "PLAIN_TEXT",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "PLAIN_TEXT" => Some(Self::PlainText),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for ClientNoticeContentFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -46,6 +119,16 @@ pub struct ClientNotice {
     pub ends_at: Option<String>,
 }
 
+impl ClientNotice {
+    pub fn parsed_locale(&self) -> Option<Locale> {
+        Locale::parse(&self.locale)
+    }
+
+    pub fn parsed_content_format(&self) -> Option<ClientNoticeContentFormat> {
+        ClientNoticeContentFormat::parse(&self.content_format)
+    }
+}
+
 impl Default for ClientContentDocument {
     fn default() -> Self {
         Self {
@@ -77,7 +160,7 @@ impl ClientContentDocument {
                 || !scope(&link.products)
                 || link.labels.is_empty()
                 || link.labels.iter().any(|(locale, text)| {
-                    !matches!(locale.as_str(), "zh" | "en" | "ru")
+                    Locale::parse(locale).is_none()
                         || text.trim().is_empty()
                         || text.chars().count() > 80
                 })

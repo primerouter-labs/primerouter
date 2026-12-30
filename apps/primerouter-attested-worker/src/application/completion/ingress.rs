@@ -426,9 +426,9 @@ fn validate_and_parse_reasoning_effort(
         || (frame.kind == crate::domain::relay_protocol::RelayCompletionFrameKind::AccountRetry
             && frame.reasoning_effort.is_empty())
         || (policy.is_passthrough()
-            && (frame.reasoning_effort.is_empty()
-                || frame.reasoning_effort.eq_ignore_ascii_case("PASSTHROUGH")
-                || frame.reasoning_effort.eq_ignore_ascii_case("default")));
+            && crate::domain::reasoning_policy::BoundReasoningEffort::is_passthrough_frame_effort(
+                &frame.reasoning_effort,
+            ));
     let source_protocol_matches = policy.source_protocol == protocol
         || (policy.is_passthrough()
             && matches!(

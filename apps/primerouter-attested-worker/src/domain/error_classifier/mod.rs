@@ -19,8 +19,9 @@ pub(crate) use rate_limit::{
     extract_vendor_quota_snapshot, now_unix_millis, now_unix_millis_best_effort,
 };
 pub(crate) use upstream_identity::{
-    CanonicalUpstreamError, CpaErrorKind, ExtractedUpstreamError, UpstreamProtocol,
-    extract_http_observation, extract_oauth_refresh_observation, extract_stream_event_observation,
+    CanonicalUpstreamError, CpaErrorKind, ExtractedUpstreamError, ObservationProtocol,
+    UpstreamProtocol, extract_http_observation, extract_oauth_refresh_observation,
+    extract_stream_event_observation,
 };
 
 use std::collections::BTreeMap;

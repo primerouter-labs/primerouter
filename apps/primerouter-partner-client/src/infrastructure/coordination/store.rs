@@ -1389,23 +1389,25 @@ async fn load_history(
         .bind(user_id).bind(&command.command_id).fetch_all(&mut *connection).await.map_err(database_error)?;
     let mut attempts = Vec::with_capacity(rows.len());
     for row in rows.into_iter().rev() {
-        let outcome: String = row.try_get("outcome").map_err(database_error)?;
+        let outcome_raw: String = row.try_get("outcome").map_err(database_error)?;
+        let parsed_outcome =
+            crate::domain::account_command::AccountCommandAttemptOutcome::parse(&outcome_raw);
         let failure = optional_text_named(&row, "failure_text", driver)?
             .map(|value| serde_json::from_str::<FailureRecord>(&value).map_err(json_error))
             .transpose()?;
-        let failed = matches!(outcome.as_str(), "WAITING" | "TERMINAL" | "LEASE_EXPIRED");
+        let failed = parsed_outcome.is_some_and(
+            crate::domain::account_command::AccountCommandAttemptOutcome::is_failure,
+        );
         attempts.push(OperationAttempt {
             attempt_id: row.try_get("attempt_id").map_err(database_error)?,
             operation_id: command.command_id.clone(),
             operation: command.command_type.as_str().to_string(),
             phase: "EXECUTE".into(),
-            outcome: match outcome.as_str() {
-                "RUNNING" => Outcome::Running,
-                "SUCCEEDED" => Outcome::Succeeded,
-                "LEASE_EXPIRED" => Outcome::Interrupted,
-                "WAITING" | "TERMINAL" => Outcome::Failed,
-                _ => Outcome::Superseded,
-            },
+            outcome: parsed_outcome
+                .map(
+                    crate::domain::account_command::AccountCommandAttemptOutcome::into_operation_outcome,
+                )
+                .unwrap_or(Outcome::Superseded),
             started_at: non_negative(row.try_get("started_at").map_err(database_error)?)?
                 .saturating_mul(1000),
             finished_at: optional_non_negative(

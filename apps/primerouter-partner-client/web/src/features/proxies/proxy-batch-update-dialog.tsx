@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import type { PartnerProxyBatchUpdateRequest, PartnerProxyView } from "../../api";
+import { PARTNER_PROXY_FALLBACK_MODE, type PartnerProxyFallbackMode } from "../../constants/domain";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
@@ -12,7 +13,7 @@ import type { Translate } from "../../domain/llm-provider";
 type Props = { open: boolean; proxies: PartnerProxyView[]; selectedIds: string[]; busy: boolean; t: Translate; onClose: () => void; onSave: (request: PartnerProxyBatchUpdateRequest) => void };
 type ToggleChoice = "keep" | "enabled" | "disabled";
 type ExpiryChoice = "keep" | "never" | "date";
-type FallbackChoice = "keep" | "none" | "direct" | "proxy";
+type FallbackChoice = "keep" | PartnerProxyFallbackMode;
 
 export function ProxyBatchUpdateDialog({ open, proxies, selectedIds, busy, t, onClose, onSave }: Props) {
   const [enabled, setEnabled] = useState<ToggleChoice>("keep");
@@ -25,7 +26,7 @@ export function ProxyBatchUpdateDialog({ open, proxies, selectedIds, busy, t, on
   useEffect(() => { if (open) { setEnabled("keep"); setExpiry("keep"); setExpiresAt(""); setChangeWarn(false); setWarnDays("7"); setFallback("keep"); setFallbackProxyId(""); } }, [open]);
   if (!open) return null;
   const parsedWarn = Number(warnDays);
-  const valid = selectedIds.length > 0 && (enabled !== "keep" || expiry !== "keep" || changeWarn || fallback !== "keep") && (!changeWarn || Number.isInteger(parsedWarn) && parsedWarn >= 0 && parsedWarn <= 365) && (expiry !== "date" || Boolean(expiresAt)) && (fallback !== "proxy" || Boolean(fallbackProxyId));
+  const valid = selectedIds.length > 0 && (enabled !== "keep" || expiry !== "keep" || changeWarn || fallback !== "keep") && (!changeWarn || Number.isInteger(parsedWarn) && parsedWarn >= 0 && parsedWarn <= 365) && (expiry !== "date" || Boolean(expiresAt)) && (fallback !== PARTNER_PROXY_FALLBACK_MODE.PROXY || Boolean(fallbackProxyId));
   function submit() {
     if (!valid) return;
     onSave({
@@ -33,7 +34,7 @@ export function ProxyBatchUpdateDialog({ open, proxies, selectedIds, busy, t, on
       ...(enabled !== "keep" ? { enabled: enabled === "enabled" } : {}),
       ...(expiry !== "keep" ? { setExpiresAt: true, expiresAtUnix: expiry === "never" ? null : Math.floor(new Date(expiresAt).getTime() / 1000) } : {}),
       ...(changeWarn ? { expiryWarnDays: parsedWarn } : {}),
-      ...(fallback !== "keep" ? { fallbackMode: fallback, fallbackProxyId: fallback === "proxy" ? fallbackProxyId : null } : {})
+      ...(fallback !== "keep" ? { fallbackMode: fallback, fallbackProxyId: fallback === PARTNER_PROXY_FALLBACK_MODE.PROXY ? fallbackProxyId : null } : {})
     });
   }
   return <Dialog open onOpenChange={(next) => { if (!next && !busy) onClose(); }}><DialogContent className="max-w-xl p-0" showCloseButton={false}>
@@ -44,8 +45,8 @@ export function ProxyBatchUpdateDialog({ open, proxies, selectedIds, busy, t, on
       {expiry === "date" ? <div className="sm:col-span-2"><Input type="datetime-local" min={toLocalDateTimeValue(Date.now())} value={expiresAt} onChange={(event) => setExpiresAt(event.currentTarget.value)} /></div> : null}
       <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={changeWarn} onCheckedChange={(checked) => setChangeWarn(checked === true)} />{t("proxies:changeWarnDays")}</label>
       {changeWarn ? <Field label={t("proxies:expiryWarnDays")}><Input type="text" inputMode="numeric" value={warnDays} onChange={(event) => setWarnDays(event.currentTarget.value.replace(/\D/g, "").slice(0, 3))} /></Field> : null}
-      <Field label={t("proxies:fallbackMode")}><Select value={fallback} onValueChange={(value) => setFallback(value as FallbackChoice)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="keep">{t("proxies:keepExisting")}</SelectItem><SelectItem value="none">{t("proxies:fallbackNone")}</SelectItem><SelectItem value="direct">{t("proxies:fallbackDirect")}</SelectItem><SelectItem value="proxy">{t("proxies:fallbackProxy")}</SelectItem></SelectContent></Select></Field>
-      {fallback === "proxy" ? <div className="sm:col-span-2"><Field label={t("proxies:backupProxy")}><Select value={fallbackProxyId} onValueChange={setFallbackProxyId}><SelectTrigger><SelectValue placeholder={t("proxies:selectBackupProxy")} /></SelectTrigger><SelectContent>{proxies.filter((proxy) => proxy.enabled && !selectedIds.includes(proxy.proxyId)).map((proxy) => <SelectItem key={proxy.proxyId} value={proxy.proxyId}>{proxy.displayName} · {proxy.host}:{proxy.port}</SelectItem>)}</SelectContent></Select></Field></div> : null}
+      <Field label={t("proxies:fallbackMode")}><Select value={fallback} onValueChange={(value) => setFallback(value as FallbackChoice)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="keep">{t("proxies:keepExisting")}</SelectItem><SelectItem value={PARTNER_PROXY_FALLBACK_MODE.NONE}>{t("proxies:fallbackNone")}</SelectItem><SelectItem value={PARTNER_PROXY_FALLBACK_MODE.DIRECT}>{t("proxies:fallbackDirect")}</SelectItem><SelectItem value={PARTNER_PROXY_FALLBACK_MODE.PROXY}>{t("proxies:fallbackProxy")}</SelectItem></SelectContent></Select></Field>
+      {fallback === PARTNER_PROXY_FALLBACK_MODE.PROXY ? <div className="sm:col-span-2"><Field label={t("proxies:backupProxy")}><Select value={fallbackProxyId} onValueChange={setFallbackProxyId}><SelectTrigger><SelectValue placeholder={t("proxies:selectBackupProxy")} /></SelectTrigger><SelectContent>{proxies.filter((proxy) => proxy.enabled && !selectedIds.includes(proxy.proxyId)).map((proxy) => <SelectItem key={proxy.proxyId} value={proxy.proxyId}>{proxy.displayName} · {proxy.host}:{proxy.port}</SelectItem>)}</SelectContent></Select></Field></div> : null}
     </div>
     <div className="flex justify-end gap-2 border-t bg-muted/20 px-6 py-4"><Button variant="outline" onClick={onClose} disabled={busy}>{t("common:cancel")}</Button><Button disabled={busy || !valid} onClick={submit}><SlidersHorizontal />{t("proxies:applyBatchUpdate")}</Button></div>
   </DialogContent></Dialog>;

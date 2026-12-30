@@ -163,7 +163,7 @@ fn execute_provider_gateway_route_with_history(
                 config,
                 request,
                 None,
-                "openai.completions",
+                primerouter_core::protocol::operation::OPENAI_COMPLETIONS,
                 None,
                 value,
             )?)
@@ -175,7 +175,7 @@ fn execute_provider_gateway_route_with_history(
             ProviderGatewayResponse::BufferedRawCompat(execute_raw_json_endpoint(
                 service,
                 config,
-                "openai.alpha_search",
+                primerouter_core::protocol::operation::OPENAI_ALPHA_SEARCH,
                 request,
             )?)
         }
@@ -234,13 +234,28 @@ fn execute_provider_gateway_route_with_history(
         },
 
         ("POST", "/v1/images/generations") => ProviderGatewayResponse::BufferedRawCompat(
-            execute_raw_json_endpoint(service, config, "openai.images_generations", request)?,
+            execute_raw_json_endpoint(
+                service,
+                config,
+                primerouter_core::protocol::operation::OPENAI_IMAGES_GENERATIONS,
+                request,
+            )?,
         ),
         ("POST", "/v1/images/edits") => {
             let result = if request.body_is_json() {
-                execute_raw_json_endpoint(service, config, "openai.images_edits", request)?
+                execute_raw_json_endpoint(
+                    service,
+                    config,
+                    primerouter_core::protocol::operation::OPENAI_IMAGES_EDITS,
+                    request,
+                )?
             } else {
-                execute_raw_body_endpoint(service, config, "openai.images_edits", request)?
+                execute_raw_body_endpoint(
+                    service,
+                    config,
+                    primerouter_core::protocol::operation::OPENAI_IMAGES_EDITS,
+                    request,
+                )?
             };
             ProviderGatewayResponse::BufferedRawCompat(result)
         }

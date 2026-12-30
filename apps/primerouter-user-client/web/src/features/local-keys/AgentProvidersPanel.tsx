@@ -17,18 +17,28 @@ import { useAgentFolders, browserMessage, type ConnectionProps } from "./Browser
 import { ImportSwitch } from "./FolderGuide";
 import type { Catalog } from "./browser-tools";
 import { launchIsolatedAgent, type CodexSettings, type ConfigDocument, type DesktopTool, type LaunchAgent, type NativeProvider, type NativeSetting, type ProviderAction } from "../../shared/api/desktop-tool-config";
+import {
+  DESKTOP_TOOL,
+  DESKTOP_TOOL_ACTION_KIND,
+  DESKTOP_TOOL_DOCUMENT,
+  DESKTOP_TOOL_ENDPOINT_KIND,
+  DESKTOP_TOOL_LAUNCH_AGENT,
+  DESKTOP_TOOL_LAUNCH_STATUS,
+  PROVIDER_CODE,
+} from "../../shared/constants/domain";
+import { ApiErrorCode } from "../../shared/constants/error-codes";
 import { NativeConfigEditor } from "./NativeConfigEditor";
 
 const TOOLS = [
-  { id: "CODEX", name: "Codex", icon: TerminalSquare },
-  { id: "CLAUDE", name: "Claude", icon: Bot },
+  { id: DESKTOP_TOOL.CODEX, name: "Codex", icon: TerminalSquare },
+  { id: DESKTOP_TOOL.CLAUDE, name: "Claude", icon: Bot },
 ] as const;
 
 export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
   const { t } = useTranslation("app");
-  const [tool, setTool] = useState<DesktopTool>("CODEX");
-  const [claudeTool, setClaudeTool] = useState<"CLAUDE" | "CLAUDE_DESKTOP">("CLAUDE");
-  const selectedAgent = tool === "CLAUDE_DESKTOP" ? "CLAUDE" : tool;
+  const [tool, setTool] = useState<DesktopTool>(DESKTOP_TOOL.CODEX);
+  const [claudeTool, setClaudeTool] = useState<typeof DESKTOP_TOOL.CLAUDE | typeof DESKTOP_TOOL.CLAUDE_DESKTOP>(DESKTOP_TOOL.CLAUDE);
+  const selectedAgent = tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? DESKTOP_TOOL.CLAUDE : tool;
   const [auth, setAuth] = useState<{ credential: string }>();
   const desktop = native.desktopToolConfigAvailable();
   const browser = useAgentFolders(session,tool,desktop);
@@ -52,7 +62,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
   const [writeCatalogOnImport, setWriteCatalogOnImport] = useState(true);
   const [historyConfirm, setHistoryConfirm] = useState(false);
   const [migrateHistory, setMigrateHistory] = useState(false);
-  const [document, setDocument] = useState<ConfigDocument>("PRIMARY");
+  const [document, setDocument] = useState<ConfigDocument>(DESKTOP_TOOL_DOCUMENT.PRIMARY);
   const [officialConfirm, setOfficialConfirm] = useState(false);
   const [notInstalledAgent, setNotInstalledAgent] = useState<{ agent: LaunchAgent; name: string } | null>(null);
   const [lastFailedLaunch, setLastFailedLaunch] = useState<{ agent: LaunchAgent; name: string } | null>(null);
@@ -71,10 +81,10 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     ? catalog?.providers.find(provider => provider.id === target.DESKTOP_PROFILE)?.configuration
     : catalog;
   const editorFile = fileFor(document);
-  const filename = tool === "CLAUDE_DESKTOP" ? "profile.json" : tool === "CODEX" ? "config.toml" : "settings.json";
-  const catalogHintKey = tool === "CODEX"
+  const filename = tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? "profile.json" : tool === DESKTOP_TOOL.CODEX ? "config.toml" : "settings.json";
+  const catalogHintKey = tool === DESKTOP_TOOL.CODEX
     ? desktop ? "agentProviders.writeModelCatalogCodexHint" : "webAgent.localCatalog"
-    : tool === "CLAUDE_DESKTOP"
+    : tool === DESKTOP_TOOL.CLAUDE_DESKTOP
       ? "agentProviders.writeModelCatalogClaudeDesktopHint"
       : "agentProviders.writeModelCatalogClaudeHint";
 
@@ -101,16 +111,16 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     finally { if (sequence === epoch.current) setPending(false); }
   }, [auth?.credential, tool, service]);
 
-  useEffect(() => { setCatalog(null); setView("list"); setDocument("PRIMARY"); setAdding(false); setDeleting(null); setOfficialConfirm(false); setHistoryConfirm(false); setNotInstalledAgent(null); setLastFailedLaunch(null); void refresh(); return () => { epoch.current++; }; }, [refresh]);
+  useEffect(() => { setCatalog(null); setView("list"); setDocument(DESKTOP_TOOL_DOCUMENT.PRIMARY); setAdding(false); setDeleting(null); setOfficialConfirm(false); setHistoryConfirm(false); setNotInstalledAgent(null); setLastFailedLaunch(null); void refresh(); return () => { epoch.current++; }; }, [refresh]);
   useEffect(() => {
-    if (!catalog || tool !== "CODEX") return;
+    if (!catalog || tool !== DESKTOP_TOOL.CODEX) return;
     if (catalog.officialLogin != null) { setPreserveOfficialLogin(catalog.officialLogin); return; }
     try { setPreserveOfficialLogin(localStorage.getItem(`primerouter.codex.official-login.v1.${catalog.path}`) === "true"); }
     catch { setPreserveOfficialLogin(false); }
   }, [catalog?.path, catalog?.officialLogin, tool]);
 
   useEffect(() => {
-    if (!catalog || tool !== "CODEX") return;
+    if (!catalog || tool !== DESKTOP_TOOL.CODEX) return;
     try { setSearchOnImport(localStorage.getItem(`primerouter.codex.standalone-web-search.${catalog.path}`) !== "false"); }
     catch { setSearchOnImport(true); }
   }, [catalog?.path, tool]);
@@ -136,9 +146,9 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     setLastFailedLaunch(null);
     try {
       if (activeStandaloneWebSearch != null) {
-        const change = await service.previewProvider(auth.credential, "CODEX", catalog.revision, { kind: "STANDALONE_WEB_SEARCH", enabled });
+        const change = await service.previewProvider(auth.credential, DESKTOP_TOOL.CODEX, catalog.revision, { kind: DESKTOP_TOOL_ACTION_KIND.STANDALONE_WEB_SEARCH, enabled });
         if (change.hasChanges) await service.applyToolConfig(auth.credential, change.token);
-        setCatalog(await service.providerCatalog(auth.credential, "CODEX"));
+        setCatalog(await service.providerCatalog(auth.credential, DESKTOP_TOOL.CODEX));
       }
       setSearchOnImport(enabled);
       try { localStorage.setItem(`primerouter.codex.standalone-web-search.${catalog.path}`, String(enabled)); }
@@ -155,7 +165,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     setLastFailedLaunch(null);
     try {
       if (activeWriteModelCatalog != null) {
-        const change = await service.previewProvider(auth.credential, tool, catalog.revision, { kind: "WRITE_MODEL_CATALOG", enabled });
+        const change = await service.previewProvider(auth.credential, tool, catalog.revision, { kind: DESKTOP_TOOL_ACTION_KIND.WRITE_MODEL_CATALOG, enabled });
         if (change.hasChanges) await service.applyToolConfig(auth.credential, change.token);
         setCatalog(await service.providerCatalog(auth.credential, tool));
       }
@@ -171,10 +181,10 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     if (!catalog || !auth || pending || !service) return;
     setPending(true); setError(null); setLastFailedLaunch(null);
     try {
-      if (catalog.providers.some(provider => provider.active && provider.id !== "openai")) {
-        const change = await service.previewProvider(auth.credential, "CODEX", catalog.revision, { kind: "OFFICIAL_LOGIN", enabled });
+      if (catalog.providers.some(provider => provider.active && provider.id !== PROVIDER_CODE.OPENAI)) {
+        const change = await service.previewProvider(auth.credential, DESKTOP_TOOL.CODEX, catalog.revision, { kind: DESKTOP_TOOL_ACTION_KIND.OFFICIAL_LOGIN, enabled });
         if (change.hasChanges) await service.applyToolConfig(auth.credential, change.token);
-        setCatalog(await service.providerCatalog(auth.credential, "CODEX"));
+        setCatalog(await service.providerCatalog(auth.credential, DESKTOP_TOOL.CODEX));
       }
       setPreserveOfficialLogin(enabled);
       try { localStorage.setItem(`primerouter.codex.official-login.v1.${catalog.path}`, String(enabled)); }
@@ -183,11 +193,11 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     finally { setPending(false); }
   }
 
-  async function writeConfig(action: ProviderAction, key = auth, target: ConfigDocument = "PRIMARY") {
+  async function writeConfig(action: ProviderAction, key = auth, target: ConfigDocument = DESKTOP_TOOL_DOCUMENT.PRIMARY) {
     if (!key || !catalog || pending || !service) return;
     const revision = fileFor(target)?.revision;
     if (!revision) return;
-    if (catalog.modeUnknown && (action.kind === "SWITCH" || action.kind === "OFFICIAL")) {
+    if (catalog.modeUnknown && (action.kind === DESKTOP_TOOL_ACTION_KIND.SWITCH || action.kind === DESKTOP_TOOL_ACTION_KIND.OFFICIAL)) {
       setOfficialConfirm(false);
       setAppAction({ action, revision });
       return;
@@ -208,7 +218,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
   useEffect(() => {
     if (!appAction || pending || !catalog || catalog.modeUnknown) return;
     setAppAction(undefined);
-    if (tool !== "CLAUDE_DESKTOP" || appAction.revision !== catalog.revision) {
+    if (tool !== DESKTOP_TOOL.CLAUDE_DESKTOP || appAction.revision !== catalog.revision) {
       setError({ title: t("webAgent.changed"), details: [] });
       return;
     }
@@ -216,7 +226,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     else void writeConfig(appAction.action);
   }, [appAction, pending, catalog, tool]);
 
-  async function restore(target: ConfigDocument = "PRIMARY") {
+  async function restore(target: ConfigDocument = DESKTOP_TOOL_DOCUMENT.PRIMARY) {
     if (!auth || pending || !service) return;
     if (catalog?.restoreNeedsApp) {
       setAppAction({ action: "restore", revision: catalog.revision });
@@ -240,31 +250,31 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
     setPending(true); setError(null); setLastFailedLaunch(null);
     try {
       const result = await launchIsolatedAgent(auth.credential, agent, t("agentProviders.launchProgram", { agent: name }), pickIfMissing, forcePick);
-      if (result?.status === "NOT_INSTALLED") {
+      if (result?.status === DESKTOP_TOOL_LAUNCH_STATUS.NOT_INSTALLED) {
         setNotInstalledAgent({ agent, name });
-      } else if (result?.status === "LAUNCHED") {
+      } else if (result?.status === DESKTOP_TOOL_LAUNCH_STATUS.LAUNCHED) {
         setNotInstalledAgent(null);
         toast.success(t("agentProviders.launchRequested", { agent: name }));
       }
     } catch (cause) {
       report(cause);
       const code = isFailureRecord(cause) ? cause.identity.errorCode : undefined;
-      if (code !== "USER_DESKTOP_TOOL_CONFIG_NO_CLAUDE_MODELS" && code !== "USER_DESKTOP_TOOL_CONFIG_SOURCE_UNAVAILABLE") {
+      if (code !== ApiErrorCode.USER_DESKTOP_TOOL_CONFIG_NO_CLAUDE_MODELS && code !== ApiErrorCode.USER_DESKTOP_TOOL_CONFIG_SOURCE_UNAVAILABLE) {
         setLastFailedLaunch({ agent, name });
       }
     }
     finally { setPending(false); }
   }
-  function edit(target: ConfigDocument = "PRIMARY") { setDocument(target); setConfigValid(false); setView("edit"); }
+  function edit(target: ConfigDocument = DESKTOP_TOOL_DOCUMENT.PRIMARY) { setDocument(target); setConfigValid(false); setView("edit"); }
 
   return <div className="tool-config-surface client-scroll-layout w-full">
     <div className="client-page-tabs border-b border-border">
-      <div role="tablist" aria-label={t("agentProviders.title")} className="flex gap-1">{TOOLS.map(item => <button key={item.id} role="tab" aria-selected={selectedAgent === item.id} disabled={pending || view !== "list"} className={cn("flex h-12 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium disabled:opacity-60", selectedAgent === item.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")} onClick={() => setTool(item.id === "CLAUDE" ? claudeTool : item.id)}><item.icon className="size-4 shrink-0" />{item.name}</button>)}</div>
+      <div role="tablist" aria-label={t("agentProviders.title")} className="flex gap-1">{TOOLS.map(item => <button key={item.id} role="tab" aria-selected={selectedAgent === item.id} disabled={pending || view !== "list"} className={cn("flex h-12 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium disabled:opacity-60", selectedAgent === item.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")} onClick={() => setTool(item.id === DESKTOP_TOOL.CLAUDE ? claudeTool : item.id)}><item.icon className="size-4 shrink-0" />{item.name}</button>)}</div>
     </div>
     <div className="client-scroll-body">
-    {selectedAgent === "CLAUDE" ? <div className="border-b py-3">
+    {selectedAgent === DESKTOP_TOOL.CLAUDE ? <div className="border-b py-3">
       <div role="group" aria-label="Claude" className="inline-flex gap-1 rounded-lg border bg-muted/40 p-1">
-        {([{ id: "CLAUDE", name: "Claude Code", icon: TerminalSquare }, { id: "CLAUDE_DESKTOP", name: "Claude Desktop", icon: Monitor }] as const).map(item => <Button key={item.id} size="sm" variant="ghost" aria-pressed={tool === item.id} disabled={pending || view !== "list"} className={cn("h-8 rounded-md px-3 text-xs", tool === item.id ? "bg-background text-foreground shadow-sm hover:bg-background" : "text-muted-foreground")} onClick={() => { setClaudeTool(item.id); setTool(item.id); }}><item.icon className="size-3.5" />{item.name}</Button>)}
+        {([{ id: DESKTOP_TOOL.CLAUDE, name: "Claude Code", icon: TerminalSquare }, { id: DESKTOP_TOOL.CLAUDE_DESKTOP, name: "Claude Desktop", icon: Monitor }] as const).map(item => <Button key={item.id} size="sm" variant="ghost" aria-pressed={tool === item.id} disabled={pending || view !== "list"} className={cn("h-8 rounded-md px-3 text-xs", tool === item.id ? "bg-background text-foreground shadow-sm hover:bg-background" : "text-muted-foreground")} onClick={() => { setClaudeTool(item.id); setTool(item.id); }}><item.icon className="size-3.5" />{item.name}</Button>)}
       </div>
     </div> : null}
     {error && !notInstalledAgent ? (
@@ -294,26 +304,26 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
       {catalog?.outdated && <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/5 p-3 text-sm">
         {t("webAgent.outdated")}<Button disabled={pending} size="sm" onClick={()=>void changeWriteModelCatalog(true)}>{t("webAgent.sync")}</Button>
       </div>}
-      <div className="flex flex-wrap items-center justify-between gap-2 py-4"><span className="min-w-0 break-all font-mono text-xs text-muted-foreground empty:hidden">{tool === "CLAUDE_DESKTOP" ? activeDesktopProfile?.configuration?.path ?? catalog?.path : catalog?.path}</span><div className="flex min-w-0 flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 py-4"><span className="min-w-0 break-all font-mono text-xs text-muted-foreground empty:hidden">{tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? activeDesktopProfile?.configuration?.path ?? catalog?.path : catalog?.path}</span><div className="flex min-w-0 flex-wrap items-center gap-1">
         {!desktop && <ImportSwitch tool={tool} onImport={onImport} />}
         {desktop && <>
-        {tool === "CODEX" ? <>
-          <LaunchSplitButton icon={Monitor} label={t("agentProviders.launchCodex")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent("CODEX_APP", "Codex App")} onReselect={() => void launchAgent("CODEX_APP", "Codex App", true, true)} />
-          <LaunchSplitButton icon={TerminalSquare} label={t("agentProviders.launchCodexCli")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent("CODEX_CLI", "Codex CLI")} onReselect={() => void launchAgent("CODEX_CLI", "Codex CLI", true, true)} />
+        {tool === DESKTOP_TOOL.CODEX ? <>
+          <LaunchSplitButton icon={Monitor} label={t("agentProviders.launchCodex")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CODEX_APP, "Codex App")} onReselect={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CODEX_APP, "Codex App", true, true)} />
+          <LaunchSplitButton icon={TerminalSquare} label={t("agentProviders.launchCodexCli")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CODEX_CLI, "Codex CLI")} onReselect={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CODEX_CLI, "Codex CLI", true, true)} />
         </> : null}
-        {tool === "CLAUDE" ? <LaunchSplitButton icon={TerminalSquare} label={t("agentProviders.launchClaude")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent("CLAUDE_CODE", "Claude Code")} onReselect={() => void launchAgent("CLAUDE_CODE", "Claude Code", true, true)} /> : null}
-        {tool === "CLAUDE_DESKTOP" ? <LaunchSplitButton icon={Monitor} label={t("agentProviders.launchClaudeDesktop")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent("CLAUDE_DESKTOP", "Claude Desktop")} onReselect={() => void launchAgent("CLAUDE_DESKTOP", "Claude Desktop", true, true)} /> : null}
+        {tool === DESKTOP_TOOL.CLAUDE ? <LaunchSplitButton icon={TerminalSquare} label={t("agentProviders.launchClaude")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CLAUDE_CODE, "Claude Code")} onReselect={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CLAUDE_CODE, "Claude Code", true, true)} /> : null}
+        {tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? <LaunchSplitButton icon={Monitor} label={t("agentProviders.launchClaudeDesktop")} hint={t("agentProviders.launchHint")} reselectLabel={t("agentProviders.launchReselectProgram")} disabled={pending || !auth} onLaunch={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CLAUDE_DESKTOP, "Claude Desktop")} onReselect={() => void launchAgent(DESKTOP_TOOL_LAUNCH_AGENT.CLAUDE_DESKTOP, "Claude Desktop", true, true)} /> : null}
         </>}
         {catalog && <>
-        <Button size="sm" variant="outline" disabled={pending || !catalog || (tool === "CLAUDE_DESKTOP" && !activeDesktopProfile)} onClick={() => edit(tool === "CLAUDE_DESKTOP" && activeDesktopProfile ? { DESKTOP_PROFILE: activeDesktopProfile.id } : "PRIMARY")}><FileCode2 className="size-4" />{t(tool === "CODEX" ? "agentProviders.editToml" : "agentProviders.editConfig")}</Button>
+        <Button size="sm" variant="outline" disabled={pending || !catalog || (tool === DESKTOP_TOOL.CLAUDE_DESKTOP && !activeDesktopProfile)} onClick={() => edit(tool === DESKTOP_TOOL.CLAUDE_DESKTOP && activeDesktopProfile ? { DESKTOP_PROFILE: activeDesktopProfile.id } : DESKTOP_TOOL_DOCUMENT.PRIMARY)}><FileCode2 className="size-4" />{t(tool === DESKTOP_TOOL.CODEX ? "agentProviders.editToml" : "agentProviders.editConfig")}</Button>
         <Button size="icon" variant="ghost" disabled={pending || !catalog?.backupAt} title={t("agentProviders.restore")} aria-label={t("agentProviders.restore")} onClick={() => void restore()}><RotateCcw className="size-4" /></Button>
         <Button size="icon" variant="ghost" disabled={pending || !auth} title={t("desktopTools.reload")} aria-label={t("desktopTools.reload")} onClick={() => void refresh()}><RefreshCw className={cn("size-4", pending && "animate-spin")} /></Button>
         <Button className="max-sm:order-first" size="sm" disabled={pending || !catalog} onClick={() => setAdding(true)}><Plug className="size-4" />{t("agentProviders.connectCurrentKey")}</Button>
         </>}
       </div></div>
-      {tool === "CLAUDE_DESKTOP" ? <p className="border-t px-3 py-3 text-xs text-muted-foreground">{t(catalog?.modeUnknown ? "webAgent.awaitSwitch" : "agentProviders.desktopRestartHint")}</p> : null}
+      {tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? <p className="border-t px-3 py-3 text-xs text-muted-foreground">{t(catalog?.modeUnknown ? "webAgent.awaitSwitch" : "agentProviders.desktopRestartHint")}</p> : null}
       {catalog ? <div className="grid grid-cols-1 gap-x-6 gap-y-3 border-t px-3 py-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
-        {tool === "CODEX" ? <>
+        {tool === DESKTOP_TOOL.CODEX ? <>
           <div className="flex items-center gap-3"><Switch id={officialLoginId} checked={preserveOfficialLogin} disabled={pending} onCheckedChange={value => void changeOfficialLogin(value)} aria-describedby={`${officialLoginId}-hint`} /><Label htmlFor={officialLoginId} className="cursor-pointer text-xs" title={t("agentProviders.officialLoginHint")}>{t("agentProviders.preserveOfficialLogin")}</Label><span id={`${officialLoginId}-hint`} className="sr-only">{t("agentProviders.officialLoginHint")}</span></div>
           <div className="flex items-center gap-3">
             <Switch id={standaloneWebSearchId} checked={standaloneWebSearch} disabled={pending} onCheckedChange={value => void changeStandaloneWebSearch(value)} aria-describedby={`${standaloneWebSearchId}-hint`} />
@@ -326,11 +336,11 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
           <Label htmlFor={writeModelCatalogId} className="cursor-pointer text-xs" title={t(catalogHintKey)}>{t("agentProviders.writeModelCatalog")}</Label>
           <span id={`${writeModelCatalogId}-hint`} className="sr-only">{t(catalogHintKey)}</span>
         </div>
-        {tool === "CODEX" && catalog ? <>
+        {tool === DESKTOP_TOOL.CODEX && catalog ? <>
           <div className="flex items-center gap-3">
             <Switch id={unifiedHistoryId} checked={catalog.codexSettings?.unifiedHistory ?? false} disabled={pending} onCheckedChange={enabled => {
               if (enabled) { setMigrateHistory(false); setHistoryConfirm(true); }
-              else void writeConfig({ kind: "UNIFIED_HISTORY", enabled: false, migrateExisting: false });
+              else void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.UNIFIED_HISTORY, enabled: false, migrateExisting: false });
             }} />
             <Label htmlFor={unifiedHistoryId} className="cursor-pointer text-xs">{t("agentProviders.unifiedCodexHistory")}</Label>
           </div>
@@ -341,7 +351,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
       {pending && !catalog ? <div className="grid min-h-40 place-items-center"><Loader2 className="size-5 animate-spin" /></div> : null}
       {catalog ? <div className="overflow-x-auto">
         <table className="agent-providers w-full min-w-[720px] table-fixed text-left">
-          <colgroup><col className="w-[190px]" /><col /><col className="w-[120px]" /><col className={tool === "CODEX" ? "w-[156px]" : "w-[240px]"} /></colgroup>
+          <colgroup><col className="w-[190px]" /><col /><col className="w-[120px]" /><col className={tool === DESKTOP_TOOL.CODEX ? "w-[156px]" : "w-[240px]"} /></colgroup>
           <thead><tr className="border-y bg-muted/30 text-xs text-muted-foreground"><th className="px-3 py-2.5 font-medium">{t("agentProviders.columns.provider")}</th><th className="px-3 py-2.5 font-medium">{t("agentProviders.columns.address")}</th><th className="px-3 py-2.5 font-medium">{t("agentProviders.columns.protocol")}</th><th className="px-3 py-2.5 text-right font-medium">{t("common.actions")}</th></tr></thead>
           <tbody>{catalog.providers.map(provider => <tr key={provider.id} className={cn("border-b", provider.active && "bg-primary/[0.025]")}>
             <td className={cn("border-l-2 px-3 py-4 align-middle", provider.active ? "border-l-primary" : "border-l-transparent")}>
@@ -349,22 +359,22 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
                 <div className="pt-0.5"><ProviderIcon provider={provider} /></div>
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold leading-5" title={provider.id}>{provider.name}</p>
-                  <p className={cn("mt-1 text-xs", provider.endpointKind === "OFFICIAL" || provider.endpointKind === "OFFICIAL_DEFAULT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{t(`agentProviders.endpointKinds.${provider.endpointKind}`)}</p>
+                  <p className={cn("mt-1 text-xs", provider.endpointKind === DESKTOP_TOOL_ENDPOINT_KIND.OFFICIAL || provider.endpointKind === DESKTOP_TOOL_ENDPOINT_KIND.OFFICIAL_DEFAULT ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{t(`agentProviders.endpointKinds.${provider.endpointKind}`)}</p>
                 </div>
               </div>
             </td>
             <td className="px-3 py-4 align-middle"><ProviderAddresses provider={provider} /></td>
             <td className="px-3 py-4 align-middle text-xs text-muted-foreground">{provider.protocol ? PROTOCOL_NAMES[provider.protocol] ?? provider.protocol : t("agentProviders.protocolUnknown")}</td>
             <td className="px-3 py-4 align-middle"><div className="flex flex-wrap items-center justify-end gap-1.5">
-              {tool === "CODEX" || provider.saved ? <>{provider.active ? <span className="inline-flex h-8 min-w-[76px] items-center justify-center gap-1.5 text-xs font-medium"><Check className="size-3.5 text-emerald-600" />{t(tool === "CODEX" ? "agentProviders.current" : "agentProviders.connectionApplied")}</span> : <Button size="sm" variant="outline" className="h-8 min-w-[76px] shadow-none" disabled={pending} onClick={() => void writeConfig({ kind: "SWITCH", id: provider.id, preserveOfficialLogin, ...(tool === "CODEX" ? { standaloneWebSearch: searchOnImport, writeModelCatalog: writeCatalogOnImport } : {}) })}><ArrowRightLeft className="size-3.5" />{t("agentProviders.switch")}</Button>}{provider.id !== "openai" ? <Button size="icon" variant="ghost" className="size-8 text-muted-foreground hover:text-destructive" disabled={pending || provider.active || provider.id === catalog.appliedProfile} title={t("agentProviders.delete")} aria-label={t("agentProviders.delete")} onClick={() => setDeleting(provider)}><Trash2 className="size-3.5" /></Button> : <span className="size-8" aria-hidden />}</> : provider.active ? <span className="inline-flex h-8 items-center gap-1.5 text-xs"><Check className="size-3.5 text-emerald-600" />{t("agentProviders.current")}</span> : <Button size="sm" variant="outline" className="h-8 shadow-none" disabled={pending} onClick={() => setOfficialConfirm(true)}><BadgeCheck className="size-3.5" />{t("agentProviders.official")}</Button>}
+              {tool === DESKTOP_TOOL.CODEX || provider.saved ? <>{provider.active ? <span className="inline-flex h-8 min-w-[76px] items-center justify-center gap-1.5 text-xs font-medium"><Check className="size-3.5 text-emerald-600" />{t(tool === DESKTOP_TOOL.CODEX ? "agentProviders.current" : "agentProviders.connectionApplied")}</span> : <Button size="sm" variant="outline" className="h-8 min-w-[76px] shadow-none" disabled={pending} onClick={() => void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.SWITCH, id: provider.id, preserveOfficialLogin, ...(tool === DESKTOP_TOOL.CODEX ? { standaloneWebSearch: searchOnImport, writeModelCatalog: writeCatalogOnImport } : {}) })}><ArrowRightLeft className="size-3.5" />{t("agentProviders.switch")}</Button>}{provider.id !== PROVIDER_CODE.OPENAI ? <Button size="icon" variant="ghost" className="size-8 text-muted-foreground hover:text-destructive" disabled={pending || provider.active || provider.id === catalog.appliedProfile} title={t("agentProviders.delete")} aria-label={t("agentProviders.delete")} onClick={() => setDeleting(provider)}><Trash2 className="size-3.5" /></Button> : <span className="size-8" aria-hidden />}</> : provider.active ? <span className="inline-flex h-8 items-center gap-1.5 text-xs"><Check className="size-3.5 text-emerald-600" />{t("agentProviders.current")}</span> : <Button size="sm" variant="outline" className="h-8 shadow-none" disabled={pending} onClick={() => setOfficialConfirm(true)}><BadgeCheck className="size-3.5" />{t("agentProviders.official")}</Button>}
             </div></td>
           </tr>)}{!catalog.providers.length ? <tr><td colSpan={4} className="py-12 text-center text-sm text-muted-foreground">{t("agentProviders.noProviders")}</td></tr> : null}</tbody>
         </table>
       </div> : null}
       </>}
     </> : <>
-      <div className="flex flex-wrap items-center justify-between gap-3 py-4"><Button size="sm" variant="ghost" disabled={pending} onClick={back}><ArrowLeft className="size-4" />{t("agentProviders.back")}</Button><span className="text-sm font-medium">{t(tool === "CODEX" ? "agentProviders.editToml" : "agentProviders.editConfig")}</span></div>
-      {editorFile && auth && service ? <div className="min-w-0 w-full space-y-4"><p className="break-all font-mono text-xs text-muted-foreground">{editorFile.path}</p><NativeConfigEditor editor={service.editNativeConfig} credential={auth.credential} tool={tool} document={document} filename={filename} revision={editorFile.revision} update={setText} pending={pending} onValidityChange={setConfigValid} /><div className="flex justify-end border-t pt-4"><Button disabled={pending || !configValid} onClick={() => void writeConfig({ kind: "EDIT", text }, auth, document)}>{pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}{t("agentProviders.confirm")}</Button></div></div> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3 py-4"><Button size="sm" variant="ghost" disabled={pending} onClick={back}><ArrowLeft className="size-4" />{t("agentProviders.back")}</Button><span className="text-sm font-medium">{t(tool === DESKTOP_TOOL.CODEX ? "agentProviders.editToml" : "agentProviders.editConfig")}</span></div>
+      {editorFile && auth && service ? <div className="min-w-0 w-full space-y-4"><p className="break-all font-mono text-xs text-muted-foreground">{editorFile.path}</p><NativeConfigEditor editor={service.editNativeConfig} credential={auth.credential} tool={tool} document={document} filename={filename} revision={editorFile.revision} update={setText} pending={pending} onValidityChange={setConfigValid} /><div className="flex justify-end border-t pt-4"><Button disabled={pending || !configValid} onClick={() => void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.EDIT, text }, auth, document)}>{pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}{t("agentProviders.confirm")}</Button></div></div> : null}
     </>}
     </div>
     <Dialog open={historyConfirm} onOpenChange={open => { if (!pending) setHistoryConfirm(open); }}>
@@ -380,7 +390,7 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
         {desktop && migrateHistory ? <p className="px-5 pb-4 text-xs text-muted-foreground">{t("agentProviders.migrateCodexHistoryHint")}</p> : null}
         <DialogFooter className="py-3">
           <Button size="sm" variant="outline" disabled={pending} onClick={() => setHistoryConfirm(false)}>{t("common.cancel")}</Button>
-          <Button size="sm" disabled={pending} onClick={() => void writeConfig({ kind: "UNIFIED_HISTORY", enabled: true, migrateExisting: migrateHistory })}>{t("agentProviders.confirm")}</Button>
+          <Button size="sm" disabled={pending} onClick={() => void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.UNIFIED_HISTORY, enabled: true, migrateExisting: migrateHistory })}>{t("agentProviders.confirm")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -390,11 +400,11 @@ export function AgentProvidersPanel({ session, onImport }: ConnectionProps) {
           <DialogTitle className="break-words text-sm">{catalog.connectionName}</DialogTitle>
           <DialogDescription>{t("agentProviders.connectCurrentKeyDescription")}</DialogDescription>
         </DialogHeader>
-        <DialogFooter className="py-3"><Button size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => setAdding(false)}>{t("common.cancel")}</Button><Button size="sm" className="h-8" disabled={pending || !auth} onClick={() => void writeConfig({ kind: "CONNECT", preserveOfficialLogin, standaloneWebSearch: tool === "CODEX" ? searchOnImport : undefined, writeModelCatalog: writeCatalogOnImport }, auth)}>{pending ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowRightLeft className="size-3.5" />}{t("agentProviders.confirm")}</Button></DialogFooter>
+        <DialogFooter className="py-3"><Button size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => setAdding(false)}>{t("common.cancel")}</Button><Button size="sm" className="h-8" disabled={pending || !auth} onClick={() => void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.CONNECT, preserveOfficialLogin, standaloneWebSearch: tool === DESKTOP_TOOL.CODEX ? searchOnImport : undefined, writeModelCatalog: writeCatalogOnImport }, auth)}>{pending ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowRightLeft className="size-3.5" />}{t("agentProviders.confirm")}</Button></DialogFooter>
       </DialogContent>
     </Dialog> : null}
-    <Dialog open={Boolean(deleting)} onOpenChange={open => { if (!open && !pending) setDeleting(null); }}><DialogContent className="tool-config-surface max-w-[400px] gap-0" closeLabel={t("common.close")}><DialogHeader><DialogTitle className="text-sm">{t("agentProviders.delete")}</DialogTitle><DialogDescription>{t("agentProviders.deleteConfirm", { name: deleting?.name })}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" disabled={pending} onClick={() => setDeleting(null)}>{t("common.close")}</Button><Button variant="destructive" disabled={pending} onClick={() => deleting && void writeConfig({ kind: "DELETE", id: deleting.id })}>{t("agentProviders.confirm")}</Button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={officialConfirm} onOpenChange={open => { if (!pending) setOfficialConfirm(open); }}><DialogContent className="tool-config-surface max-w-[440px] gap-0" closeLabel={t("common.close")}><DialogHeader><DialogTitle className="text-sm">{t("agentProviders.official")}</DialogTitle><DialogDescription>{t(tool === "CLAUDE_DESKTOP" ? "agentProviders.desktopOfficialConfirm" : "agentProviders.officialConfirm")}</DialogDescription></DialogHeader><DialogFooter><Button size="sm" variant="outline" disabled={pending} onClick={() => setOfficialConfirm(false)}>{t("common.cancel")}</Button><Button size="sm" disabled={pending} onClick={() => void writeConfig({ kind: "OFFICIAL" })}>{t("agentProviders.confirm")}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={Boolean(deleting)} onOpenChange={open => { if (!open && !pending) setDeleting(null); }}><DialogContent className="tool-config-surface max-w-[400px] gap-0" closeLabel={t("common.close")}><DialogHeader><DialogTitle className="text-sm">{t("agentProviders.delete")}</DialogTitle><DialogDescription>{t("agentProviders.deleteConfirm", { name: deleting?.name })}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" disabled={pending} onClick={() => setDeleting(null)}>{t("common.close")}</Button><Button variant="destructive" disabled={pending} onClick={() => deleting && void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.DELETE, id: deleting.id })}>{t("agentProviders.confirm")}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={officialConfirm} onOpenChange={open => { if (!pending) setOfficialConfirm(open); }}><DialogContent className="tool-config-surface max-w-[440px] gap-0" closeLabel={t("common.close")}><DialogHeader><DialogTitle className="text-sm">{t("agentProviders.official")}</DialogTitle><DialogDescription>{t(tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? "agentProviders.desktopOfficialConfirm" : "agentProviders.officialConfirm")}</DialogDescription></DialogHeader><DialogFooter><Button size="sm" variant="outline" disabled={pending} onClick={() => setOfficialConfirm(false)}>{t("common.cancel")}</Button><Button size="sm" disabled={pending} onClick={() => void writeConfig({ kind: DESKTOP_TOOL_ACTION_KIND.OFFICIAL })}>{t("agentProviders.confirm")}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={Boolean(notInstalledAgent)} onOpenChange={open => { if (!open && !pending) closeNotInstalledDialog(); }}>
       <DialogContent className="tool-config-surface max-w-[440px] gap-0" closeLabel={t("common.close")}>
         <DialogHeader className="py-4">
@@ -483,8 +493,8 @@ function LaunchSplitButton({
 }
 
 function ProviderIcon({ provider }: { provider: NativeProvider }) {
-  const official = provider.endpointKind === "OFFICIAL" || provider.endpointKind === "OFFICIAL_DEFAULT";
-  const Icon = official ? BadgeCheck : provider.endpointKind === "LOCAL" ? Server : Globe;
+  const official = provider.endpointKind === DESKTOP_TOOL_ENDPOINT_KIND.OFFICIAL || provider.endpointKind === DESKTOP_TOOL_ENDPOINT_KIND.OFFICIAL_DEFAULT;
+  const Icon = official ? BadgeCheck : provider.endpointKind === DESKTOP_TOOL_ENDPOINT_KIND.LOCAL ? Server : Globe;
   return <Icon className={cn("size-5 shrink-0", official ? "text-emerald-600" : "text-muted-foreground")} />;
 }
 
@@ -562,7 +572,7 @@ function ClaudeSettingsSummary({ settings }: { settings: NativeSetting[] }) {
 
 function ProviderAddresses({ provider }: { provider: NativeProvider }) {
   const { t } = useTranslation("app");
-  const hasLoginModes = provider.endpointKind === "OFFICIAL_DEFAULT" && provider.addresses.length > 1;
+  const hasLoginModes = provider.endpointKind === DESKTOP_TOOL_ENDPOINT_KIND.OFFICIAL_DEFAULT && provider.addresses.length > 1;
   return <div className="space-y-2">
     {provider.addresses.length ? provider.addresses.map(address => <div key={address} className={cn("grid items-start justify-start gap-x-2", hasLoginModes ? "grid-cols-[52px_minmax(0,max-content)_24px]" : "grid-cols-[minmax(0,max-content)_24px]")}>
       {hasLoginModes ? <span className="text-[11px] leading-6 text-muted-foreground">{address.startsWith("https://chatgpt.com/") ? "ChatGPT" : "API Key"}</span> : null}

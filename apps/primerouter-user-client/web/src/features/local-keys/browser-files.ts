@@ -1,4 +1,4 @@
-import type { DesktopTool } from "../../shared/api/desktop-tool-config";
+import { BROWSER_FOLDER_SLOT, type BrowserFolderSlot } from "../../shared/constants/domain";
 
 export type Directory = FileSystemDirectoryHandle & {
   queryPermission(options: { mode: "readwrite" }): Promise<PermissionState>;
@@ -66,11 +66,11 @@ export const unlink = (key: string) => grants(key, null);
 export const permission = (handle: Directory) => handle.queryPermission(access);
 export const renew = (handle: Directory) => handle.requestPermission(access);
 export class WrongDesktopFolder extends Error {}
-export async function chooseFolder(key: string, tool: DesktopTool | "CLAUDE_APP", other?: Directory) {
+export async function chooseFolder(key: string, tool: BrowserFolderSlot, other?: Directory) {
   const handle = await picker!.call(window, { id: tool, ...access });
   if (other && await handle.isSameEntry(other)) throw new WrongDesktopFolder();
-  if (tool === "CLAUDE_DESKTOP" && (handle.name === "configLibrary" || handle.name === "Claude")) throw new WrongDesktopFolder();
-  if (tool === "CLAUDE_APP" && (handle.name === "configLibrary" || handle.name === "Claude-3p")) throw new WrongDesktopFolder();
+  if (tool === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP && (handle.name === "configLibrary" || handle.name === "Claude")) throw new WrongDesktopFolder();
+  if (tool === BROWSER_FOLDER_SLOT.CLAUDE_APP && (handle.name === "configLibrary" || handle.name === "Claude-3p")) throw new WrongDesktopFolder();
   const previous = await grants(key);
   const grant = previous && (await handle.isSameEntry(previous.handle)) ? previous : { handle, backups: {} };
   await grants(key, grant);

@@ -113,10 +113,10 @@ async fn complete_responses_request(
         {
             Ok(completion) => {
                 return Ok(completion.with_transport(Some(openai_responses_transport(
-                    "ws_then_http",
-                    "websocket",
-                    "websocket",
-                    Some("success"),
+                    primerouter_trust::ReceiptTransportPolicyMode::WsThenHttp,
+                    primerouter_trust::ReceiptTransportKind::Websocket,
+                    primerouter_trust::ReceiptTransportKind::Websocket,
+                    Some(primerouter_trust::ReceiptWebSocketOutcome::Success),
                     None,
                 ))));
             }
@@ -127,10 +127,10 @@ async fn complete_responses_request(
             Err(error) => {
                 let reason = error.reason_with_metadata();
                 let transport = openai_responses_transport(
-                    "ws_then_http",
-                    "websocket",
-                    "websocket",
-                    Some("failure"),
+                    primerouter_trust::ReceiptTransportPolicyMode::WsThenHttp,
+                    primerouter_trust::ReceiptTransportKind::Websocket,
+                    primerouter_trust::ReceiptTransportKind::Websocket,
+                    Some(primerouter_trust::ReceiptWebSocketOutcome::Failure),
                     Some(error.receipt_reason()),
                 );
                 return Err(error
@@ -141,13 +141,19 @@ async fn complete_responses_request(
     }
     let transport = match websocket_failure_reason {
         Some(reason) => openai_responses_transport(
-            "ws_then_http",
-            "websocket",
-            "http",
-            Some("fallback"),
+            primerouter_trust::ReceiptTransportPolicyMode::WsThenHttp,
+            primerouter_trust::ReceiptTransportKind::Websocket,
+            primerouter_trust::ReceiptTransportKind::Http,
+            Some(primerouter_trust::ReceiptWebSocketOutcome::Fallback),
             Some(reason),
         ),
-        None => openai_responses_transport("http_only", "none", "http", Some("skipped"), None),
+        None => openai_responses_transport(
+            primerouter_trust::ReceiptTransportPolicyMode::HttpOnly,
+            primerouter_trust::ReceiptTransportKind::None,
+            primerouter_trust::ReceiptTransportKind::Http,
+            Some(primerouter_trust::ReceiptWebSocketOutcome::Skipped),
+            None,
+        ),
     };
     let compiled = crate::infrastructure::provider::dispatch::compile_upstream_request(
         worker_config,
@@ -176,22 +182,20 @@ async fn complete_responses_request(
 }
 
 fn openai_responses_transport(
-    policy_mode: &str,
-    attempted: &str,
-    final_transport: &str,
-    websocket_outcome: Option<&str>,
+    policy_mode: primerouter_trust::ReceiptTransportPolicyMode,
+    attempted: primerouter_trust::ReceiptTransportKind,
+    final_transport: primerouter_trust::ReceiptTransportKind,
+    websocket_outcome: Option<primerouter_trust::ReceiptWebSocketOutcome>,
     websocket_failure_reason: Option<String>,
 ) -> UsageReceiptTransport {
-    UsageReceiptTransport {
-        family: "openai_responses".to_string(),
-        policy_mode: policy_mode.to_string(),
-        attempted: attempted.to_string(),
-        final_transport: final_transport.to_string(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: websocket_outcome.map(str::to_string),
+    UsageReceiptTransport::new(
+        primerouter_trust::ReceiptTransportFamily::OpenAiResponses,
+        policy_mode,
+        attempted,
+        Some(final_transport),
+        websocket_outcome,
         websocket_failure_reason,
-    }
+    )
 }
 
 async fn complete_images_generation_request(
@@ -610,22 +614,37 @@ struct CodexResponsesTransport {
 
 impl CodexResponsesTransport {
     fn websocket_success_transport(&self) -> UsageReceiptTransport {
-        self.transport("websocket", "websocket", Some("success"), None)
+        self.transport(
+            primerouter_trust::ReceiptTransportKind::Websocket,
+            primerouter_trust::ReceiptTransportKind::Websocket,
+            Some(primerouter_trust::ReceiptWebSocketOutcome::Success),
+            None,
+        )
     }
 
     fn websocket_fallback_transport(&self, reason: String) -> UsageReceiptTransport {
-        self.transport("websocket", "http", Some("fallback"), Some(reason))
+        self.transport(
+            primerouter_trust::ReceiptTransportKind::Websocket,
+            primerouter_trust::ReceiptTransportKind::Http,
+            Some(primerouter_trust::ReceiptWebSocketOutcome::Fallback),
+            Some(reason),
+        )
     }
 
     fn websocket_failure_transport(&self, reason: String) -> UsageReceiptTransport {
-        self.transport("websocket", "websocket", Some("failure"), Some(reason))
+        self.transport(
+            primerouter_trust::ReceiptTransportKind::Websocket,
+            primerouter_trust::ReceiptTransportKind::Websocket,
+            Some(primerouter_trust::ReceiptWebSocketOutcome::Failure),
+            Some(reason),
+        )
     }
 
     fn http_transport(&self) -> UsageReceiptTransport {
         self.transport(
-            "http",
-            "http",
-            Some("skipped"),
+            primerouter_trust::ReceiptTransportKind::Http,
+            primerouter_trust::ReceiptTransportKind::Http,
+            Some(primerouter_trust::ReceiptWebSocketOutcome::Skipped),
             Some(
                 self.http_reason
                     .unwrap_or("websocket_not_supported")
@@ -640,22 +659,19 @@ impl CodexResponsesTransport {
 
     fn transport(
         &self,
-        attempted: &str,
-        final_transport: &str,
-        websocket_outcome: Option<&str>,
+        attempted: primerouter_trust::ReceiptTransportKind,
+        final_transport: primerouter_trust::ReceiptTransportKind,
+        websocket_outcome: Option<primerouter_trust::ReceiptWebSocketOutcome>,
         websocket_failure_reason: Option<String>,
     ) -> UsageReceiptTransport {
-        UsageReceiptTransport {
-            family: "codex_responses".to_string(),
-            policy_mode: "ws_then_http".to_string(),
-            attempted: attempted.to_string(),
-            final_transport: final_transport.to_string(),
-            http_version: None,
-            response_content_type: None,
-            websocket_outcome: websocket_outcome.map(str::to_string),
-            websocket_failure_reason: websocket_failure_reason
-                .map(|reason| truncate_transport_reason(reason.as_str())),
-        }
+        UsageReceiptTransport::new(
+            primerouter_trust::ReceiptTransportFamily::CodexResponses,
+            primerouter_trust::ReceiptTransportPolicyMode::WsThenHttp,
+            attempted,
+            Some(final_transport),
+            websocket_outcome,
+            websocket_failure_reason.map(|reason| truncate_transport_reason(reason.as_str())),
+        )
     }
 }
 
@@ -992,23 +1008,24 @@ pub(crate) async fn probe_account(
         Some(credential.access_token.as_str()),
         response,
         |body| {
+            use crate::domain::api_key_execution::ModelCapabilityEndpoint;
             model_capability_snapshot_json(
                 &pinned,
                 body,
-                "openai",
+                primerouter_compat_contract::ProviderId::OpenAi.as_str(),
                 "openai_models",
                 &[
-                    "chat.completions",
-                    "completions",
-                    "responses",
-                    "responses.websocket",
-                    "images.generations",
-                    "images.edits",
-                    "images.variations",
-                    "images.partial",
-                    "embeddings",
-                    "audio",
-                    "models",
+                    ModelCapabilityEndpoint::ChatCompletions,
+                    ModelCapabilityEndpoint::Completions,
+                    ModelCapabilityEndpoint::Responses,
+                    ModelCapabilityEndpoint::ResponsesWebsocket,
+                    ModelCapabilityEndpoint::ImagesGenerations,
+                    ModelCapabilityEndpoint::ImagesEdits,
+                    ModelCapabilityEndpoint::ImagesVariations,
+                    ModelCapabilityEndpoint::ImagesPartial,
+                    ModelCapabilityEndpoint::Embeddings,
+                    ModelCapabilityEndpoint::Audio,
+                    ModelCapabilityEndpoint::Models,
                 ],
             )
         },

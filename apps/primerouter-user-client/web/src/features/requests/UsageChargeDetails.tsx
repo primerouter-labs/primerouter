@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { UsageChargeBreakdown, UsageRecord } from "../../shared/api/types";
+import { CHARGE_UNIT, SKIPPED_REQUEST_MODERATION_STATUSES } from "../../shared/constants/domain";
 import { usageDecimal, usageNumber, usagePercent } from "./usage-display";
 import { UsageContextTierBadge } from "./UsageContextTierBadge";
 
@@ -41,9 +42,9 @@ export function UsageChargeDetails({ breakdown, title, footer, compact = false }
     </div> : null}
     <div className="divide-y px-4">
       {breakdown.lineItems.map((line, index) => {
-        const image = line.unit === "image";
-        const search = line.unit === "request";
-        const credit = line.unit === "credit";
+        const image = line.unit === CHARGE_UNIT.IMAGE;
+        const search = line.unit === CHARGE_UNIT.REQUEST;
+        const credit = line.unit === CHARGE_UNIT.CREDIT;
         const count = Number(line.quantity);
         const price = (value: number | string) => usageDecimal(value, image || search || credit ? 0 : 6);
         const unit = search ? t("pricing.searchUnit", { count: 1 }) : image ? t("pricing.imageUnit", { count: 1 }) : credit ? t("pricing.creditUnit", { count: 1 }) : t("pricing.millionTokens");
@@ -74,7 +75,7 @@ export function UsageChargeDetails({ breakdown, title, footer, compact = false }
 
 export function UsageChargeFooter({ record }: { record: UsageRecord }) {
   const { t } = useTranslation("usage");
-  if (!record.moderation || ["NO_RECORD", "NOT_REVIEWED", "NOT_REQUIRED"].includes(record.moderation.status)) return null;
+  if (!record.moderation || SKIPPED_REQUEST_MODERATION_STATUSES.includes(record.moderation.status)) return null;
   return <div className="flex justify-between gap-4 border-t px-4 py-3 text-xs text-muted-foreground">
     <span>{t("moderationCharged")}</span><span className="font-mono tabular-nums">{usageDecimal(record.moderation.chargedAmount)} USD</span>
   </div>;

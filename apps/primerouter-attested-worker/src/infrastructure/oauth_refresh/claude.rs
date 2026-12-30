@@ -285,8 +285,8 @@ pub(super) async fn import_credential(
     let tokens = match exchange(
         http,
         "",
-        "anthropic",
-        "claude_oauth",
+        ProviderId::Anthropic.as_str(),
+        ChannelKind::ClaudeOauth.as_str(),
         rt,
         None,
         |request| request.fingerprint_pool_partition(format!("oauth-import:{operation_id}")),
@@ -295,7 +295,10 @@ pub(super) async fn import_credential(
     {
         OAuthRefreshOutcome::Refreshed(tokens) => tokens,
         OAuthRefreshOutcome::Rejected(rejection) => {
-            return Err(super::rejection_to_error("anthropic", rejection));
+            return Err(super::rejection_to_error(
+                ProviderId::Anthropic.as_str(),
+                rejection,
+            ));
         }
     };
     let profile =
@@ -380,8 +383,8 @@ async fn fetch_oauth_profile(
     if !is_success {
         let error = failure_funnel::http_error_for_payload(
             "",
-            "anthropic",
-            "claude_oauth",
+            ProviderId::Anthropic.as_str(),
+            ChannelKind::ClaudeOauth.as_str(),
             PartnerCredentialAuthMode::ClaudeOAuth,
             Some(access_token),
             status,

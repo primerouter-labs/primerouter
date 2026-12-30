@@ -16,7 +16,7 @@ use primerouter_compat_contract::{
         ObserveOpOutput,
     },
 };
-use primerouter_core::account_benefits::AccountResetResult;
+use primerouter_core::account_benefits::{AccountResetOutcome, AccountResetResult};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -297,7 +297,7 @@ pub(crate) async fn execute(
                 "reset operation identity does not match the selected account",
             ));
         }
-        let mut outcome = "NOT_AVAILABLE".to_string();
+        let mut outcome = AccountResetOutcome::NotAvailable;
         if snapshot.benefits.can_reset {
             let provider_id = super::endpoints::provider_id_for_code(&snapshot.benefits.provider)
                 .unwrap_or_else(|_| {
@@ -338,7 +338,7 @@ pub(crate) async fn execute(
             {
                 Ok((status, mut value)) => {
                     non_secret_response(&mut value);
-                    probe_account_json(
+                    probe_account_json::<String>(
                         context,
                         provider_id,
                         AccountProbeKind::ResetOutcome {
@@ -346,9 +346,11 @@ pub(crate) async fn execute(
                             body: value,
                         },
                     )
-                    .unwrap_or_else(|_| "UNCONFIRMED".to_string())
+                    .ok()
+                    .and_then(|raw| AccountResetOutcome::parse(&raw))
+                    .unwrap_or(AccountResetOutcome::Unconfirmed)
                 }
-                Err(_) => "UNCONFIRMED".to_string(),
+                Err(_) => AccountResetOutcome::Unconfirmed,
             };
             match tokio::time::timeout(
                 Duration::from_millis(

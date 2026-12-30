@@ -315,15 +315,17 @@ pub(crate) fn request_platform_snapshot(
         Some(PlatformKey::LinuxX64 | PlatformKey::LinuxArm64) => Some("LINUX".to_string()),
         None => None,
     };
-    match request.channel_code().unwrap_or_default() {
-        "codex" => FingerprintPlatformSnapshot {
+    match request.channel_code().and_then(ChannelKind::parse) {
+        Some(ChannelKind::Codex) => FingerprintPlatformSnapshot {
             http: platform.clone(),
             websocket: platform,
         },
-        "claude_oauth" | "antigravity_oauth" => FingerprintPlatformSnapshot {
-            http: platform,
-            websocket: None,
-        },
+        Some(ChannelKind::ClaudeOauth | ChannelKind::AntigravityOauth) => {
+            FingerprintPlatformSnapshot {
+                http: platform,
+                websocket: None,
+            }
+        }
         _ => Default::default(),
     }
 }

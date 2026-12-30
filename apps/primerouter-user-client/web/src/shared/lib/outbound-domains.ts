@@ -1,27 +1,28 @@
 import type { UpstreamDomainPolicy } from "../api/types";
+import { PROVIDER_CODE, PROVIDER_CODE_ALIAS } from "../constants/domain";
 
 export const OFFICIAL_PROVIDER_DOMAIN_PRESETS: ReadonlyArray<{
   providerCode: string;
   label: string;
   domains: readonly string[];
 }> = [
-  { providerCode: "anthropic", label: "Anthropic", domains: ["anthropic.com", "claude.ai", "claude.com"] },
-  { providerCode: "openai", label: "OpenAI", domains: ["openai.com", "chatgpt.com"] },
-  { providerCode: "antigravity", label: "Google / Antigravity", domains: ["googleapis.com", "google.com"] },
-  { providerCode: "deepseek", label: "DeepSeek", domains: ["deepseek.com"] },
-  { providerCode: "kiro", label: "Kiro", domains: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"] }
+  { providerCode: PROVIDER_CODE.ANTHROPIC, label: "Anthropic", domains: ["anthropic.com", "claude.ai", "claude.com"] },
+  { providerCode: PROVIDER_CODE.OPENAI, label: "OpenAI", domains: ["openai.com", "chatgpt.com"] },
+  { providerCode: PROVIDER_CODE.ANTIGRAVITY, label: "Google / Antigravity", domains: ["googleapis.com", "google.com"] },
+  { providerCode: PROVIDER_CODE.DEEPSEEK, label: "DeepSeek", domains: ["deepseek.com"] },
+  { providerCode: PROVIDER_CODE.KIRO, label: "Kiro", domains: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"] }
 ];
 
 const PROVIDER_PRESET_MAP: Record<string, readonly string[]> = {
-  anthropic: ["anthropic.com", "claude.ai", "claude.com"],
-  claude: ["anthropic.com", "claude.ai", "claude.com"],
-  openai: ["openai.com", "chatgpt.com"],
-  chatgpt: ["openai.com", "chatgpt.com"],
-  google: ["googleapis.com", "google.com"],
-  antigravity: ["googleapis.com", "google.com"],
-  deepseek: ["deepseek.com"],
-  kiro: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
-  kiro_cpa: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"]
+  [PROVIDER_CODE.ANTHROPIC]: ["anthropic.com", "claude.ai", "claude.com"],
+  [PROVIDER_CODE_ALIAS.CLAUDE]: ["anthropic.com", "claude.ai", "claude.com"],
+  [PROVIDER_CODE.OPENAI]: ["openai.com", "chatgpt.com"],
+  [PROVIDER_CODE_ALIAS.CHATGPT]: ["openai.com", "chatgpt.com"],
+  [PROVIDER_CODE.GOOGLE]: ["googleapis.com", "google.com"],
+  [PROVIDER_CODE.ANTIGRAVITY]: ["googleapis.com", "google.com"],
+  [PROVIDER_CODE.DEEPSEEK]: ["deepseek.com"],
+  [PROVIDER_CODE.KIRO]: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
+  [PROVIDER_CODE_ALIAS.KIRO_CPA]: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"]
 };
 
 export function normalizeDomainList(domains?: readonly string[] | null): string[] {

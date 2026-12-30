@@ -351,22 +351,29 @@ pub(crate) fn classify_openai_responses_ws_error_event(
     observation: &crate::infrastructure::provider::error_identity::EventObservation,
     classified: &ClassifiedFailure,
 ) -> OpenAiResponsesWsErrorClassification {
+    use crate::infrastructure::provider::error_identity::ObservedErrorRecovery;
     let error = observation.error.as_ref();
-    match error.and_then(|error| error.recovery.as_deref()) {
-        Some("upgrade") => ws_error_http_fallback_classification("upgrade_required"),
-        Some("unsupported_transport") => ws_error_http_fallback_classification("ws_unsupported"),
-        Some("connection_limit") => {
+    match error.and_then(|error| error.recovery) {
+        Some(ObservedErrorRecovery::Upgrade) => {
+            ws_error_http_fallback_classification("upgrade_required")
+        }
+        Some(ObservedErrorRecovery::UnsupportedTransport) => {
+            ws_error_http_fallback_classification("ws_unsupported")
+        }
+        Some(ObservedErrorRecovery::ConnectionLimit) => {
             ws_error_http_fallback_classification("ws_connection_limit_reached")
         }
-        Some("continuation_invalid") => ws_error_continuation_classification(
+        Some(ObservedErrorRecovery::ContinuationInvalid) => ws_error_continuation_classification(
             "invalid_encrypted_content",
             OpenAiContinuationError::InvalidEncryptedContent,
         ),
-        Some("continuation_missing") => ws_error_continuation_classification(
+        Some(ObservedErrorRecovery::ContinuationMissing) => ws_error_continuation_classification(
             "previous_response_not_found",
             OpenAiContinuationError::PreviousResponseUnavailable,
         ),
-        Some("server") if !decision_blocks_http_fallback(&classified.decision) => {
+        Some(ObservedErrorRecovery::Server)
+            if !decision_blocks_http_fallback(&classified.decision) =>
+        {
             ws_error_http_fallback_classification("upstream_error_event")
         }
         _ => ws_error_terminal_classification(match classified.decision.disposition {

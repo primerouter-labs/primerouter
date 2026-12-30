@@ -45,11 +45,21 @@ import { hasModerationDetails } from "./UsageModerationDetails";
 import { UsageTokenCell } from "./UsageTokenCell";
 import { UsageContextTierBadge } from "./UsageContextTierBadge";
 import { usageServiceTier } from "./usage-tier";
-import { USAGE_ROUTE_SOURCE_TYPE } from "../../shared/constants/domain";
+import { DEFAULT_LOCALE, LOCALES } from "../../constants/locale";
+import {
+  BILLING_TRANSACTION_STATUS,
+  REQUEST_MODERATION_STATUS,
+  SERVICE_TIER,
+  SKIPPED_REQUEST_MODERATION_STATUSES,
+  UPSTREAM_TRANSPORT_FAILURE_REASON,
+  UPSTREAM_TRANSPORT_KIND,
+  USAGE_ROUTE_SOURCE_TYPE,
+} from "../../shared/constants/domain";
 import { usageModelName, usageProviderName } from "./usage-model-display";
 import {
   agentLabel,
   isDefaultReasoningEffort,
+  isUnknownReasoningEffort,
   reasoningEffortLabel,
   compactUsageId,
   freeUsage,
@@ -155,7 +165,7 @@ function UsageTierCell({ record }: { record: UsageRecord }) {
   const { t } = useTranslation("usage");
   const label = (value: string) => t("serviceTiers." + value.toLowerCase(), { defaultValue: value });
   const tier = usageServiceTier(record);
-  const accelerated = tier === "fast" || tier === "ultrafast";
+  const accelerated = tier === SERVICE_TIER.FAST || tier === SERVICE_TIER.ULTRAFAST;
   const billed = record.billedServiceTier?.trim() || record.chargeBreakdown?.serviceTier?.trim();
   const stages = [
     [t("tierRequested"), record.requestedServiceTier],
@@ -284,7 +294,7 @@ export function UsageTable({
       case "model": {
         const displayName = usageModelName(record, modelNames);
         const effort = record.reasoningEffort?.trim();
-        const effortLabel = effort && !isDefaultReasoningEffort(effort) && effort.toLowerCase() !== "unknown"
+        const effortLabel = effort && !isDefaultReasoningEffort(effort) && !isUnknownReasoningEffort(effort)
           ? t("reasoningValue", { effort: reasoningEffortLabel(effort, t("reasoningDefault"), t("reasoningUnknown")) }) : null;
         const thinking = thinkingSummary(record.thinking, t);
         return (
@@ -316,7 +326,7 @@ export function UsageTable({
         const tr = observedUpstreamTransport(record);
         if (!tr) return t("transportUnrecorded");
         const fallback =
-          tr.attempted === "websocket" && tr.finalTransport === "http";
+          tr.attempted === UPSTREAM_TRANSPORT_KIND.WEBSOCKET && tr.finalTransport === UPSTREAM_TRANSPORT_KIND.HTTP;
         return (
           <Hint
             content={
@@ -335,8 +345,8 @@ export function UsageTable({
                 ) : null}
                 {tr.websocketFailureReason ? (
                   <>
-                    <dt>{tr.websocketFailureReason === "session_route_http" ? t("transportReason") : t("failure")}</dt>
-                    <dd className="break-words">{tr.websocketFailureReason === "session_route_http" ? t("sessionRouteHttp") : tr.websocketFailureReason}</dd>
+                    <dt>{tr.websocketFailureReason === UPSTREAM_TRANSPORT_FAILURE_REASON.SESSION_ROUTE_HTTP ? t("transportReason") : t("failure")}</dt>
+                    <dd className="break-words">{tr.websocketFailureReason === UPSTREAM_TRANSPORT_FAILURE_REASON.SESSION_ROUTE_HTTP ? t("sessionRouteHttp") : tr.websocketFailureReason}</dd>
                   </>
                 ) : null}
               </dl>
@@ -450,7 +460,7 @@ export function UsageTable({
       case "moderation": {
         const review = record.moderation;
         if (!review) return "-";
-        const skipped = ["NO_RECORD", "NOT_REVIEWED", "NOT_REQUIRED"].includes(
+        const skipped = SKIPPED_REQUEST_MODERATION_STATUSES.includes(
           review.status,
         );
         const hasDetails = hasModerationDetails(review);
@@ -459,9 +469,9 @@ export function UsageTable({
             <span className="flex items-center gap-2">
               <Badge
                 variant={
-                  review.status === "FAILED"
+                  review.status === REQUEST_MODERATION_STATUS.FAILED
                     ? "destructive"
-                    : review.status === "REVIEWED"
+                    : review.status === REQUEST_MODERATION_STATUS.REVIEWED
                       ? "success"
                       : "secondary"
                 }
@@ -503,9 +513,9 @@ export function UsageTable({
           "tokens",
           <Badge
             variant={
-              record.transactionStatus === "SUCCEEDED"
+              record.transactionStatus === BILLING_TRANSACTION_STATUS.SUCCEEDED
                 ? "success"
-                : record.transactionStatus === "FAILED"
+                : record.transactionStatus === BILLING_TRANSACTION_STATUS.FAILED
                   ? "destructive"
                   : "secondary"
             }
@@ -520,7 +530,7 @@ export function UsageTable({
         try {
           if (portalBaseUrl) {
             const url = new URL(portalBaseUrl);
-            url.pathname = `/${["zh", "en", "ru"].includes(locale) ? locale : "en"}/dashboard/wallet`;
+            url.pathname = `/${(LOCALES as readonly string[]).includes(locale) ? locale : DEFAULT_LOCALE}/dashboard/wallet`;
             url.search = "";
             url.searchParams.set("keyword", record.walletTxId);
             href = url.href;

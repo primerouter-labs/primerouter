@@ -9,7 +9,7 @@
     {
       "id": "primerouter",
       "revision": "0000000000000000000000000000000000000000",
-      "sha256": "96bfdc9b12e3b4531a8fd68ade22675b6684c8691094ca4f1606d324f02521ef"
+      "sha256": "2d2a6e30b7deb451bb86de885a8cef16282831c635eaedcdfcd95ecb8a128c18"
     }
   ],
   "errorCount": 2728,
@@ -65,7 +65,7 @@
       },
       {
         "path": "apps/primerouter-partner-desktop/src/domain/mihomo.rs",
-        "sha256": "a8faf8ead4b8f1bc7942479d85031ce051909cd6611afa3024afb74040b19572"
+        "sha256": "1af71eb7bc32f7f80b7685fbcdd966e1513d7576da01f610ba8caf57bff9218e"
       },
       {
         "path": "apps/primerouter-user-client/src/application/provider_api/admission.rs",
@@ -81,7 +81,7 @@
       },
       {
         "path": "apps/primerouter-user-desktop/src/domain/tool_config.rs",
-        "sha256": "e8ecb9fcd6c1c0be1707d828447307264ffe36e13715dce2c97ac0f7134e0b3e"
+        "sha256": "d9f5807ca0334f2db91a88f98bf5208dc147dc630c4a24ea8da502b4bc335140"
       },
       {
         "path": "crates/primerouter-compat-runtime/src/lib.rs",

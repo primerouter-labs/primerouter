@@ -12,11 +12,13 @@ import {
 import { getSpeedModes, saveSpeedModes } from "../../shared/api/client";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import type { ModelSpeedModes } from "../../shared/api/types";
+import { PROVIDER_CODE, SERVICE_TIER } from "../../shared/constants/domain";
 
 const families = [
-  { author: "openai", name: "GPT", modes: [null, "standard", "fast", "ultrafast"] },
-  { author: "anthropic", name: "Claude", modes: [null, "standard", "fast"] },
+  { author: PROVIDER_CODE.OPENAI, name: "GPT", modes: [null, SERVICE_TIER.STANDARD, SERVICE_TIER.FAST, SERVICE_TIER.ULTRAFAST] },
+  { author: PROVIDER_CODE.ANTHROPIC, name: "Claude", modes: [null, SERVICE_TIER.STANDARD, SERVICE_TIER.FAST] },
 ] as const;
+const ACCELERATED_TIERS: readonly string[] = [SERVICE_TIER.FAST, SERVICE_TIER.ULTRAFAST];
 
 export function ModelSpeedSettings({ allowedSpeeds }: { allowedSpeeds?: Record<string, string[]> }) {
   const { t } = useTranslation("app", { keyPrefix: "agentProviders" });
@@ -48,9 +50,9 @@ export function ModelSpeedSettings({ allowedSpeeds }: { allowedSpeeds?: Record<s
   const summary = modes ? families.map(({ name, author }) => name + " " + label(modes[author])).join(", ") : "";
   const loading = !modes && !error;
   const allowed = (author: keyof ModelSpeedModes, mode: string | null) =>
-    mode == null || mode === "standard" || !allowedSpeeds || allowedSpeeds[author]?.includes(mode);
+    mode == null || mode === SERVICE_TIER.STANDARD || !allowedSpeeds || allowedSpeeds[author]?.includes(mode);
   const restricted = modes && families.some(({ author }) => !allowed(author, modes[author]));
-  const accelerated = modes && families.some(({ author }) => ["fast", "ultrafast"].includes(modes[author] ?? ""));
+  const accelerated = modes && families.some(({ author }) => ACCELERATED_TIERS.includes(modes[author] ?? ""));
 
   return (
     <DropdownMenu modal={false}>
@@ -119,10 +121,10 @@ export function ModelSpeedSettings({ allowedSpeeds }: { allowedSpeeds?: Record<s
         {loading && <div className="m-4 h-24 animate-pulse rounded-lg bg-muted" />}
         {restricted && <p role="alert" className="px-4 pb-3 text-xs text-destructive">{t("speedRestricted")}</p>}
         {error && <p role="alert" className="px-4 pb-3 pt-2 text-sm text-destructive">{error}</p>}
-        {modes?.openai === "fast" || modes?.openai === "ultrafast" ? (
+        {modes?.openai === SERVICE_TIER.FAST || modes?.openai === SERVICE_TIER.ULTRAFAST ? (
           <p className="border-t px-4 py-2.5 text-xs leading-5 text-muted-foreground">{t("codexServiceTierEchoNote")}</p>
         ) : null}
-        {modes?.anthropic === "fast" && (
+        {modes?.anthropic === SERVICE_TIER.FAST && (
           <p className="border-t px-4 py-2.5 text-xs leading-5 text-muted-foreground">{t("claudeSpeedHint")}</p>
         )}
       </DropdownMenuContent>

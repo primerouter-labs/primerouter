@@ -19,6 +19,10 @@ import {
   SelectTrigger,
   SelectValue
 } from "../../components/ui/select";
+import {
+  ACCOUNT_ERROR_OPERATION_TYPE,
+  ACCOUNT_PROBLEM_SCOPE_TYPE,
+} from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
 import {
   displayApiErrorMessage,
@@ -264,14 +268,14 @@ export function AccountErrorHistoryDialog({ row, t, onClose }: AccountErrorHisto
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">{t("accounts:errorOperationAll")}</SelectItem>
-              <SelectItem value="REQUEST">{t("accounts:errorOperationRequest")}</SelectItem>
-              <SelectItem value="PROBE">{t("accounts:errorOperationProbe")}</SelectItem>
-              <SelectItem value="PROFILE_REFRESH">{t("accounts:errorOperationProfileRefresh")}</SelectItem>
-              <SelectItem value="USAGE_REFRESH">{t("accounts:errorOperationUsageRefresh")}</SelectItem>
-              <SelectItem value="OAUTH_REFRESH">{t("accounts:errorOperationOAuthRefresh")}</SelectItem>
-              <SelectItem value="CREDENTIAL_PROVISION">{t("accounts:errorOperationCredentialProvision")}</SelectItem>
-              <SelectItem value="CONNECTION_TEST">{t("accounts:errorOperationConnectionTest")}</SelectItem>
-              <SelectItem value="STATUS_REPORT">{t("accounts:errorOperationStatusReport")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.REQUEST}>{t("accounts:errorOperationRequest")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.PROBE}>{t("accounts:errorOperationProbe")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.PROFILE_REFRESH}>{t("accounts:errorOperationProfileRefresh")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.USAGE_REFRESH}>{t("accounts:errorOperationUsageRefresh")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.OAUTH_REFRESH}>{t("accounts:errorOperationOAuthRefresh")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.CREDENTIAL_PROVISION}>{t("accounts:errorOperationCredentialProvision")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.CONNECTION_TEST}>{t("accounts:errorOperationConnectionTest")}</SelectItem>
+              <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.STATUS_REPORT}>{t("accounts:errorOperationStatusReport")}</SelectItem>
             </SelectContent>
           </Select>
           <Button
@@ -376,7 +380,7 @@ export function ErrorEventRow({ item, selected, t, onSelect, showAccount = false
       </div>
       <div className="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span>{operationLabel(item.operationType, t)}</span>
-        {item.scopeType !== "ACCOUNT" ? (
+        {item.scopeType !== ACCOUNT_PROBLEM_SCOPE_TYPE.ACCOUNT ? (
           <>
             <span aria-hidden>·</span>
             <span className="truncate">{accountProblemScopeLabel(item, t)}</span>
@@ -560,17 +564,17 @@ function errorCodeReason(item: PartnerLlmAccountErrorEvent): string | null {
 }
 
 export function operationLabel(value: string, t: Translate): string {
-  const labels: Record<string, string> = {
-    REQUEST: t("accounts:errorOperationRequest"),
-    PROBE: t("accounts:errorOperationProbe"),
-    PROFILE_REFRESH: t("accounts:errorOperationProfileRefresh"),
-    USAGE_REFRESH: t("accounts:errorOperationUsageRefresh"),
-    OAUTH_REFRESH: t("accounts:errorOperationOAuthRefresh"),
-    CREDENTIAL_PROVISION: t("accounts:errorOperationCredentialProvision"),
-    CONNECTION_TEST: t("accounts:errorOperationConnectionTest"),
-    STATUS_REPORT: t("accounts:errorOperationStatusReport")
+  const labels: Record<PartnerLlmAccountErrorOperation, string> = {
+    [ACCOUNT_ERROR_OPERATION_TYPE.REQUEST]: t("accounts:errorOperationRequest"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.PROBE]: t("accounts:errorOperationProbe"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.PROFILE_REFRESH]: t("accounts:errorOperationProfileRefresh"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.USAGE_REFRESH]: t("accounts:errorOperationUsageRefresh"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.OAUTH_REFRESH]: t("accounts:errorOperationOAuthRefresh"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.CREDENTIAL_PROVISION]: t("accounts:errorOperationCredentialProvision"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.CONNECTION_TEST]: t("accounts:errorOperationConnectionTest"),
+    [ACCOUNT_ERROR_OPERATION_TYPE.STATUS_REPORT]: t("accounts:errorOperationStatusReport")
   };
-  return labels[value] ?? value;
+  return (labels as Record<string, string>)[value] ?? value;
 }
 
 export function formatTime(value: string): string {

@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { isTauri } from "@tauri-apps/api/core";
 import { getAgentGatewayCredential, type ClientEnterpriseCatalogSummary } from "../../shared/api/client";
 import { clientErrorPresentation } from "../../shared/api/errors";
+import { CC_SWITCH_APP } from "../../shared/constants/domain";
 import { agentEndpoint, CC_SWITCH_IMPORT_TARGETS, type CcSwitchApp } from "../../shared/lib/cc-switch";
 
 function shellValue(value: string) {
@@ -14,8 +15,8 @@ function shellValue(value: string) {
 }
 
 function setupCommand(app: CcSwitchApp, endpoint: string, credential: string) {
-  const base = app === "codex" ? "OPENAI_BASE_URL" : "ANTHROPIC_BASE_URL";
-  const key = app === "codex" ? "OPENAI_API_KEY" : "ANTHROPIC_AUTH_TOKEN";
+  const base = app === CC_SWITCH_APP.CODEX ? "OPENAI_BASE_URL" : "ANTHROPIC_BASE_URL";
+  const key = app === CC_SWITCH_APP.CODEX ? "OPENAI_API_KEY" : "ANTHROPIC_AUTH_TOKEN";
   return `export ${base}=${shellValue(endpoint)}\nexport ${key}=${shellValue(credential)}\n${app}`;
 }
 
@@ -64,7 +65,7 @@ export function WorkspaceConnection({ enterprise, bindAddr, busy, onImport }: {
         </SheetHeader>
         <div className="mt-4 grid gap-3">
           {CC_SWITCH_IMPORT_TARGETS.map(({ app, label }) => {
-            const Icon = app === "codex" ? SquareTerminal : Bot;
+            const Icon = app === CC_SWITCH_APP.CODEX ? SquareTerminal : Bot;
             const url = agentEndpoint(bindAddr, app, isTauri() ? gateway : window.location.origin);
             return (
               <div key={app} className="grid min-w-0 gap-4 rounded-xl border bg-card p-4">

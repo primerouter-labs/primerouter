@@ -3,6 +3,7 @@ use crate::domain::completion_request::CompletionRequest;
 use crate::domain::error::{
     AttestedWorkerApiStatus, AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
 };
+pub(crate) use crate::domain::error_classifier::ObservationProtocol;
 use crate::domain::error_classifier::{
     ClassifiedFailure, ErrorClassifier, StreamEventFailureContext, UpstreamProtocol,
     now_unix_millis_best_effort,
@@ -19,33 +20,19 @@ mod observation;
 /// Every observation is explicitly tied to the request/maintenance operation pair.
 pub(crate) trait ObservationSource {
     fn observation_configuration(&self) -> AttestedWorkerResult<PinnedFingerprintBundle>;
-    fn response_protocol(&self) -> &'static str {
-        "responses"
+    fn response_protocol(&self) -> ObservationProtocol {
+        ObservationProtocol::Responses
     }
     fn upstream_facts(&self) -> Option<&crate::domain::outbound_observation::OutboundObservation> {
         None
     }
 }
 impl ObservationSource for CompletionRequest {
-    fn response_protocol(&self) -> &'static str {
-        use crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint as Endpoint;
-        match self
-            .upstream_operation()
-            .unwrap_or(self.inbound_operation())
-        {
-            Endpoint::ClaudeMessages => "messages",
-            Endpoint::OpenAiChatCompletions | Endpoint::OpenAiCompletions => "chat",
-            Endpoint::AntigravityStreamGenerateContent | Endpoint::AntigravityGenerateContent => {
-                "antigravity"
-            }
-            Endpoint::OpenAiAudioSpeech
-            | Endpoint::OpenAiAudioTranscriptions
-            | Endpoint::OpenAiAudioTranslations => "openai_audio",
-            Endpoint::OpenAiFiles => "openai_files",
-            Endpoint::GoogleGenerateContent | Endpoint::GoogleStreamGenerateContent => "google",
-            Endpoint::GoogleInteractions => "google_interactions",
-            _ => "responses",
-        }
+    fn response_protocol(&self) -> ObservationProtocol {
+        ObservationProtocol::from_endpoint(
+            self.upstream_operation()
+                .unwrap_or(self.inbound_operation()),
+        )
     }
     fn upstream_facts(&self) -> Option<&crate::domain::outbound_observation::OutboundObservation> {
         Some(&self.observed_upstream)
@@ -77,6 +64,25 @@ fn invalid(message: &str) -> AttestedWorkerError {
         message,
     )
 }
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash)]
+pub(crate) enum PreOutputKind {
+    #[default]
+    Wait,
+    Release,
+    Failure,
+    Completed,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum ObservedErrorRecovery {
+    Upgrade,
+    UnsupportedTransport,
+    ConnectionLimit,
+    ContinuationInvalid,
+    ContinuationMissing,
+    Server,
+}
+
 #[derive(Default)]
 pub(crate) struct EventObservation {
     pub(crate) is_error_event: bool,
@@ -96,7 +102,7 @@ pub(crate) struct EventObservation {
     pub(crate) searches: std::collections::BTreeMap<String, bool>,
     pub(crate) semantic: bool,
     pub(crate) pre_output_wait: bool,
-    pub(crate) pre_output_kind: String,
+    pub(crate) pre_output_kind: PreOutputKind,
     pub(crate) completed_has_result: bool,
     pub(crate) image_output: bool,
     pub(crate) image_outputs: std::collections::BTreeMap<String, Value>,
@@ -108,11 +114,11 @@ pub(crate) struct ObservedError {
     pub(crate) code: Option<String>,
     pub(crate) message: Option<String>,
     pub(crate) status: Option<u16>,
-    pub(crate) recovery: Option<String>,
+    pub(crate) recovery: Option<ObservedErrorRecovery>,
 }
 
 pub(crate) struct TerminalObservation {
-    pub(crate) status: String,
+    pub(crate) status: UsageReceiptOutcomeStatus,
     pub(crate) identity: Option<AttestedWorkerApiStatus>,
     pub(crate) code: Option<String>,
     pub(crate) event: String,
@@ -135,7 +141,7 @@ pub(crate) struct BodyObservation {
 }
 pub(crate) fn observe_event(
     scope: &impl ObservationSource,
-    protocol: &str,
+    protocol: ObservationProtocol,
     value: &Value,
 ) -> AttestedWorkerResult<EventObservation> {
     let observed = observation::observe_event(protocol, value);
@@ -152,7 +158,7 @@ pub(crate) fn observe_event(
 }
 pub(crate) fn observe_body(
     scope: &impl ObservationSource,
-    protocol: &str,
+    protocol: ObservationProtocol,
     body: &str,
 ) -> AttestedWorkerResult<BodyObservation> {
     let observed = observation::observe_body(protocol, body);
@@ -169,7 +175,7 @@ pub(crate) fn observe_body(
             .map(|terminal| {
                 let raw_frame = observed.terminal_error_payload.as_deref().unwrap_or(body);
                 let ctx = StreamEventFailureContext {
-                    protocol: UpstreamProtocol::from_wire_str(protocol),
+                    protocol: UpstreamProtocol::from_observation(protocol),
                     raw_frame,
                     canonical: None,
                     response_headers: classification
@@ -267,7 +273,7 @@ pub(crate) fn signal_interpreter(
 
 pub(crate) fn observe_frame(
     scope: &impl ObservationSource,
-    protocol: &str,
+    protocol: ObservationProtocol,
     data: &str,
 ) -> AttestedWorkerResult<EventObservation> {
     let pinned = scope.observation_configuration().ok();
@@ -281,7 +287,7 @@ pub(crate) fn observe_frame(
 
 pub(crate) fn observe_frame_with_facts(
     facts: Option<&OutboundObservation>,
-    protocol: &str,
+    protocol: ObservationProtocol,
     data: &str,
 ) -> EventObservation {
     observe_frame_inner(facts, None, protocol, data)
@@ -290,16 +296,16 @@ pub(crate) fn observe_frame_with_facts(
 fn observe_frame_inner(
     facts: Option<&OutboundObservation>,
     pinned: Option<&PinnedFingerprintBundle>,
-    protocol: &str,
+    protocol: ObservationProtocol,
     data: &str,
 ) -> EventObservation {
     if data.trim() == "[DONE]" {
         let observed = EventObservation {
             valid: true,
             done: true,
-            pre_output_kind: "wait".into(),
-            terminal: (protocol == "chat").then(|| TerminalObservation {
-                status: "completed".into(),
+            pre_output_kind: PreOutputKind::Wait,
+            terminal: (protocol == ObservationProtocol::Chat).then(|| TerminalObservation {
+                status: UsageReceiptOutcomeStatus::Completed,
                 identity: None,
                 code: None,
                 event: "[DONE]".into(),
@@ -366,12 +372,14 @@ impl EventObservation {
             || self
                 .terminal
                 .as_ref()
-                .is_some_and(|terminal| terminal.status == "failed" || terminal.error)
+                .is_some_and(|terminal| {
+                    terminal.status == UsageReceiptOutcomeStatus::Failed || terminal.error
+                })
     }
 
     pub(crate) fn terminal_failure(
         &self,
-        protocol: &str,
+        protocol: ObservationProtocol,
         raw: &str,
         classification: Option<&ObservationClassificationContext>,
         pinned: Option<&PinnedFingerprintBundle>,
@@ -380,7 +388,7 @@ impl EventObservation {
             return None;
         }
         let ctx = StreamEventFailureContext {
-            protocol: UpstreamProtocol::from_wire_str(protocol),
+            protocol: UpstreamProtocol::from_observation(protocol),
             raw_frame: raw,
             canonical: None,
             response_headers: classification.and_then(|c| c.response_headers.as_ref()),
@@ -407,7 +415,7 @@ impl EventObservation {
 fn record_event(
     facts: Option<&OutboundObservation>,
     pinned: Option<&PinnedFingerprintBundle>,
-    protocol: &str,
+    protocol: ObservationProtocol,
     observed: &EventObservation,
     raw: Option<&str>,
 ) {
@@ -454,7 +462,7 @@ fn record_classified_observation(
 
 pub(crate) fn accumulate_event(
     facts: &mut crate::domain::upstream_facts::RawUsageObservation,
-    protocol: &str,
+    protocol: ObservationProtocol,
     observed: &EventObservation,
 ) {
     // Provider events never clear an attempt's facts. The host's actual send
@@ -464,19 +472,7 @@ pub(crate) fn accumulate_event(
         if let Some(current) = current.as_object_mut() {
             crate::domain::usage_receipt::merge_usage_fields(current, update);
         }
-        facts.format = Some(
-            match protocol {
-                "messages" => "anthropic.messages.usage",
-                "responses" => "openai.responses.usage",
-                "antigravity" => "google.antigravity.usage",
-                "openai_audio" => "openai_audio",
-                "openai_files" => "openai_files",
-                "google" => "google",
-                "google_interactions" => "google_interactions",
-                _ => "openai.chat_completion.usage",
-            }
-            .into(),
-        );
+        facts.format = Some(protocol.usage_format().as_str().into());
     }
     facts.searches.observe(&observed.searches);
     facts.response_shape.compaction_output |= observed.compaction_output;
@@ -515,22 +511,20 @@ fn record_terminal(
 impl TerminalObservation {
     pub(crate) fn receipt_outcome(&self) -> primerouter_trust::UsageReceiptOutcome {
         use primerouter_trust::{UsageReceiptOutcome, UsageReceiptOutcomeStatus};
-        if self.status == "completed" {
+        if self.status == UsageReceiptOutcomeStatus::Completed {
             return UsageReceiptOutcome::completed(&self.event);
         }
-        let status_identity = match self.status.as_str() {
-            "cancelled" | "incomplete" => self.identity,
-            _ => Some(
+        let status_identity = match self.status {
+            UsageReceiptOutcomeStatus::Cancelled | UsageReceiptOutcomeStatus::Incomplete => {
+                self.identity
+            }
+            UsageReceiptOutcomeStatus::Failed | UsageReceiptOutcomeStatus::Completed => Some(
                 self.identity
                     .unwrap_or(AttestedWorkerApiStatus::UpstreamErrorUnclassified),
             ),
         };
         UsageReceiptOutcome {
-            status: match self.status.as_str() {
-                "incomplete" => UsageReceiptOutcomeStatus::Incomplete,
-                "cancelled" => UsageReceiptOutcomeStatus::Cancelled,
-                _ => UsageReceiptOutcomeStatus::Failed,
-            },
+            status: self.status,
             error_code: status_identity.map(|status| status.error_code().into()),
             biz_code: status_identity.map(|status| status.biz_code()),
             http_code: status_identity.map(|status| status.http_code()),

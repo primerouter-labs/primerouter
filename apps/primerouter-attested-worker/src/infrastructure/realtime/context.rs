@@ -462,6 +462,8 @@ pub(super) async fn decrypt_realtime_start_metadata(
 }
 
 fn require_realtime_reasoning_effort(value: &str) -> RealtimeResult<String> {
+    use crate::domain::reasoning_policy::BoundReasoningEffort;
+    use primerouter_core::CanonicalReasoningEffort;
     let normalized = value.trim().to_ascii_lowercase();
     if normalized.is_empty() {
         return Err(AttestedWorkerError::runtime_message(
@@ -470,10 +472,15 @@ fn require_realtime_reasoning_effort(value: &str) -> RealtimeResult<String> {
             "Relay realtime session start did not contain a resolved reasoning effort",
         ));
     }
-    if !matches!(
-        normalized.as_str(),
-        "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "unspecified"
-    ) {
+    let parsed = BoundReasoningEffort::parse(&normalized);
+    let supported = match parsed {
+        Some(BoundReasoningEffort::Unspecified) => true,
+        Some(BoundReasoningEffort::Canonical(effort)) => {
+            effort != CanonicalReasoningEffort::Disabled
+        }
+        _ => false,
+    };
+    if !supported {
         return Err(AttestedWorkerError::runtime_message(
             AttestedWorkerRuntimeStatus::CompletionReasoningEffortUnsupported,
             "validate realtime reasoning effort",

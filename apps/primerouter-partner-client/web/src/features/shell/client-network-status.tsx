@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Circle, RefreshCcw } from "lucide-react";
 import { getClientNetworkHealth, type ClientNetworkHealth, type PartnerInstanceAccess, type PartnerProxyQualityItem } from "../../api";
+import {
+  PARTNER_INSTANCE_ACCESS,
+  PROXY_QUALITY_CHECK_STATUS,
+  PROXY_QUALITY_TARGET,
+} from "../../constants/domain";
 import { Button } from "../../components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../components/ui/tooltip";
 import { displayApiErrorMessage } from "../../domain/partner-web-errors";
@@ -46,18 +51,18 @@ export function ClientNetworkStatus({
     }
   }, [instanceAccess, load]);
   const stale = Boolean(data && (error || now - data.checkedAtUnixMillis > 240_000));
-  const openai = data?.targets.find(item => item.target === "openai");
-  const anthropic = data?.targets.find(item => item.target === "anthropic");
+  const openai = data?.targets.find(item => item.target === PROXY_QUALITY_TARGET.OPENAI);
+  const anthropic = data?.targets.find(item => item.target === PROXY_QUALITY_TARGET.ANTHROPIC);
   const mainlandChinaExit = !stale && data?.egress?.countryCode === "CN";
   const effectiveControlStatus = instanceAccess ?? data?.controlStreamStatus ?? null;
-  const controlUnavailable = effectiveControlStatus === "unavailable";
+  const controlUnavailable = effectiveControlStatus === PARTNER_INSTANCE_ACCESS.UNAVAILABLE;
   const unavailable = t(loading ? "common:networkChecking" : "common:networkUnknown");
   const checked = data ? new Date(data.checkedAtUnixMillis).toLocaleString() : unavailable;
   const provider = (name: string, probe: PartnerProxyQualityItem | undefined) => {
     const state = probe?.status;
     const label = stale ? t("common:networkStale") : state ? t(`proxies:qualityItemStatus.${state}`) : unavailable;
     return <NetworkTip key={name} label={<><Circle className={cn("size-2 fill-current", !state || stale ? "text-muted-foreground"
-      : state === "passed" ? "text-emerald-600" : state === "failed" ? "text-destructive" : "text-amber-600")} />{name}: {label}</>}>
+      : state === PROXY_QUALITY_CHECK_STATUS.PASSED ? "text-emerald-600" : state === PROXY_QUALITY_CHECK_STATUS.FAILED ? "text-destructive" : "text-amber-600")} />{name}: {label}</>}>
       {probe ? <div className="mt-2">
         <p className="font-medium">{name}: {t(`proxies:qualityItemStatus.${probe.status}`)}</p>
       </div> : null}

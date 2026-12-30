@@ -1,5 +1,6 @@
 //! Observe real reqwest connection establishment (including TLS for HTTPS), never pool hits.
 use crate::observation::Activity;
+use primerouter_core::observation::ObservationOutcome;
 use std::{
     future::Future,
     pin::Pin,
@@ -39,7 +40,11 @@ where
             async move {
                 let mut observation = Activity::new("transport.reqwest.connection");
                 let result = future.await;
-                observation.finish(if result.is_ok() { "success" } else { "error" });
+                observation.finish(if result.is_ok() {
+                    ObservationOutcome::Success
+                } else {
+                    ObservationOutcome::Error
+                });
                 result
             }
             .instrument(parent),

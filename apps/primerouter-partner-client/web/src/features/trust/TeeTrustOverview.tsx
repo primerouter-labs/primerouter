@@ -15,6 +15,7 @@ import {
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import type { CpaReleaseHistoryEntry, TeeTrustStatus } from "../../api";
+import { TEE_REGISTRY_ERROR_CODE } from "../../constants/domain";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -56,7 +57,7 @@ export function TeeTrustOverview({
   const showCpaAlert = Boolean(cpaRuntime?.hotSwapDetected || hasRegistryMismatch);
   const hasPreviousObserved = Boolean(cpaRuntime?.previousObservedBinarySha256?.trim());
   const registryUnverified = Boolean(status && !status.registry.verified);
-  const registryErrorCode = status?.registry.errorCode ?? "registryUnavailable";
+  const registryErrorCode = status?.registry.errorCode ?? TEE_REGISTRY_ERROR_CODE.REGISTRY_UNAVAILABLE;
 
   const steps = [
     { icon: Code2, title: "verificationSource", description: "overviewSourceDescription" },

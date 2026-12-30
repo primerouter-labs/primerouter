@@ -33,7 +33,8 @@ impl RelayModerationResultReporter {
         &self,
         request: ModerationResultReportRequest,
     ) -> crate::domain::error::AttestedWorkerResult<()> {
-        let asynchronous = request.execution_mode == "ASYNC";
+        let asynchronous = request.execution_mode
+            == crate::domain::moderation_config::ModerationReportExecutionMode::Async.as_str();
         let policy = crate::domain::worker_runtime_policy::current()?;
         let mut delay_ms = policy.document.retry.upstream_signal_initial_delay_ms;
         loop {

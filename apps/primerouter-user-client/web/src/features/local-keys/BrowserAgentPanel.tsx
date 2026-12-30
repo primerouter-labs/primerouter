@@ -12,6 +12,7 @@ import {
 } from "../../components/ui/dialog";
 import type { ClientSession } from "../../shared/api/client";
 import type { DesktopTool } from "../../shared/api/desktop-tool-config";
+import { BROWSER_FOLDER_SLOT, DESKTOP_TOOL } from "../../shared/constants/domain";
 import type { CcSwitchApp } from "../../shared/lib/cc-switch";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import { ConfigError, KeyChanged } from "./browser-config";
@@ -41,9 +42,9 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
   const { t } = useTranslation("app");
   // Claude Desktop now grants the two app folders separately, not the old configLibrary subfolder.
   const storageKey = (slot: Slot, legacy = false) =>
-    session.userId + ":" + (legacy ? session.apiKeyId + ":" : "") + slot + (slot === "CLAUDE_DESKTOP" ? ":root" : "");
+    session.userId + ":" + (legacy ? session.apiKeyId + ":" : "") + slot + (slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? ":root" : "");
   const key = storageKey(tool);
-  const slots: Slot[] = tool === "CLAUDE_DESKTOP" ? [tool, "CLAUDE_APP"] : [tool];
+  const slots: Slot[] = tool === DESKTOP_TOOL.CLAUDE_DESKTOP ? [tool, BROWSER_FOLDER_SLOT.CLAUDE_APP] : [tool];
   const [entries, setEntries] = useState<Partial<Record<Slot, Entry>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -101,7 +102,7 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
     try {
       if (action === "unlink") await unlink(storageKey(slot));
       else if (action === "choose") {
-        const other = slot === "CLAUDE_DESKTOP" ? app : slot === "CLAUDE_APP" ? primary : undefined;
+        const other = slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? app : slot === BROWSER_FOLDER_SLOT.CLAUDE_APP ? primary : undefined;
         await chooseFolder(storageKey(slot), slot, other?.grant.handle);
       } else if ((await renew(entries[slot]!.grant.handle)) !== "granted") setError(t("webAgent.denied"));
       // The profile library owns the latest undo snapshot, including writes made since mount.
@@ -118,7 +119,7 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
   }
   function controls(disabled: boolean, onImport: ConnectionProps["onImport"], requestApp: boolean, cancel: () => void) {
     const showPicker = requestApp && !app?.allowed;
-    const visibleSlots: Slot[] = tool === "CLAUDE_DESKTOP" && primary?.allowed && app?.allowed ? slots : [tool];
+    const visibleSlots: Slot[] = tool === DESKTOP_TOOL.CLAUDE_DESKTOP && primary?.allowed && app?.allowed ? slots : [tool];
     return (
       <div className="space-y-2">
         <FolderGuide tool={tool} slots={visibleSlots} entries={entries} disabled={busy || disabled} update={update} onImport={onImport} />
@@ -134,7 +135,7 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
               <DialogDescription>{t("webAgent.authorizeHint")}</DialogDescription>
             </DialogHeader>
             <div className="px-5 pb-4">
-              <FolderGuide tool="CLAUDE_DESKTOP" slots={["CLAUDE_APP"]} entries={entries} disabled={busy}
+              <FolderGuide tool={DESKTOP_TOOL.CLAUDE_DESKTOP} slots={[BROWSER_FOLDER_SLOT.CLAUDE_APP]} entries={entries} disabled={busy}
                 update={update} onImport={onImport} />
               {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
             </div>

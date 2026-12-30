@@ -3,27 +3,42 @@ use primerouter_trust::domain_allowlist;
 
 /// Built-in public root-domain presets for official public providers.
 pub(crate) fn preset_domains_for_provider(provider_code: &str) -> &'static [&'static str] {
-    match provider_code.trim().to_ascii_lowercase().as_str() {
-        "anthropic" | "claude" => &["anthropic.com", "claude.ai", "claude.com"],
-        "openai" | "chatgpt" => &["openai.com", "chatgpt.com"],
-        "google" | "antigravity" => &["googleapis.com", "google.com"],
-        "deepseek" => &["deepseek.com"],
-        "kiro" | "kiro_cpa" => &["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
-        _ => &[],
+    let Ok(code) = primerouter_core::provider::LlmProviderCode::new(provider_code) else {
+        return &[];
+    };
+    if code.is_anthropic_family() {
+        &["anthropic.com", "claude.ai", "claude.com"]
+    } else if code.is_openai_family() {
+        &["openai.com", "chatgpt.com"]
+    } else if code.is_google() {
+        &["googleapis.com", "google.com"]
+    } else {
+        match code.as_str() {
+            "deepseek" => &["deepseek.com"],
+            "kiro" | "kiro_cpa" => &["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
+            _ => &[],
+        }
     }
 }
 
 /// Official API Key exact hosts for BYOK accounts targeting platform-defined API Key channels.
 pub(crate) fn official_api_key_exact_hosts(provider_code: &str) -> &'static [&'static str] {
-    match provider_code.trim().to_ascii_lowercase().as_str() {
-        "anthropic" | "claude" => &["api.anthropic.com"],
-        "openai" | "chatgpt" => &["api.openai.com"],
-        "google" | "antigravity" => &[
+    let Ok(code) = primerouter_core::provider::LlmProviderCode::new(provider_code) else {
+        return &[];
+    };
+    if code.is_anthropic_family() {
+        &["api.anthropic.com"]
+    } else if code.is_openai_family() {
+        &["api.openai.com"]
+    } else if code.is_google() {
+        &[
             "generativelanguage.googleapis.com",
             "aiplatform.googleapis.com",
-        ],
-        "deepseek" => &["api.deepseek.com"],
-        _ => &[],
+        ]
+    } else if code.as_str() == "deepseek" {
+        &["api.deepseek.com"]
+    } else {
+        &[]
     }
 }
 

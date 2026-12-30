@@ -2,10 +2,19 @@ use crate::domain::error::{
     AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
 };
 
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum AttestedWorkerUpstreamRouteMode {
     AttestedWorker,
     Partner,
+}
+
+impl AttestedWorkerUpstreamRouteMode {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::AttestedWorker => "attested_worker",
+            Self::Partner => "partner",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]

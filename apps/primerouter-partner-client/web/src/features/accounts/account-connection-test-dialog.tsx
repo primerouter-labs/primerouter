@@ -16,6 +16,10 @@ import { ModelIdCopy } from "../../components/ui/model-id-copy";
 import { ModelPicker } from "../../components/ui/model-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import {
+  ACCOUNT_CONNECTION_TEST_MODE,
+  CONNECTION_TEST_STREAM_STAGE,
+} from "../../constants/domain";
+import {
   accountStatusValueLabel,
   deploymentSynchronizationLabel,
   effectiveAuthStatus,
@@ -132,7 +136,7 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
     abortControllerRef.current = controller;
     setTesting(true);
     setResult(null);
-    setStreamStage("queued");
+    setStreamStage(CONNECTION_TEST_STREAM_STAGE.QUEUED);
     setStreamedText("");
     setLivePingLatencyMillis(null);
     setError(null);
@@ -151,7 +155,7 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
             }
           },
           onDelta: (event) => {
-            setStreamStage("streaming");
+            setStreamStage(CONNECTION_TEST_STREAM_STAGE.STREAMING);
             setStreamedText((current) => current + event.text);
           },
           onResult: (finalResult) => {
@@ -184,15 +188,15 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
   const failure = optionsError
     ? t("accounts:connectionTestOptionsFailedOutput", { reason: optionsError })
     : error;
-  const stageStatusLabel = streamStage === "streaming"
+  const stageStatusLabel = streamStage === CONNECTION_TEST_STREAM_STAGE.STREAMING
     ? t("accounts:connectionTestStageStreaming")
-    : streamStage === "thinking"
+    : streamStage === CONNECTION_TEST_STREAM_STAGE.THINKING
       ? t("accounts:connectionTestStageThinking")
-      : streamStage === "connected"
+      : streamStage === CONNECTION_TEST_STREAM_STAGE.CONNECTED
         ? t("accounts:connectionTestStageConnected")
-        : streamStage === "connecting"
+        : streamStage === CONNECTION_TEST_STREAM_STAGE.CONNECTING
           ? t("accounts:connectionTestStageConnecting")
-          : streamStage === "queued"
+          : streamStage === CONNECTION_TEST_STREAM_STAGE.QUEUED
             ? t("accounts:connectionTestStageQueued")
             : t("accounts:connectionTestRunning");
   const statusLabel = loading ? t("accounts:connectionTestOptionsLoading")
@@ -519,7 +523,7 @@ export function AccountConnectionTestDialog({ row, providerChannels, t, onClose,
 }
 
 function connectionTestModeLabel(mode: string, t: Translate) {
-  if (mode === "messages") return t("accounts:connectionTestModeMessages");
-  if (mode === "chat_completions") return t("accounts:connectionTestModeChatCompletions");
+  if (mode === ACCOUNT_CONNECTION_TEST_MODE.MESSAGES) return t("accounts:connectionTestModeMessages");
+  if (mode === ACCOUNT_CONNECTION_TEST_MODE.CHAT_COMPLETIONS) return t("accounts:connectionTestModeChatCompletions");
   return t("accounts:connectionTestModeResponses");
 }

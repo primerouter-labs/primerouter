@@ -1,7 +1,9 @@
-import { browserError, PartnerWebApiError } from '../../api';
+import { browserError, PartnerWebApiError } from "../../api";
 import { useRef, useState } from "react";
 import { Coins, LoaderCircle, RotateCcw, Ticket } from "lucide-react";
 import { queryAccountBenefits, queryAccountResetResult, resetAccountBenefits, type AccountBenefits, type AccountResetResult } from "../../api";
+import { ACCOUNT_BENEFITS_RESET_OUTCOME } from "../../constants/domain";
+import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../../components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../components/ui/tooltip";
@@ -35,7 +37,7 @@ export function AccountBenefitsCell({ accountId, codex, enabled, canReadResult, 
   const operationStorageKey = `primerouter:reset-confirmation:${accountId}`;
   const operation = useRef(savedConfirmation(operationStorageKey));
   const busy = loading || resetting || !enabled;
-  const unconfirmed = result?.outcome === "UNCONFIRMED";
+  const unconfirmed = result?.outcome === ACCOUNT_BENEFITS_RESET_OUTCOME.UNCONFIRMED;
   const queryLabel = t(codex ? "accounts:benefitsQuery" : "accounts:benefitsQueryResetCards");
 
   function clearOperation() {
@@ -52,7 +54,7 @@ export function AccountBenefitsCell({ accountId, codex, enabled, canReadResult, 
       if (!next) { setError(t("accounts:benefitsResultPending")); return; }
       setResult(next);
       if (next.benefits) setData(next.benefits);
-      if (next.outcome !== "UNCONFIRMED") {
+      if (next.outcome !== ACCOUNT_BENEFITS_RESET_OUTCOME.UNCONFIRMED) {
         clearOperation();
       }
     } catch (cause) { setError(`${t("accounts:benefitsCheckResult")} · ${displayApiErrorMessage(cause)}`); }
@@ -78,16 +80,16 @@ export function AccountBenefitsCell({ accountId, codex, enabled, canReadResult, 
     const nextOperation = operation.current ?? { id: crypto.randomUUID(), startedAt: Date.now() };
     try {
       try { localStorage.setItem(operationStorageKey, JSON.stringify(nextOperation)); }
-      catch { throw browserError("PARTNER_WEB_CONFIRMATION_STORAGE_UNAVAILABLE"); }
+      catch { throw browserError(PartnerWebErrorCode.PARTNER_WEB_CONFIRMATION_STORAGE_UNAVAILABLE); }
       operation.current = nextOperation;
       dispatched = true;
       const next = await resetAccountBenefits(accountId, nextOperation.id);
       setResult(next); if (next.benefits) setData(next.benefits);
       setConfirm(false);
-      if (next.outcome !== "UNCONFIRMED") {
+      if (next.outcome !== ACCOUNT_BENEFITS_RESET_OUTCOME.UNCONFIRMED) {
         clearOperation();
       }
-      if (next.outcome === "RESET" || next.outcome === "ALREADY_USED") onUpdated();
+      if (next.outcome === ACCOUNT_BENEFITS_RESET_OUTCOME.RESET || next.outcome === ACCOUNT_BENEFITS_RESET_OUTCOME.ALREADY_USED) onUpdated();
     } catch (cause) {
       if (!dispatched || isDefinitiveResetRejection(cause)) {
         clearOperation();
@@ -101,7 +103,7 @@ export function AccountBenefitsCell({ accountId, codex, enabled, canReadResult, 
   const balance = data?.credits?.balance;
   const points = data?.credits?.unlimited ? t("accounts:benefitsUnlimited")
     : balance != null && Number.isFinite(Number(balance)) ? formatLocaleNumber(Number(balance)) : "-";
-  const outcomes = ["RESET", "ALREADY_USED", "NOT_LIMITED", "COOLDOWN", "INELIGIBLE", "NOT_AVAILABLE", "UNCONFIRMED"];
+  const outcomes: readonly string[] = Object.values(ACCOUNT_BENEFITS_RESET_OUTCOME);
   return <div className="mt-1.5 min-w-0 space-y-1 text-xs">
     <TooltipProvider delayDuration={200}>
       <div className="flex flex-wrap items-center gap-1">
@@ -137,9 +139,9 @@ export function AccountBenefitsCell({ accountId, codex, enabled, canReadResult, 
     </div>)}
     {data?.cooldownUntil ? <div className="text-muted-foreground">{t("accounts:benefitsCooldownUntil", { time: formatTime(data.cooldownUntil) })}</div> : null}
     {data?.queryIncomplete ? <div className="text-amber-600">{t("accounts:benefitsQueryIncomplete")}</div> : null}
-    {result ? <div role="status" className={result.outcome === "RESET" ? "text-emerald-600" : "text-muted-foreground"}>
-      {t(`accounts:benefitsOutcome${outcomes.includes(result.outcome) ? result.outcome : "UNCONFIRMED"}`)}
-      {result.outcome === "RESET" && !result.quotaRefreshed ? <div>{t("accounts:benefitsQuotaRefreshPending")}</div> : null}
+    {result ? <div role="status" className={result.outcome === ACCOUNT_BENEFITS_RESET_OUTCOME.RESET ? "text-emerald-600" : "text-muted-foreground"}>
+      {t(`accounts:benefitsOutcome${outcomes.includes(result.outcome) ? result.outcome : ACCOUNT_BENEFITS_RESET_OUTCOME.UNCONFIRMED}`)}
+      {result.outcome === ACCOUNT_BENEFITS_RESET_OUTCOME.RESET && !result.quotaRefreshed ? <div>{t("accounts:benefitsQuotaRefreshPending")}</div> : null}
     </div> : null}
     {error ? <div role="alert" className="max-w-64 whitespace-normal break-words text-destructive">{error}</div> : null}
     <Dialog open={confirm} onOpenChange={(open) => !resetting && setConfirm(open)}>

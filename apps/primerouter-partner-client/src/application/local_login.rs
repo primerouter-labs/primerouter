@@ -3,8 +3,8 @@ use crate::{
     domain::{
         error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult},
         local_login::{
-            LocalLoginBinding, LocalLoginProvider, LocalLoginReadError, LocalLoginReadMode,
-            LocalLoginView,
+            LocalLoginBinding, LocalLoginBindingStatus, LocalLoginProvider, LocalLoginReadError,
+            LocalLoginReadMode, LocalLoginView, LocalLoginViewStatus,
         },
         oauth_account::CredentialImportRecovery,
         partner_context::PartnerClientContext,
@@ -133,11 +133,10 @@ impl LocalLoginUseCases {
                         .unwrap_or(0)
                         <= self.accounts.clock.now_unix()
                     {
-                        "expired"
+                        LocalLoginViewStatus::Expired
                     } else {
-                        "available"
-                    }
-                    .into(),
+                        LocalLoginViewStatus::Available
+                    },
                     binding,
                     renewal,
                 }
@@ -154,12 +153,12 @@ impl LocalLoginUseCases {
                 let (status, identity) = match (provider, error) {
                     (LocalLoginProvider::Antigravity, LocalLoginReadError::Missing) => {
                         match self.reader.antigravity_login_record() {
-                            Ok(Some(name)) => ("loginDetected", Some(name)),
-                            Ok(None) => (error.status(), None),
-                            Err(error) => (error.status(), None),
+                            Ok(Some(name)) => (LocalLoginViewStatus::LoginDetected, Some(name)),
+                            Ok(None) => (LocalLoginViewStatus::from_read_error(error), None),
+                            Err(error) => (LocalLoginViewStatus::from_read_error(error), None),
                         }
                     }
-                    _ => (error.status(), None),
+                    _ => (LocalLoginViewStatus::from_read_error(error), None),
                 };
                 LocalLoginView {
                     provider,
@@ -168,7 +167,7 @@ impl LocalLoginUseCases {
                     label: None,
                     email: None,
                     expires_at: None,
-                    status: status.into(),
+                    status,
                     binding,
                     renewal,
                 }
@@ -255,7 +254,7 @@ impl LocalLoginUseCases {
         {
             other.enabled = false;
             other.upload_pending = false;
-            other.status = "paused".into();
+            other.status = LocalLoginBindingStatus::Paused;
             other.last_checked_at = self.accounts.clock.now_unix();
             self.repository.save(&context.user_id, &other)?;
         }
@@ -264,7 +263,11 @@ impl LocalLoginUseCases {
             .find(|b| b.provider == provider)
         {
             if previous.account_key != key {
-                self.pause_local(context, &mut previous, "accountChanged")?;
+                self.pause_local(
+                    context,
+                    &mut previous,
+                    LocalLoginBindingStatus::AccountChanged,
+                )?;
                 self.repository.save(&context.user_id, &previous)?;
             } else {
                 previous_email = previous.email.clone();
@@ -282,7 +285,7 @@ impl LocalLoginUseCases {
             identity,
             account_key: saved.account_key,
             enabled: true,
-            status: "pending".into(),
+            status: LocalLoginBindingStatus::Pending,
             last_checked_at: self.accounts.clock.now_unix(),
             upload_pending: true,
             pending_stops,
@@ -315,7 +318,7 @@ impl LocalLoginUseCases {
             .into_iter()
             .find(|b| b.provider == provider)
         {
-            self.pause_local(context, &mut binding, "paused")?;
+            self.pause_local(context, &mut binding, LocalLoginBindingStatus::Paused)?;
             self.repository.save(&context.user_id, &binding)?;
             crate::application::events::publish_account_command_event(
                 &context.user_id,
@@ -371,7 +374,7 @@ impl LocalLoginUseCases {
         let store = self.accounts.local_accounts.load(context)?;
         let Some(current) = store.account(&binding.account_key)? else {
             binding.enabled = false;
-            binding.status = "paused".into();
+            binding.status = LocalLoginBindingStatus::Paused;
             return Ok(false);
         };
         drop(store);
@@ -380,7 +383,7 @@ impl LocalLoginUseCases {
                 != primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient
         {
             binding.enabled = false;
-            binding.status = "paused".into();
+            binding.status = LocalLoginBindingStatus::Paused;
             return Ok(false);
         }
         let snapshot = match self
@@ -389,7 +392,7 @@ impl LocalLoginUseCases {
         {
             Ok(snapshot) => snapshot,
             Err(error) => {
-                let status = error.status();
+                let status = LocalLoginBindingStatus::from_read_error(error);
                 let permanent = matches!(
                     error,
                     LocalLoginReadError::NonOfficialProvider
@@ -421,7 +424,7 @@ impl LocalLoginUseCases {
                                 || stop.token_revision != current.token_revision
                         });
                     }
-                    binding.status = status.into();
+                    binding.status = status;
                 }
                 return Ok(!permanent
                     && !repeated
@@ -430,7 +433,7 @@ impl LocalLoginUseCases {
             }
         };
         if !snapshot.matches_source(&binding.source_id) || snapshot.identity != binding.identity {
-            self.pause_local(context, binding, "accountChanged")?;
+            self.pause_local(context, binding, LocalLoginBindingStatus::AccountChanged)?;
             return Ok(false);
         }
         binding.source_id = snapshot.source_id;
@@ -450,7 +453,7 @@ impl LocalLoginUseCases {
             <= binding.last_checked_at
         {
             binding.upload_pending = false;
-            binding.status = "expired".into();
+            binding.status = LocalLoginBindingStatus::Expired;
             return Ok(false);
         }
         if current.credential.access_token != snapshot.credential.access_token
@@ -483,18 +486,10 @@ impl LocalLoginUseCases {
                 self.accounts.clock.now_unix(),
             )?;
             binding.upload_pending = true;
-            binding.status = "pending".into();
-        } else if matches!(
-            binding.status.as_str(),
-            "missing"
-                | "tokenMissing"
-                | "invalid"
-                | "unavailable"
-                | "expired"
-                | "authorizationRequired"
-        ) {
+            binding.status = LocalLoginBindingStatus::Pending;
+        } else if binding.status.is_transient_recovery_eligible() {
             binding.upload_pending = !current.deployment_accepted;
-            binding.status = "pending".into();
+            binding.status = LocalLoginBindingStatus::Pending;
         }
         Ok(false)
     }
@@ -503,11 +498,11 @@ impl LocalLoginUseCases {
         &self,
         _context: &PartnerClientContext,
         binding: &mut LocalLoginBinding,
-        status: &str,
+        status: LocalLoginBindingStatus,
     ) -> PartnerClientResult<()> {
         binding.enabled = false;
         binding.upload_pending = false;
-        binding.status = status.into();
+        binding.status = status;
         Ok(())
     }
 
@@ -524,7 +519,7 @@ impl LocalLoginUseCases {
                 || binding.upload_pending
                 || (binding.enabled
                     && (observe_custody
-                        || (binding.status == "pending"
+                        || (binding.status == LocalLoginBindingStatus::Pending
                             && store
                                 .account(&binding.account_key)?
                                 .is_some_and(|account| account.deployment_accepted))));
@@ -673,12 +668,12 @@ impl LocalLoginUseCases {
                 && binding.enabled
                 && !taken_over
                 && !confirmed
-                && binding.status == "pending"
+                && binding.status == LocalLoginBindingStatus::Pending
                 && current.access_token_expires_at_unix > self.accounts.clock.now_unix()
             {
                 match active_provision.map(|command| command.phase) {
                     Some(crate::domain::account_command::AccountCommandPhase::Terminal) => {
-                        binding.status = "uploadFailed".into();
+                        binding.status = LocalLoginBindingStatus::UploadFailed;
                     }
                     Some(_) => {}
                     None => {
@@ -691,7 +686,10 @@ impl LocalLoginUseCases {
                 && should_enqueue
                 && !taken_over
                 && !confirmed
-                && matches!(binding.status.as_str(), "pending" | "uploadFailed")
+                && matches!(
+                    binding.status,
+                    LocalLoginBindingStatus::Pending | LocalLoginBindingStatus::UploadFailed
+                )
             {
                 // The same lifecycle lock covers deletion's pause/detach transaction.
                 // An old inventory observation cannot reactivate a paused or replaced account.
@@ -709,7 +707,8 @@ impl LocalLoginUseCases {
                                 && latest.source_id == binding.source_id
                                 && latest.identity == binding.identity
                                 && latest.enabled
-                                && (latest.upload_pending || latest.status == "pending")
+                                && (latest.upload_pending
+                                    || latest.status == LocalLoginBindingStatus::Pending)
                         });
                 let unchanged = self
                     .accounts
@@ -755,11 +754,12 @@ impl LocalLoginUseCases {
                 if let Err(error) = result {
                     if error.status() == PartnerClientApiStatus::LocalLoginExpired {
                         binding.upload_pending = false;
-                        binding.status = "expired".into();
+                        binding.status = LocalLoginBindingStatus::Expired;
                     } else {
-                        binding.status = LocalLoginReadError::from_client_error(&error)
-                            .map_or("uploadFailed", |error| error.status())
-                            .into();
+                        binding.status = LocalLoginReadError::from_client_error(&error).map_or(
+                            LocalLoginBindingStatus::UploadFailed,
+                            LocalLoginBindingStatus::from_read_error,
+                        );
                     }
                 } else {
                     binding.upload_pending = false;
@@ -781,7 +781,7 @@ impl LocalLoginUseCases {
                 })
                 && latest.enabled
             {
-                let previous_status = latest.status.clone();
+                let previous_status = latest.status;
                 let previous_enabled = latest.enabled;
                 let previous_email = latest.email.clone();
                 if let Some(email) = remote_email {
@@ -800,16 +800,11 @@ impl LocalLoginUseCases {
                 if taken_over {
                     latest.enabled = false;
                     latest.upload_pending = false;
-                    latest.status = "takenOver".into();
-                } else if unchanged
-                    && matches!(
-                        latest.status.as_str(),
-                        "pending" | "synced" | "uploadFailed"
-                    )
-                {
+                    latest.status = LocalLoginBindingStatus::TakenOver;
+                } else if unchanged && latest.status.is_reconcilable() {
                     if current.access_token_expires_at_unix <= self.accounts.clock.now_unix() {
                         latest.upload_pending = false;
-                        latest.status = "expired".into();
+                        latest.status = LocalLoginBindingStatus::Expired;
                     } else {
                         latest.upload_pending = if confirmed {
                             false
@@ -817,9 +812,9 @@ impl LocalLoginUseCases {
                             binding.upload_pending
                         };
                         latest.status = if confirmed {
-                            "synced".into()
+                            LocalLoginBindingStatus::Synced
                         } else {
-                            binding.status.clone()
+                            binding.status
                         };
                     }
                 }

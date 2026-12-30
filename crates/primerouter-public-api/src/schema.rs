@@ -1,3 +1,4 @@
+use primerouter_compat_contract::operation;
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -17,25 +18,25 @@ struct ContractDocument {
 
 pub const MAX_PUBLIC_CONTRACT_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const SUPPORTED_OPERATIONS: &[&str] = &[
-    "openai.responses",
-    "openai.responses_compact",
-    "openai.responses_input_tokens",
-    "openai.alpha_search",
-    "openai.chat_completions",
-    "openai.completions",
-    "openai.images_generations",
-    "openai.images_edits",
-    "openai.audio_speech",
-    "openai.audio_transcriptions",
-    "openai.audio_translations",
-    "openai.files",
-    "claude.messages",
-    "claude.count_tokens",
-    "openai.responses.websocket",
-    "google.generate_content",
-    "google.stream_generate_content",
-    "google.interactions",
-    "google.models",
+    operation::OPENAI_RESPONSES,
+    operation::OPENAI_RESPONSES_COMPACT,
+    operation::OPENAI_RESPONSES_INPUT_TOKENS,
+    operation::OPENAI_ALPHA_SEARCH,
+    operation::OPENAI_CHAT_COMPLETIONS,
+    operation::OPENAI_COMPLETIONS,
+    operation::OPENAI_IMAGES_GENERATIONS,
+    operation::OPENAI_IMAGES_EDITS,
+    operation::OPENAI_AUDIO_SPEECH,
+    operation::OPENAI_AUDIO_TRANSCRIPTIONS,
+    operation::OPENAI_AUDIO_TRANSLATIONS,
+    operation::OPENAI_FILES,
+    operation::CLAUDE_MESSAGES,
+    operation::CLAUDE_COUNT_TOKENS,
+    operation::OPENAI_RESPONSES_WEBSOCKET,
+    operation::GOOGLE_GENERATE_CONTENT,
+    operation::GOOGLE_STREAM_GENERATE_CONTENT,
+    operation::GOOGLE_INTERACTIONS,
+    operation::GOOGLE_MODELS,
 ];
 
 #[derive(Debug)]

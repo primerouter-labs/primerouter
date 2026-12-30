@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Check, Copy, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { UsageChargeBreakdown, UsageDetail, UsageReceipt, UsageReceiptUpstream, UsageRecord } from "../../shared/api/types";
+import { EXECUTED_OPERATION, SERVICE_TIER } from "../../shared/constants/domain";
+import { ApiErrorCode } from "../../shared/constants/error-codes";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
@@ -105,7 +107,10 @@ export function UsageRouteDetails({ detail, record }: { detail: UsageDetail | nu
         <Table className="min-w-[750px] text-xs">
           <TableHeader><TableRow><TableHead>{t("attempts")}</TableHead><TableHead>{t("statusLabel")}</TableHead><TableHead>{t("routeEvidence.platformError")}</TableHead><TableHead>{t("routeEvidence.upstreamError")}</TableHead><TableHead>{t("routeEvidence.transmission")}</TableHead><TableHead>{t("created")}</TableHead></TableRow></TableHeader>
           <TableBody>{attempts.map(attempt => {
-            const preUpstream = ["ATTESTED_WORKER_PROTOCOL_SCHEMA_REQUEST_JSON_INVALID", "ATTESTED_WORKER_PROTOCOL_SCHEMA_REQUIRED_FIELD_MISSING"].includes(attempt.errorCode ?? "");
+            const preUpstream = ([
+              ApiErrorCode.ATTESTED_WORKER_PROTOCOL_SCHEMA_REQUEST_JSON_INVALID,
+              ApiErrorCode.ATTESTED_WORKER_PROTOCOL_SCHEMA_REQUIRED_FIELD_MISSING,
+            ] as readonly string[]).includes(attempt.errorCode ?? "");
             const transmission = preUpstream ? t("routeEvidence.notRequested") : attempt.upstreamStatusCode ? `HTTP ${attempt.upstreamStatusCode}` : t(attempt.upstreamErrorCode || attempt.upstreamBody != null ? "routeEvidence.recorded" : "routeEvidence.notRecorded");
             return <TableRow key={attempt.routeAttemptId}>
               <TableCell><div className="font-medium">#{attempt.attemptNo}</div><div className="mt-1 font-mono text-muted-foreground">{attempt.endpointType}</div></TableCell>
@@ -170,12 +175,12 @@ export function UsageReceiptDetails({ receipt, record, plaintextVisible }: { rec
     cpaBinarySha256 = signed?.payload?.cpaBinarySha256;
   } catch { /* Old receipts may have no outbound evidence. */ }
   const billedTier = record.billedServiceTier?.trim() || record.chargeBreakdown?.serviceTier?.trim() || null;
-  const claude = operation === "claude.messages";
+  const claude = operation === EXECUTED_OPERATION.CLAUDE_MESSAGES;
   const upstreamEchoTier = (claude ? observed?.speed : receipt.serviceTier ?? record.actualServiceTier)?.trim() || null;
   const isCodexEchoMismatch = Boolean(
     !claude && billedTier &&
-    (billedTier === "fast" || billedTier === "ultrafast") &&
-    (!upstreamEchoTier || ["default", "auto", "standard"].includes(upstreamEchoTier.toLowerCase())),
+    (billedTier === SERVICE_TIER.FAST || billedTier === SERVICE_TIER.ULTRAFAST) &&
+    (!upstreamEchoTier || ([SERVICE_TIER.DEFAULT, SERVICE_TIER.AUTO, SERVICE_TIER.STANDARD] as readonly string[]).includes(upstreamEchoTier.toLowerCase())),
   );
   return <div className="grid gap-5" data-receipt-details>
     <UsageSection title={t("localReceipt")}>

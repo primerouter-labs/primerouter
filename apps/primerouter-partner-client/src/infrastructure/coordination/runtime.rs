@@ -1075,13 +1075,10 @@ fn reconcile_account(
         .lock()
         .map_err(|error| account_store_write_error(io::Error::other(error.to_string())))?;
     if local.refresh_owner == primerouter_trust::PartnerCredentialRefreshOwner::OfficialClient
-        && local.local_login.as_ref().is_none_or(|source| {
-            !source.enabled
-                || !matches!(
-                    source.status.as_str(),
-                    "pending" | "synced" | "uploadFailed"
-                )
-        })
+        && local
+            .local_login
+            .as_ref()
+            .is_none_or(|source| !source.enabled || !source.status.is_reconcilable())
     {
         return Ok(ReconciliationState::Settled);
     }
@@ -2333,7 +2330,7 @@ fn pause_local_login_account_changed(database: &PartnerDatabase, user_id: &str, 
         }
         binding.enabled = false;
         binding.upload_pending = false;
-        binding.status = "accountChanged".into();
+        binding.status = crate::domain::local_login::LocalLoginBindingStatus::AccountChanged;
         let _ = database.save(user_id, &binding);
     }
 }

@@ -32,6 +32,51 @@ fn zeroize_json_value(value: &mut serde_json::Value) {
 pub(crate) const CPA_CHANNEL_KIRO: &str = "kiro_cpa";
 pub(crate) const CPA_UDS_URL_PREFIX: &str = "unix://cpa-sidecar/";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(crate) enum CpaTerminalState {
+    UpstreamStreamError,
+    UpstreamError,
+    TransportError,
+    InternalError,
+    Completed,
+    StreamCompleted,
+}
+
+impl CpaTerminalState {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::UpstreamStreamError => "upstream_stream_error",
+            Self::UpstreamError => "upstream_error",
+            Self::TransportError => "transport_error",
+            Self::InternalError => "internal_error",
+            Self::Completed => "cpa_completed",
+            Self::StreamCompleted => "cpa_stream_completed",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "upstream_stream_error" => Some(Self::UpstreamStreamError),
+            "upstream_error" => Some(Self::UpstreamError),
+            "transport_error" => Some(Self::TransportError),
+            "internal_error" => Some(Self::InternalError),
+            "cpa_completed" => Some(Self::Completed),
+            "cpa_stream_completed" => Some(Self::StreamCompleted),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn is_failure(self) -> bool {
+        matches!(
+            self,
+            Self::UpstreamStreamError
+                | Self::UpstreamError
+                | Self::TransportError
+                | Self::InternalError
+        )
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct CpaAttestationMetadata {
     pub(crate) release_id: String,

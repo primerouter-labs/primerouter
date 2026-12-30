@@ -9,13 +9,14 @@ fn serving_mode_for_api_key(
     provider: &str,
     operation: AttestedWorkerProviderEndpoint,
 ) -> ServingMode {
-    match (provider, operation) {
+    use primerouter_compat_contract::ProviderId;
+    match (super::endpoints::provider_id_for_code(provider).ok(), operation) {
         (
-            "openai",
+            Some(ProviderId::OpenAi),
             AttestedWorkerProviderEndpoint::OpenAiResponses
             | AttestedWorkerProviderEndpoint::OpenAiChatCompletions,
         ) => ServingMode::OpenAiApi,
-        ("anthropic" | "claude", AttestedWorkerProviderEndpoint::ClaudeMessages) => {
+        (Some(ProviderId::Anthropic), AttestedWorkerProviderEndpoint::ClaudeMessages) => {
             ServingMode::ClaudeApi
         }
         _ => ServingMode::Compatible,
@@ -23,12 +24,18 @@ fn serving_mode_for_api_key(
 }
 
 pub(crate) fn serving_mode_for_channel(provider: &str, channel: &str) -> ServingMode {
-    match (provider, channel) {
-        ("openai", "api_key" | "openai_api_key") => ServingMode::OpenAiApi,
-        ("openai", "codex") => ServingMode::CodexOauth,
-        ("anthropic" | "claude", "api_key" | "claude_api_key") => ServingMode::ClaudeApi,
-        ("anthropic" | "claude", "claude_oauth") => ServingMode::ClaudeOauth,
-        ("antigravity" | "google", "antigravity_oauth") => ServingMode::AntigravityOauth,
+    use primerouter_compat_contract::{ChannelKind, ProviderId};
+    match (
+        super::endpoints::provider_id_for_code(provider).ok(),
+        super::endpoints::channel_kind_for_code(channel).ok(),
+    ) {
+        (Some(ProviderId::OpenAi), Some(ChannelKind::ApiKey)) => ServingMode::OpenAiApi,
+        (Some(ProviderId::OpenAi), Some(ChannelKind::Codex)) => ServingMode::CodexOauth,
+        (Some(ProviderId::Anthropic), Some(ChannelKind::ApiKey)) => ServingMode::ClaudeApi,
+        (Some(ProviderId::Anthropic), Some(ChannelKind::ClaudeOauth)) => ServingMode::ClaudeOauth,
+        (Some(ProviderId::Antigravity | ProviderId::Google), Some(ChannelKind::AntigravityOauth)) => {
+            ServingMode::AntigravityOauth
+        }
         _ => ServingMode::Compatible,
     }
 }

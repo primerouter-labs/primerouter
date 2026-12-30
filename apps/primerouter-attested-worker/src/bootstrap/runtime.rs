@@ -108,11 +108,11 @@ fn run_on_runtime(start: impl Future<Output = AttestedWorkerResult<()>>) -> anyh
     let mut startup = crate::application::observation::Activity::new("runtime.tokio");
     let runtime = match build_tokio_runtime() {
         Ok(runtime) => {
-            startup.finish("success");
+            startup.finish(primerouter_core::observation::ObservationOutcome::Success);
             runtime
         }
         Err(error) => {
-            startup.finish("error");
+            startup.finish(primerouter_core::observation::ObservationOutcome::Error);
             startup.span().in_scope(|| tracing::error!(name: "worker.observation", target: crate::application::observation::TARGET,
                 observation = "runtime_failure", stage = "runtime.tokio", io_kind = format!("{:?}", error.kind())));
             return Err(error.into());

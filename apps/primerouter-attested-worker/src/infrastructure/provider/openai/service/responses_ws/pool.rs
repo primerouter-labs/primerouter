@@ -222,7 +222,7 @@ impl OpenAiResponsesWsPool {
             .await
         {
             Ok(mut lease) => {
-                acquiring.finish("success");
+                acquiring.finish(primerouter_core::observation::ObservationOutcome::Success);
                 if let Some(conn) = lease
                     .conn
                     .as_ref()
@@ -234,16 +234,19 @@ impl OpenAiResponsesWsPool {
                 Ok(lease)
             }
             Err(error) => {
-                acquiring.finish("error");
+                acquiring.finish(primerouter_core::observation::ObservationOutcome::Error);
                 if error.status.is_some() {
                     network.finish(
                         primerouter_core::relay::NetworkTransportOutcome::Neutral,
                         true,
-                        "HEADERS",
+                        crate::infrastructure::network_route::NetworkAttemptPhase::Headers,
                         None,
                     );
                 } else if let Some(source) = error.source_error.as_deref() {
-                    network.failure("CONNECT", source);
+                    network.failure(
+                        crate::infrastructure::network_route::NetworkAttemptPhase::Connect,
+                        source,
+                    );
                 }
                 network.flush().await;
                 Err(error)

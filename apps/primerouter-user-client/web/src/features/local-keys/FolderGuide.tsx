@@ -3,22 +3,27 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/ui/button";
 import type { DesktopTool } from "../../shared/api/desktop-tool-config";
+import { BROWSER_FOLDER_SLOT, CC_SWITCH_APP, DESKTOP_TOOL, type BrowserFolderSlot } from "../../shared/constants/domain";
 import type { CcSwitchApp } from "../../shared/lib/cc-switch";
 import { directorySupport, type Grant } from "./browser-files";
 
-export type Slot = DesktopTool | "CLAUDE_APP";
+export type Slot = BrowserFolderSlot;
 export type Entry = { grant: Grant; allowed: boolean };
 export type FolderAction = "choose" | "renew" | "unlink";
-const tools = { CODEX: "Codex", CLAUDE: "Claude Code", CLAUDE_DESKTOP: "Claude Desktop" };
+const tools: Record<DesktopTool, string> = {
+  [DESKTOP_TOOL.CODEX]: "Codex",
+  [DESKTOP_TOOL.CLAUDE]: "Claude Code",
+  [DESKTOP_TOOL.CLAUDE_DESKTOP]: "Claude Desktop",
+};
 const platform = (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform || navigator.platform;
 const os = /Win/i.test(platform) ? "windows" : /Mac/i.test(platform) ? "mac" : /Linux/i.test(platform) ? "linux" : "other";
 
 function defaultPath(slot: Slot) {
-  if (slot === "CODEX" || slot === "CLAUDE") {
-    const folder = slot === "CODEX" ? ".codex" : ".claude";
+  if (slot === BROWSER_FOLDER_SLOT.CODEX || slot === BROWSER_FOLDER_SLOT.CLAUDE) {
+    const folder = slot === BROWSER_FOLDER_SLOT.CODEX ? ".codex" : ".claude";
     return os === "windows" ? `%USERPROFILE%\\${folder}` : `~/${folder}`;
   }
-  const folder = slot === "CLAUDE_DESKTOP" ? "Claude-3p" : "Claude";
+  const folder = slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? "Claude-3p" : "Claude";
   if (os === "windows") return `%LOCALAPPDATA%\\${folder}`;
   if (os === "mac") return `~/Library/Application Support/${folder}`;
   return os === "linux" ? `~/.config/${folder}` : folder;
@@ -26,8 +31,8 @@ function defaultPath(slot: Slot) {
 
 export function ImportSwitch({ tool, onImport }: { tool: DesktopTool; onImport: (app: CcSwitchApp) => void }) {
   const { t } = useTranslation("app");
-  if (tool === "CLAUDE_DESKTOP") return null;
-  return <Button size="sm" variant="outline" onClick={() => onImport(tool === "CODEX" ? "codex" : "claude")}>
+  if (tool === DESKTOP_TOOL.CLAUDE_DESKTOP) return null;
+  return <Button size="sm" variant="outline" onClick={() => onImport(tool === DESKTOP_TOOL.CODEX ? CC_SWITCH_APP.CODEX : CC_SWITCH_APP.CLAUDE)}>
     <Upload />{t("localKeys.importCcSwitch")}
   </Button>;
 }
@@ -41,7 +46,7 @@ export function FolderGuide({ tool, slots, entries, disabled, update, onImport }
   onImport: (app: CcSwitchApp) => void;
 }) {
   const { t } = useTranslation("app");
-  const claudeDesktop = tool === "CLAUDE_DESKTOP";
+  const claudeDesktop = tool === DESKTOP_TOOL.CLAUDE_DESKTOP;
   const ready = slots.every(slot => entries[slot]?.allowed);
   const supported = directorySupport === "supported";
   const needsFolder = slots.some(slot => !entries[slot]);
@@ -57,7 +62,7 @@ export function FolderGuide({ tool, slots, entries, disabled, update, onImport }
     const entry = entries[slot];
     const path = defaultPath(slot);
     const renew = entry && !entry.allowed;
-    const label = slot === "CLAUDE_DESKTOP" ? t("webAgent.thirdParty") : slot === "CLAUDE_APP" ? t("webAgent.official") : t("webAgent.folder");
+    const label = slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? t("webAgent.thirdParty") : slot === BROWSER_FOLDER_SLOT.CLAUDE_APP ? t("webAgent.official") : t("webAgent.folder");
     return <div key={slot} className="grid grid-cols-1 items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -71,7 +76,7 @@ export function FolderGuide({ tool, slots, entries, disabled, update, onImport }
           <Button size="icon" variant="ghost" className="size-7 shrink-0" title={t("webAgent.copyPath")}
             aria-label={t("webAgent.copyPath") + " " + path} onClick={() => void copy(path)}><Copy /></Button>
         </div>}
-        {slot === "CLAUDE_DESKTOP" && !ready && <p className="text-xs text-muted-foreground">{t("webAgent.thirdPartyHint")}</p>}
+        {slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP && !ready && <p className="text-xs text-muted-foreground">{t("webAgent.thirdPartyHint")}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:max-w-60 sm:justify-end">
         {entry && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => void update(slot, "unlink")}>{t("webAgent.unlink")}</Button>}
@@ -84,9 +89,9 @@ export function FolderGuide({ tool, slots, entries, disabled, update, onImport }
     </div>;
   }
   if (ready) return <div className="divide-y border-b">{slots.map(folder)}</div>;
-  if (slots[0] === "CLAUDE_APP") {
+  if (slots[0] === BROWSER_FOLDER_SLOT.CLAUDE_APP) {
     return <>
-      <div className="rounded-lg border bg-background px-3">{folder("CLAUDE_APP")}</div>
+      <div className="rounded-lg border bg-background px-3">{folder(BROWSER_FOLDER_SLOT.CLAUDE_APP)}</div>
       {needsFolder && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("webAgent.openPath." + os)}</p>}
     </>;
   }

@@ -1,5 +1,5 @@
 import type { ClientLocalKeyImageSpecOption, ClientRouteInformation, LocalKeyRouteScope, ModelEffortVariant, PriceSummary } from "../../shared/api/types";
-import { ROUTE_SCOPE_TYPE, ROUTE_SELECTION_MODE } from "../../shared/constants/domain";
+import { REASONING_EFFORT_LEVEL, ROUTE_SCOPE_TYPE, ROUTE_SELECTION_MODE, type RouteSelectionMode } from "../../shared/constants/domain";
 import { normalizeDomainList, presetDomainsForProvider } from "../../shared/lib/outbound-domains";
 
 export type Ratio = string | number | null;
@@ -8,7 +8,16 @@ export type Model = {
   effortVariant?: ModelEffortVariant | null;
 };
 
-const EFFORT_ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
+const EFFORT_ORDER = [
+  REASONING_EFFORT_LEVEL.NONE,
+  REASONING_EFFORT_LEVEL.MINIMAL,
+  REASONING_EFFORT_LEVEL.LOW,
+  REASONING_EFFORT_LEVEL.MEDIUM,
+  REASONING_EFFORT_LEVEL.HIGH,
+  REASONING_EFFORT_LEVEL.XHIGH,
+  REASONING_EFFORT_LEVEL.MAX,
+  REASONING_EFFORT_LEVEL.ULTRA,
+] as const;
 
 export function effortSortRank(effort: string) {
   const index = EFFORT_ORDER.indexOf(effort.trim().toLowerCase() as (typeof EFFORT_ORDER)[number]);
@@ -17,13 +26,13 @@ export function effortSortRank(effort: string) {
 
 export function effortDisplayLabel(effort: string) {
   switch (effort.trim().toLowerCase()) {
-    case "low": return "Low";
-    case "medium": return "Medium";
-    case "high": return "High";
-    case "xhigh": return "XHigh";
-    case "minimal": return "Minimal";
-    case "max": return "Max";
-    case "ultra": return "Ultra";
+    case REASONING_EFFORT_LEVEL.LOW: return "Low";
+    case REASONING_EFFORT_LEVEL.MEDIUM: return "Medium";
+    case REASONING_EFFORT_LEVEL.HIGH: return "High";
+    case REASONING_EFFORT_LEVEL.XHIGH: return "XHigh";
+    case REASONING_EFFORT_LEVEL.MINIMAL: return "Minimal";
+    case REASONING_EFFORT_LEVEL.MAX: return "Max";
+    case REASONING_EFFORT_LEVEL.ULTRA: return "Ultra";
     default: {
       const trimmed = effort.trim();
       return trimmed ? `${trimmed[0].toUpperCase()}${trimmed.slice(1)}` : "";
@@ -179,7 +188,7 @@ export type ImageSpec = {
   id: string; modelId: string; model: string; displayName: string; size: string;
   platformPrices: Pick<ClientLocalKeyImageSpecOption, "size" | "unitPriceUsd" | "inputTextUnitPriceUsd" | "inputImageUnitPriceUsd" | "cacheReadTextUnitPriceUsd" | "cacheReadImageUnitPriceUsd">[];
 };
-export type Mode = "SMART" | "ORDERED";
+export type Mode = RouteSelectionMode;
 export type PlatformPolicy = {
   updatedAt?: number | string;
   spendLimitUsd?: Ratio;
@@ -244,7 +253,7 @@ export function routesFor(data: EditorData): Route[] {
     const plans = channel.plans.length ? channel.plans : [undefined];
     return plans.map(plan => {
       const scope: LocalKeyRouteScope = {
-        scopeType: plan ? "PLAN" : "CHANNEL", providerCode: provider.providerCode, channelCode: channel.channelCode,
+        scopeType: plan ? ROUTE_SCOPE_TYPE.PLAN : ROUTE_SCOPE_TYPE.CHANNEL, providerCode: provider.providerCode, channelCode: channel.channelCode,
         planCode: plan?.planCode, allModelsAllowed: true, models: [],
       };
       const matches = (entry: { channelId: string; planId: string | null }) =>

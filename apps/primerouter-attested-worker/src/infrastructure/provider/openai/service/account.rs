@@ -19,7 +19,7 @@ use primerouter_trust::{PartnerCredentialAuthMode, PartnerCredentialPayload};
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 
-const OPENAI_PROVIDER: &str = "openai";
+const OPENAI_PROVIDER: &str = primerouter_compat_contract::ProviderId::OpenAi.as_str();
 const OPENAI_AUTH_CLAIM: &str = "https://api.openai.com/auth";
 const OPENAI_PROFILE_CLAIM: &str = "https://api.openai.com/profile";
 
@@ -421,7 +421,7 @@ fn classify_profile_probe_failure(
         provider_code
     };
     let resolved_channel_code = if channel_code.trim().is_empty() {
-        "codex"
+        primerouter_compat_contract::ChannelKind::Codex.as_str()
     } else {
         channel_code
     };

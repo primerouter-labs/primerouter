@@ -777,19 +777,23 @@ fn prefetch_event_is_client_visible(event: &[u8], inbound_operation_name: &str) 
         return false;
     }
     match inbound_operation_name {
-        primerouter_core::protocol::operation::OPENAI_RESPONSES => matches!(
-            value.get("type").and_then(serde_json::Value::as_str),
-            Some(
-                "response.output_text.delta"
-                    | "response.output_item.added"
-                    | "response.output_item.done"
-                    | "response.function_call_arguments.delta"
-                    | "response.custom_tool_call_input.delta"
-                    | "response.reasoning_summary_text.delta"
-                    | "response.reasoning_text.delta"
-                    | "response.completed"
-            )
-        ),
+        primerouter_core::protocol::operation::OPENAI_RESPONSES => value
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .and_then(primerouter_core::responses_websocket::ResponsesServerEventKind::parse)
+            .is_some_and(|kind| {
+                use primerouter_core::responses_websocket::{
+                    ResponsesServerEventKind, ResponsesTerminalEvent,
+                };
+                matches!(
+                    kind,
+                    ResponsesServerEventKind::OutputTextDelta
+                        | ResponsesServerEventKind::OutputItemAdded
+                        | ResponsesServerEventKind::OutputItemDone
+                        | ResponsesServerEventKind::OutputDelta
+                        | ResponsesServerEventKind::Terminal(ResponsesTerminalEvent::Completed)
+                )
+            }),
         primerouter_core::protocol::operation::CLAUDE_MESSAGES => matches!(
             value.get("type").and_then(serde_json::Value::as_str),
             Some("content_block_start" | "content_block_delta" | "message_stop")
@@ -886,7 +890,9 @@ pub(crate) fn open_relay_completion(
     let (relay_provider_code, prepared_route) =
         if let Some(override_route) = request.prepared_route_override {
             let provider = if override_route.provider_code.trim().is_empty() {
-                "openai".to_string()
+                primerouter_core::protocol::ProviderId::OpenAi
+                    .as_str()
+                    .to_string()
             } else {
                 override_route.provider_code.trim().to_string()
             };

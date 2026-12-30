@@ -2,8 +2,10 @@ use super::*;
 use crate::domain::completion_request::CompletionRequest;
 use crate::domain::error::AttestedWorkerError;
 use crate::domain::error_classifier::{
-    HttpFailureContext, extract_quota_windows_from_headers, now_unix_millis_best_effort,
+    HttpFailureContext, ObservationProtocol, extract_quota_windows_from_headers,
+    now_unix_millis_best_effort,
 };
+use crate::domain::usage_receipt::UsageFormat;
 use crate::infrastructure::http_transport::UpstreamHttpStreamingResponse;
 use bytes::Bytes;
 use futures_util::StreamExt;
@@ -528,7 +530,7 @@ fn record_authoritative_non_json_operation_metering(
                     if let Some(map) = current.as_object_mut() {
                         map.insert("input_characters".into(), json!(chars));
                     }
-                    facts.format = Some("openai_audio".into());
+                    facts.format = Some(UsageFormat::OpenAiAudio.as_str().into());
                 }
                 facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
             });
@@ -549,7 +551,7 @@ fn record_authoritative_non_json_operation_metering(
                     && let Some(millis) = duration_millis
                 {
                     facts.usage = Some(json!({ "audio_duration_millis": millis }));
-                    facts.format = Some("openai_audio".into());
+                    facts.format = Some(UsageFormat::OpenAiAudio.as_str().into());
                 }
                 facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
             });
@@ -567,7 +569,7 @@ fn record_authoritative_non_json_operation_metering(
                     "action": "content",
                     "bytes": raw_bytes.len() as u64,
                 }));
-                facts.format = Some("openai_files".into());
+                facts.format = Some(UsageFormat::OpenAiFiles.as_str().into());
                 facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
             });
         }
@@ -593,7 +595,7 @@ fn record_authoritative_json_operation_metering(
                     if let Some(map) = current.as_object_mut() {
                         map.insert("input_characters".into(), json!(chars));
                     }
-                    facts.format = Some("openai_audio".into());
+                    facts.format = Some(UsageFormat::OpenAiAudio.as_str().into());
                 });
             }
         }
@@ -620,7 +622,7 @@ fn record_authoritative_json_operation_metering(
                         && let Some(usage) = fallback_usage
                     {
                         facts.usage = Some(usage);
-                        facts.format = Some("openai_audio".into());
+                        facts.format = Some(UsageFormat::OpenAiAudio.as_str().into());
                     }
                     facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
                 });
@@ -684,7 +686,7 @@ fn record_authoritative_json_operation_metering(
             };
             request.observed_upstream.recorder().record_upstream(|facts| {
                 facts.usage = Some(usage);
-                facts.format = Some("openai_files".into());
+                facts.format = Some(UsageFormat::OpenAiFiles.as_str().into());
                 facts.observe_outcome(UsageReceiptOutcome::completed("http_body"));
             });
         }
@@ -692,7 +694,7 @@ fn record_authoritative_json_operation_metering(
     }
 }
 
-fn observation_protocol(request: &CompletionRequest) -> &'static str {
+fn observation_protocol(request: &CompletionRequest) -> ObservationProtocol {
     use crate::infrastructure::provider::error_identity::ObservationSource;
     request.response_protocol()
 }

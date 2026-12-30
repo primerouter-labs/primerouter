@@ -223,7 +223,9 @@ impl ModerationBudget {
             cache_hit_count: self.cache_hits.load(Ordering::Relaxed),
             queue_wait_millis: self.queue_wait_millis.load(Ordering::Relaxed),
             review_scope: plan.review_scope.as_str().to_string(),
-            fallback_reason: plan.fallback_reason.clone(),
+            fallback_reason: plan
+                .fallback_reason
+                .map(|reason| reason.as_str().to_string()),
             full_input_token_count: plan.full_input_token_count,
             target_token_count: plan.target_token_count,
             context_token_count: plan.context_token_count,
@@ -281,14 +283,18 @@ pub(crate) async fn moderate_completion(
                 .selected_scheme(moderation_threshold_scheme_id)?
                 .clone(),
         );
-        let mut document = if channel_code == "api_key" {
-            crate::application::moderation_content::input_document_with_public_request(
-                completion, true,
-            )
-            .await?
-        } else {
-            input_document(completion).await?
-        };
+        let mut document =
+            if crate::infrastructure::provider::endpoints::channel_kind_for_code(channel_code)
+                .ok()
+                == Some(primerouter_compat_contract::ChannelKind::ApiKey)
+            {
+                crate::application::moderation_content::input_document_with_public_request(
+                    completion, true,
+                )
+                .await?
+            } else {
+                input_document(completion).await?
+            };
         if !config.settings.review_input_images {
             document.images = Default::default();
         }
@@ -636,7 +642,9 @@ async fn moderate_model_document(
         cache_hit_count: budget.metrics(&plan).cache_hit_count,
         queue_wait_millis: budget.metrics(&plan).queue_wait_millis,
         review_scope: plan.review_scope.as_str().to_string(),
-        fallback_reason: plan.fallback_reason.clone(),
+        fallback_reason: plan
+            .fallback_reason
+            .map(|reason| reason.as_str().to_string()),
         full_input_token_count: plan.full_input_token_count,
         target_token_count: plan.target_token_count,
         context_token_count: plan.context_token_count,

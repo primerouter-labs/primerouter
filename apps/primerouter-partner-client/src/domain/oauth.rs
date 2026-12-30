@@ -134,10 +134,59 @@ pub struct LlmProviderOAuthCredential {
     pub initial_public_route_enabled: Option<bool>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum OAuthCallbackStatus {
+    Pending,
+    CallbackReceived,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum OAuthPollStatus {
+    Pending,
+    Completed,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+pub enum KiroProviderKind {
+    BuilderId,
+    Enterprise,
+}
+
+impl KiroProviderKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BuilderId => "BuilderId",
+            Self::Enterprise => "Enterprise",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("BuilderId") {
+            Some(Self::BuilderId)
+        } else if trimmed.eq_ignore_ascii_case("Enterprise") {
+            Some(Self::Enterprise)
+        } else {
+            None
+        }
+    }
+
+    pub fn from_start_url(start_url: &str) -> Self {
+        if start_url.contains("view.awsapps.com") {
+            Self::BuilderId
+        } else {
+            Self::Enterprise
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AntigravityOAuthSessionStatusView {
-    pub status: String,
+    pub status: OAuthCallbackStatus,
     pub code: Option<String>,
     pub state: Option<String>,
     pub email: Option<String>,
@@ -184,7 +233,7 @@ pub struct KiroDeviceAuthPollRequest {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KiroDeviceAuthPollView {
-    pub status: String,
+    pub status: OAuthPollStatus,
     pub account: Option<crate::domain::oauth_account::OAuthAccountView>,
 }
 
@@ -281,19 +330,21 @@ pub enum LlmProviderOAuthFlow {
 
 impl LlmProviderOAuthFlow {
     pub fn llm_provider_code(self) -> &'static str {
+        use primerouter_core::protocol::ProviderId;
         match self {
-            Self::OpenAiCodex => "openai",
-            Self::ClaudeCode | Self::ClaudeSetupToken => "anthropic",
-            Self::AntigravityNative => "antigravity",
+            Self::OpenAiCodex => ProviderId::OpenAi.as_str(),
+            Self::ClaudeCode | Self::ClaudeSetupToken => ProviderId::Anthropic.as_str(),
+            Self::AntigravityNative => ProviderId::Antigravity.as_str(),
             Self::KiroBuilderId => "kiro",
         }
     }
 
     pub fn channel_code(self) -> &'static str {
+        use primerouter_core::protocol::channel;
         match self {
-            Self::OpenAiCodex => "codex",
-            Self::ClaudeCode | Self::ClaudeSetupToken => "claude_oauth",
-            Self::AntigravityNative => "antigravity_oauth",
+            Self::OpenAiCodex => channel::CODEX,
+            Self::ClaudeCode | Self::ClaudeSetupToken => channel::CLAUDE_OAUTH,
+            Self::AntigravityNative => channel::ANTIGRAVITY_OAUTH,
             Self::KiroBuilderId => "kiro_cpa",
         }
     }

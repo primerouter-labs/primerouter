@@ -168,7 +168,7 @@ impl OAuthAccountStore {
                 .map(|binding| LocalLoginAccountSource {
                     provider: binding.provider,
                     enabled: binding.enabled,
-                    status: binding.status.clone(),
+                    status: binding.status,
                 });
         }
         Ok(views)
@@ -232,7 +232,7 @@ impl OAuthAccountStore {
                 .map(|binding| LocalLoginAccountSource {
                     provider: binding.provider,
                     enabled: binding.enabled,
-                    status: binding.status.clone(),
+                    status: binding.status,
                 });
         }
         Ok(Some(view))
@@ -1751,19 +1751,21 @@ fn decode_proxy(
     let Some(proxy_id) = optional_string_named(row, "proxy_id")? else {
         return Ok(None);
     };
-    let protocol = match string_named(row, "proxy_protocol")?.as_str() {
-        "HTTP" => primerouter_trust::PartnerProxyProtocol::Http,
-        "HTTPS" => primerouter_trust::PartnerProxyProtocol::Https,
-        "SOCKS5" => primerouter_trust::PartnerProxyProtocol::Socks5,
-        "SOCKS5H" => primerouter_trust::PartnerProxyProtocol::Socks5h,
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "unsupported proxy protocol",
-            ));
-        }
-    };
-    let fallback_mode = decode_fallback_mode(&string_named(row, "proxy_fallback_mode")?)?;
+    let protocol = primerouter_trust::PartnerProxyProtocol::parse(&string_named(
+        row,
+        "proxy_protocol",
+    )?)
+    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "unsupported proxy protocol"))?;
+    let fallback_mode = primerouter_trust::PartnerProxyFallbackMode::parse(&string_named(
+        row,
+        "proxy_fallback_mode",
+    )?)
+    .ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unsupported proxy fallback mode",
+        )
+    })?;
     let fallback_proxy = if fallback_mode == primerouter_trust::PartnerProxyFallbackMode::Proxy {
         let fallback_proxy_id =
             optional_string_named(row, "proxy_fallback_proxy_id")?.ok_or_else(|| {
@@ -1772,7 +1774,13 @@ fn decode_proxy(
         Some(Box::new(primerouter_trust::PartnerProxyConfig {
             proxy_id: fallback_proxy_id,
             display_name: string_named(row, "fallback_proxy_display_name")?,
-            protocol: decode_proxy_protocol(&string_named(row, "fallback_proxy_protocol")?)?,
+            protocol: primerouter_trust::PartnerProxyProtocol::parse(&string_named(
+                row,
+                "fallback_proxy_protocol",
+            )?)
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "unsupported proxy protocol")
+            })?,
             host: string_named(row, "fallback_proxy_host")?,
             port: u16::try_from(non_negative_named(row, "fallback_proxy_port")?)
                 .map_err(invalid_input)?,
@@ -1798,31 +1806,6 @@ fn decode_proxy(
         fallback_mode,
         fallback_proxy,
     }))
-}
-
-fn decode_proxy_protocol(value: &str) -> io::Result<primerouter_trust::PartnerProxyProtocol> {
-    match value {
-        "HTTP" => Ok(primerouter_trust::PartnerProxyProtocol::Http),
-        "HTTPS" => Ok(primerouter_trust::PartnerProxyProtocol::Https),
-        "SOCKS5" => Ok(primerouter_trust::PartnerProxyProtocol::Socks5),
-        "SOCKS5H" => Ok(primerouter_trust::PartnerProxyProtocol::Socks5h),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "unsupported proxy protocol",
-        )),
-    }
-}
-
-fn decode_fallback_mode(value: &str) -> io::Result<primerouter_trust::PartnerProxyFallbackMode> {
-    match value {
-        "NONE" => Ok(primerouter_trust::PartnerProxyFallbackMode::None),
-        "DIRECT" => Ok(primerouter_trust::PartnerProxyFallbackMode::Direct),
-        "PROXY" => Ok(primerouter_trust::PartnerProxyFallbackMode::Proxy),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "unsupported proxy fallback mode",
-        )),
-    }
 }
 
 fn next_runtime_config_revision(

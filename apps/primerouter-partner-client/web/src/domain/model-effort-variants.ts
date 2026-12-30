@@ -1,4 +1,5 @@
 import type { ModelEffortVariant } from "../api";
+import { EFFORT_VARIANT_LEVEL } from "../constants/domain";
 
 export type EffortVariantModelItem = {
   model: string;
@@ -16,10 +17,10 @@ export type EffortModelGroup<T extends EffortVariantModelItem> = {
 };
 
 const EFFORT_ORDER: Record<string, number> = {
-  low: 0,
-  medium: 1,
-  high: 2,
-  xhigh: 3
+  [EFFORT_VARIANT_LEVEL.LOW]: 0,
+  [EFFORT_VARIANT_LEVEL.MEDIUM]: 1,
+  [EFFORT_VARIANT_LEVEL.HIGH]: 2,
+  [EFFORT_VARIANT_LEVEL.XHIGH]: 3
 };
 
 export function effortLevelRank(effort: string): number {
@@ -29,13 +30,13 @@ export function effortLevelRank(effort: string): number {
 
 export function effortLevelLabel(effort: string): string {
   switch (effort.trim().toLowerCase()) {
-    case "low":
+    case EFFORT_VARIANT_LEVEL.LOW:
       return "Low";
-    case "medium":
+    case EFFORT_VARIANT_LEVEL.MEDIUM:
       return "Medium";
-    case "high":
+    case EFFORT_VARIANT_LEVEL.HIGH:
       return "High";
-    case "xhigh":
+    case EFFORT_VARIANT_LEVEL.XHIGH:
       return "Extra";
     default:
       return effort;

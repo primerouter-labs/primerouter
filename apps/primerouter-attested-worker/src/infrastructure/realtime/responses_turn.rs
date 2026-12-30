@@ -7,13 +7,17 @@ use crate::domain::enclave_attested_worker::{
 use crate::domain::error::AttestedWorkerRuntimeStatus;
 use crate::domain::realtime::RealtimePublicBody;
 use primerouter_compat_contract::{
-    ChannelKind, ReasoningEffort, RequestEvent, ServingMode, SessionAnchor, TargetTransportKind,
-    ThinkingMode, WireHeader, WireProtocol,
+    ChannelKind, ProviderId, RequestEvent, ServingMode, SessionAnchor, TargetTransportKind,
+    WireHeader, WireProtocol,
     history::CompletionHistory,
     request::{
         CompileRequest, CompileRequestInput, InboundWireRequest, ReasoningOverride, TargetSpec,
     },
     ws::{WsFrame, WsFrameInput, WsFrameOutput},
+};
+use primerouter_core::{
+    protocol::operation,
+    responses_websocket::{ResponsesItemKind, ResponsesServerEventKind, ResponsesTerminalEvent},
 };
 use serde_json::Value;
 
@@ -46,7 +50,9 @@ pub(super) fn collect_responses_realtime_credentials(
         let Some(kind) = item.get("type").and_then(Value::as_str) else {
             return;
         };
-        if !matches!(kind, "reasoning" | "compaction" | "context_compaction") {
+        if ResponsesItemKind::parse(kind) != ResponsesItemKind::Reasoning
+            && !matches!(kind, "compaction" | "context_compaction")
+        {
             return;
         }
         if let Some(enc) = item
@@ -59,13 +65,23 @@ pub(super) fn collect_responses_realtime_credentials(
                 .insert(sha256_hex(enc.as_bytes()));
         }
     };
-    match value.get("type").and_then(Value::as_str) {
-        Some("response.output_item.done" | "response.output_item.added") => {
+    match value
+        .get("type")
+        .and_then(Value::as_str)
+        .and_then(ResponsesServerEventKind::parse)
+    {
+        Some(
+            ResponsesServerEventKind::OutputItemDone | ResponsesServerEventKind::OutputItemAdded,
+        ) => {
             if let Some(item) = value.get("item") {
                 record_item(item);
             }
         }
-        Some("response.completed" | "response.done" | "response.incomplete") => {
+        Some(ResponsesServerEventKind::Terminal(
+            ResponsesTerminalEvent::Completed
+            | ResponsesTerminalEvent::Done
+            | ResponsesTerminalEvent::Incomplete,
+        )) => {
             if let Some(items) = value.pointer("/response/output").and_then(Value::as_array) {
                 for item in items {
                     record_item(item);
@@ -165,7 +181,7 @@ pub(super) fn admit_responses_realtime_client_message(
     context
         .start
         .public_contract
-        .validate_envelope_projection("openai.responses.websocket", &json)
+        .validate_envelope_projection(operation::OPENAI_RESPONSES_WEBSOCKET, &json)
         .map_err(|error| {
             crate::infrastructure::completion_ingress::public_ingress_error(
                 "admit Responses WebSocket ingress request",
@@ -199,7 +215,7 @@ pub(super) fn admit_responses_realtime_client_message(
     let policy = context.selected_reasoning_policy()?;
     policy.validate_websocket_target().map_err(invalid)?;
     let actual_reasoning = crate::domain::completion_admission::reasoning_from_projection(
-        "openai.responses.websocket",
+        operation::OPENAI_RESPONSES_WEBSOCKET,
         body,
     );
     policy
@@ -293,7 +309,7 @@ pub(super) async fn compile_responses_realtime_client_message(
         ));
     }
     let actual_reasoning = crate::domain::completion_admission::reasoning_from_projection(
-        "openai.responses.websocket",
+        operation::OPENAI_RESPONSES_WEBSOCKET,
         body,
     );
     policy
@@ -355,7 +371,12 @@ pub(super) async fn compile_responses_realtime_client_message(
     )?;
     let serving_mode = if codex_backend {
         ServingMode::CodexOauth
-    } else if context.start.llm_provider_code.eq_ignore_ascii_case("openai") {
+    } else if crate::infrastructure::provider::endpoints::provider_id_for_code(
+        &context.start.llm_provider_code,
+    )
+    .ok()
+        == Some(ProviderId::OpenAi)
+    {
         ServingMode::OpenAiApi
     } else {
         crate::infrastructure::provider::standard_serving::serving_mode_for_channel(
@@ -363,14 +384,14 @@ pub(super) async fn compile_responses_realtime_client_message(
             &context.credential.channel_code,
         )
     };
-    let reasoning_effort = (!context.start.reasoning_effort.eq_ignore_ascii_case("UNSPECIFIED"))
-        .then(|| ReasoningEffort::parse(&context.start.reasoning_effort))
-        .flatten();
+    let reasoning_effort = crate::domain::reasoning_policy::BoundReasoningEffort::canonical_from_wire(
+        &context.start.reasoning_effort,
+    );
     let reasoning_override = if policy.bound_reasoning_disabled == Some(true) {
         Some(ReasoningOverride::BoundDisabled)
     } else if let Some(thinking_val) = policy.bound_thinking.as_ref() {
         Some(ReasoningOverride::BoundThinking {
-            thinking: parse_thinking_mode(thinking_val)?,
+            thinking: crate::domain::reasoning_policy::parse_bound_thinking_mode(thinking_val)?,
         })
     } else {
         None
@@ -495,7 +516,7 @@ pub(super) async fn compile_responses_realtime_client_message(
     if !codex_backend {
         crate::domain::protocol_schema::validate_public_wire_source(
             &context.start.public_contract,
-            "openai.responses.websocket",
+            operation::OPENAI_RESPONSES_WEBSOCKET,
             &projected,
         )?;
     }
@@ -563,7 +584,7 @@ pub(super) fn validate_responses_wire_message(
     if !context.credential.auth_mode.is_codex_subscription_token() {
         crate::domain::protocol_schema::validate_public_wire_source(
             &context.start.public_contract,
-            "openai.responses.websocket",
+            operation::OPENAI_RESPONSES_WEBSOCKET,
             &message,
         )?;
     }
@@ -596,32 +617,4 @@ pub(super) fn validate_realtime_body_model_json(
         ));
     }
     Ok(())
-}
-
-fn parse_thinking_mode(value: &Value) -> AttestedWorkerResult<ThinkingMode> {
-    let kind = value
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_lowercase();
-    let display = value
-        .get("display")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let budget_tokens = value.get("budget_tokens").and_then(Value::as_u64);
-    match kind.as_str() {
-        "disabled" => Ok(ThinkingMode::Disabled),
-        "adaptive" => Ok(ThinkingMode::Adaptive { display }),
-        "enabled" => Ok(ThinkingMode::Enabled {
-            budget_tokens,
-            display,
-        }),
-        "between_tools" => Ok(ThinkingMode::BetweenTools { display }),
-        _ => Err(AttestedWorkerError::runtime_message(
-            AttestedWorkerRuntimeStatus::CompletionReasoningEffortMismatch,
-            "parse bound thinking mode",
-            format!("unsupported bound thinking mode {kind:?}"),
-        )),
-    }
 }

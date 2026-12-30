@@ -259,7 +259,7 @@ pub(crate) fn model_capability_snapshot_json(
     body: &str,
     provider: &str,
     source: &str,
-    endpoints_list: &[&str],
+    endpoints_list: &[crate::domain::api_key_execution::ModelCapabilityEndpoint],
 ) -> Result<String, CapabilitySnapshotError> {
     let pinned = scope
         .observation_configuration()
@@ -274,7 +274,10 @@ pub(crate) fn model_capability_snapshot_json(
                 body: body.to_string(),
                 observed_at_unix_seconds,
                 source: source.to_string(),
-                endpoints: endpoints_list.iter().map(|s| (*s).to_string()).collect(),
+                endpoints: endpoints_list
+                    .iter()
+                    .map(|endpoint| endpoint.as_str().to_string())
+                    .collect(),
             },
         },
     )

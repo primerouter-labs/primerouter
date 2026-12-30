@@ -1,8 +1,13 @@
 import {
   ACCOUNT_EGRESS_SOURCE,
   CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_SOURCE_TYPE,
+  PARTNER_ACCOUNT_DATA_FORMAT,
+  PROVIDER_CODE,
+  SUBSCRIPTION_CHANNEL_CODE,
   type PartnerCredentialAuthMode,
 } from "../constants/domain";
+import { PartnerWebErrorCode } from "../constants/error-codes";
 import { browserError } from "../api";
 import type { LlmProviderChannelTreeView, PartnerCredentialRequest } from "../api";
 import {
@@ -27,7 +32,7 @@ export function resolveCredentialChannels(
         && channel.credentialAuthModes.includes(request.authMode!);
     });
     if (matching.length !== 1) {
-      throw browserError("PARTNER_WEB_CREDENTIAL_CHANNEL_UNAVAILABLE", { index: index + 1 });
+      throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_CHANNEL_UNAVAILABLE, { index: index + 1 });
     }
     return { ...request, channelId: matching[0].channelId, channelCode: matching[0].channelCode };
   });
@@ -42,28 +47,28 @@ export function parseCredentialImport(
 }
 
 function parseCredentialImportValue(parsed: unknown, t: Translate): PartnerCredentialRequest[] {
-  if (Array.isArray(parsed) && parsed.some((value) => isRecord(value) && value.format === "primerouter-accounts")) {
+  if (Array.isArray(parsed) && parsed.some((value) => isRecord(value) && value.format === PARTNER_ACCOUNT_DATA_FORMAT)) {
     return parsed.flatMap((value) => parseCredentialImportValue(value, t));
   }
-  if (isRecord(parsed) && parsed.format === "primerouter-accounts") {
+  if (isRecord(parsed) && parsed.format === PARTNER_ACCOUNT_DATA_FORMAT) {
     if (parsed.version !== 1 || !Array.isArray(parsed.accounts)) {
-      throw browserError("PARTNER_WEB_CREDENTIAL_JSON_INVALID");
+      throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_JSON_INVALID);
     }
     return parsed.accounts as PartnerCredentialRequest[];
   }
   const records = collectCredentialRecords(parsed);
   if (!records.length) {
-    throw browserError("PARTNER_WEB_CREDENTIAL_MISSING");
+    throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_MISSING);
   }
   return records.map((record, index) => {
     const tokenRecord = tokenContainer(record);
     const llmProviderCode = inferLlmProviderCode(record, tokenRecord);
     if (!llmProviderCode) {
-      throw browserError("PARTNER_WEB_CREDENTIAL_PROVIDER_UNRECOGNIZED", { index: index + 1 });
+      throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_PROVIDER_UNRECOGNIZED, { index: index + 1 });
     }
     const request = requestFromRecord(record, llmProviderCode, index, t);
     if (!request) {
-      throw browserError("PARTNER_WEB_CREDENTIAL_RECORD_UNSUPPORTED", { index: index + 1 });
+      throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_RECORD_UNSUPPORTED, { index: index + 1 });
     }
     return request;
   });
@@ -71,20 +76,20 @@ function parseCredentialImportValue(parsed: unknown, t: Translate): PartnerCrede
 
 function importedCredentialLabel(authMode: string | undefined, t: Translate) {
   switch (authMode) {
-    case "apiKey":
+    case CREDENTIAL_AUTH_MODE.API_KEY:
       return t("upload:apiKey");
-    case "claudeOAuth":
-      return sourceTypeLabel("claudeAuth", t);
-    case "claudeSetupToken":
+    case CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH:
+      return sourceTypeLabel(CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH, t);
+    case CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN:
       return t("upload:claudeOAuthSetupToken");
-    case "codexPat":
+    case CREDENTIAL_AUTH_MODE.CODEX_PAT:
       return t("upload:codexCredentialMethodToken");
-    case "antigravity_oauth":
-      return sourceTypeLabel("antigravityAuth", t);
-    case "kiroCpaOAuth":
-      return sourceTypeLabel("kiroAuth", t);
+    case CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH:
+      return sourceTypeLabel(CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH, t);
+    case CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH:
+      return sourceTypeLabel(CREDENTIAL_SOURCE_TYPE.KIRO_AUTH, t);
     default:
-      return sourceTypeLabel("codexAuth", t);
+      return sourceTypeLabel(CREDENTIAL_SOURCE_TYPE.CODEX_AUTH, t);
   }
 }
 
@@ -92,7 +97,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw browserError("PARTNER_WEB_CREDENTIAL_JSON_INVALID");
+    throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_JSON_INVALID);
   }
 }
 
@@ -152,7 +157,7 @@ function requestFromRecord(
   if (accountType && !isSupportedImportAccountType(accountType)) {
     return null;
   }
-  if (accountType === "setup-token" && llmProviderCode !== "anthropic") {
+  if (accountType === "setup-token" && llmProviderCode !== PROVIDER_CODE.ANTHROPIC) {
     return null;
   }
   const apiKey = !isOAuthAccountType(accountType)
@@ -171,10 +176,16 @@ function requestFromRecord(
       authMode: CREDENTIAL_AUTH_MODE.API_KEY
     };
   }
-  if ((accountType && !isOAuthAccountType(accountType)) || !["openai", "anthropic", "antigravity", "kiro"].includes(llmProviderCode)) {
+  const oauthProviders: readonly string[] = [
+    PROVIDER_CODE.OPENAI,
+    PROVIDER_CODE.ANTHROPIC,
+    PROVIDER_CODE.ANTIGRAVITY,
+    PROVIDER_CODE.KIRO,
+  ];
+  if ((accountType && !isOAuthAccountType(accountType)) || !oauthProviders.includes(llmProviderCode)) {
     return null;
   }
-  if (llmProviderCode === "kiro") {
+  if (llmProviderCode === PROVIDER_CODE.KIRO) {
     const accessToken =
       getString(tokenRecord, accessTokenFields(accountType)) ??
       (!sub2ApiAccount ? getString(record, accessTokenFields(accountType)) : undefined) ??
@@ -200,13 +211,13 @@ function requestFromRecord(
       ? {
           ...(extraRecord ?? {}),
           ...tokenRecord,
-          type: "kiro"
+          type: PROVIDER_CODE.KIRO
         }
       : {
           ...(extraRecord ?? {}),
           ...record,
           ...(tokenRecord !== record ? tokenRecord : {}),
-          type: "kiro"
+          type: PROVIDER_CODE.KIRO
         };
     delete cpaRecord.credentials;
     delete cpaRecord.extra;
@@ -222,9 +233,9 @@ function requestFromRecord(
       accessToken,
       refreshToken,
       accountId,
-      channelCode: "kiro_cpa",
+      channelCode: SUBSCRIPTION_CHANNEL_CODE.KIRO_CPA,
       authMode: CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH,
-      cpaProvider: "kiro",
+      cpaProvider: PROVIDER_CODE.KIRO,
       cpaAuthJson: JSON.stringify(cpaRecord),
       accessTokenExpiresAtUnix: getExpiryAtUnix(record, tokenRecord),
       accessTokenExpiresInSeconds:
@@ -249,29 +260,29 @@ function requestFromRecord(
     (!sub2ApiAccount ? getString(record, ["idToken", "id_token"]) : undefined);
   const email = getEmail(record, tokenRecord, extraRecord, userinfoRecord);
   const rawAccountId =
-    (llmProviderCode === "antigravity" ? getString(userinfoRecord, ["id"]) : undefined) ||
+    (llmProviderCode === PROVIDER_CODE.ANTIGRAVITY ? getString(userinfoRecord, ["id"]) : undefined) ||
     getString(record, accountIdKeys) ||
     getString(tokenRecord, accountIdKeys) ||
     getString(extraRecord, accountIdKeys);
   const accountId =
-    llmProviderCode === "antigravity" && rawAccountId?.includes("@")
+    llmProviderCode === PROVIDER_CODE.ANTIGRAVITY && rawAccountId?.includes("@")
       ? undefined
       : rawAccountId;
   const authMode: PartnerCredentialAuthMode = accountType === "setup-token"
     ? CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
-    : llmProviderCode === "anthropic"
+    : llmProviderCode === PROVIDER_CODE.ANTHROPIC
       ? CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH
-      : llmProviderCode === "antigravity"
+      : llmProviderCode === PROVIDER_CODE.ANTIGRAVITY
         ? CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH
         : isCodexPat(record, tokenRecord, extraRecord, accessToken, refreshToken)
           ? CREDENTIAL_AUTH_MODE.CODEX_PAT
           : CREDENTIAL_AUTH_MODE.CODEX;
   const channelCode =
     authMode === CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH || authMode === CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
-      ? "claude_oauth"
+      ? SUBSCRIPTION_CHANNEL_CODE.CLAUDE_OAUTH
       : authMode === CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH
-        ? "antigravity_oauth"
-        : "codex";
+        ? SUBSCRIPTION_CHANNEL_CODE.ANTIGRAVITY_OAUTH
+        : SUBSCRIPTION_CHANNEL_CODE.CODEX;
   return {
     egressSource: ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT,
     llmProviderCode,
@@ -304,7 +315,7 @@ function isCodexPat(
   ]
     .filter((value): value is string => Boolean(value))
     .map((value) => value.toLowerCase());
-  if (modes.some((mode) => mode === "personal_access_token" || mode === "codexpat")) {
+  if (modes.some((mode) => mode === "personal_access_token" || mode === CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase())) {
     return true;
   }
   return !refreshToken && Boolean(accessToken?.startsWith("at-"));
@@ -453,23 +464,23 @@ function normalizeProviderName(value: string): LlmProviderCode | undefined {
   if (!normalized) {
     return undefined;
   }
-  if (normalized === "anthropic" || normalized === "claude") {
-    return "anthropic";
+  if (normalized === PROVIDER_CODE.ANTHROPIC || normalized === "claude") {
+    return PROVIDER_CODE.ANTHROPIC;
   }
-  if (normalized === "openai" || normalized === "chatgpt" || normalized === "codex") {
-    return "openai";
+  if (normalized === PROVIDER_CODE.OPENAI || normalized === "chatgpt" || normalized === SUBSCRIPTION_CHANNEL_CODE.CODEX) {
+    return PROVIDER_CODE.OPENAI;
   }
-  if (normalized === "antigravity") {
-    return "antigravity";
+  if (normalized === PROVIDER_CODE.ANTIGRAVITY) {
+    return PROVIDER_CODE.ANTIGRAVITY;
   }
-  if (normalized === "google" || normalized === "gemini") {
-    return "google";
+  if (normalized === PROVIDER_CODE.GOOGLE || normalized === "gemini") {
+    return PROVIDER_CODE.GOOGLE;
   }
-  if (normalized === "kiro") {
-    return "kiro";
+  if (normalized === PROVIDER_CODE.KIRO) {
+    return PROVIDER_CODE.KIRO;
   }
-  if (normalized === "deepseek") {
-    return "deepseek";
+  if (normalized === PROVIDER_CODE.DEEPSEEK) {
+    return PROVIDER_CODE.DEEPSEEK;
   }
   return normalized;
 }
@@ -482,17 +493,17 @@ function llmProviderCodeFromRecord(record: JsonRecord, tokenRecord: JsonRecord):
     return normalizeProviderName(platform);
   }
   const accountType = normalizedAccountType(record, tokenRecord);
-  if (accountType === "codex") {
-    return "openai";
+  if (accountType === SUBSCRIPTION_CHANNEL_CODE.CODEX) {
+    return PROVIDER_CODE.OPENAI;
   }
   if (accountType === "claude") {
-    return "anthropic";
+    return PROVIDER_CODE.ANTHROPIC;
   }
-  if (accountType === "antigravity") {
-    return "antigravity";
+  if (accountType === PROVIDER_CODE.ANTIGRAVITY) {
+    return PROVIDER_CODE.ANTIGRAVITY;
   }
-  if (accountType === "kiro") {
-    return "kiro";
+  if (accountType === PROVIDER_CODE.KIRO) {
+    return PROVIDER_CODE.KIRO;
   }
   const provider = getString(record, ["provider"]) || getString(tokenRecord, ["provider"]);
   return provider ? normalizeProviderName(provider) : undefined;
@@ -519,8 +530,8 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
     getString(record, ["refreshToken", "refresh_token"]);
 
   if (
-    accountType === "kiro" ||
-    authMode.includes("kiro") ||
+    accountType === PROVIDER_CODE.KIRO ||
+    authMode.includes(PROVIDER_CODE.KIRO) ||
     "kiroProvider" in record ||
     "kiroProvider" in tokenRecord ||
     "profileArn" in record ||
@@ -530,17 +541,17 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
     "authMethod" in record ||
     "clientSecret" in record
   ) {
-    return "kiro";
+    return PROVIDER_CODE.KIRO;
   }
 
   if (
-    accountType === "antigravity" ||
-    authMode.includes("antigravity") ||
+    accountType === PROVIDER_CODE.ANTIGRAVITY ||
+    authMode.includes(PROVIDER_CODE.ANTIGRAVITY) ||
     ("project_id" in record && Boolean(getString(record, ["refresh_token", "refreshToken", "access_token", "accessToken"]))) ||
     ("project_id" in tokenRecord && Boolean(getString(tokenRecord, ["refresh_token", "refreshToken", "access_token", "accessToken"]))) ||
     Boolean(getRecord(record, "token") && (getRecord(record, "userinfo") || "id_token_email" in record))
   ) {
-    return "antigravity";
+    return PROVIDER_CODE.ANTIGRAVITY;
   }
 
   if (
@@ -549,7 +560,7 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
     "DEEPSEEK_API_KEY" in tokenRecord ||
     "deepseekApiKey" in tokenRecord
   ) {
-    return "deepseek";
+    return PROVIDER_CODE.DEEPSEEK;
   }
 
   if (
@@ -567,11 +578,11 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
     accessToken?.toLowerCase().startsWith("sk-ant-") ||
     refreshToken?.toLowerCase().startsWith("sk-ant-")
   ) {
-    return "anthropic";
+    return PROVIDER_CODE.ANTHROPIC;
   }
 
   if (
-    accountType === "codex" ||
+    accountType === SUBSCRIPTION_CHANNEL_CODE.CODEX ||
     getRecord(record, "tokens") ||
     "OPENAI_API_KEY" in record ||
     "openaiApiKey" in record ||
@@ -590,13 +601,13 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
       "chatgpt_user_id"
     ]) ||
     authMode.includes("chatgpt") ||
-    authMode.includes("codex") ||
+    authMode.includes(SUBSCRIPTION_CHANNEL_CODE.CODEX) ||
     authMode === "personal_access_token" ||
     accessToken?.startsWith("at-") ||
     apiKey?.toLowerCase().startsWith("sk-proj-") ||
     (apiKey?.toLowerCase().startsWith("sk-") && !apiKey.toLowerCase().startsWith("sk-ant-"))
   ) {
-    return "openai";
+    return PROVIDER_CODE.OPENAI;
   }
 
   return undefined;

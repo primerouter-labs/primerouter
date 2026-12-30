@@ -5,6 +5,80 @@ use crate::domain::error::{
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize)]
+pub(crate) enum ModelCapabilityEndpoint {
+    #[serde(rename = "chat.completions")]
+    ChatCompletions,
+    #[serde(rename = "completions")]
+    Completions,
+    #[serde(rename = "responses")]
+    Responses,
+    #[serde(rename = "responses.websocket")]
+    ResponsesWebsocket,
+    #[serde(rename = "messages")]
+    Messages,
+    #[serde(rename = "images.generations")]
+    ImagesGenerations,
+    #[serde(rename = "images.edits")]
+    ImagesEdits,
+    #[serde(rename = "images.variations")]
+    ImagesVariations,
+    #[serde(rename = "images.partial")]
+    ImagesPartial,
+    #[serde(rename = "embeddings")]
+    Embeddings,
+    #[serde(rename = "audio")]
+    Audio,
+    #[serde(rename = "audio.speech")]
+    AudioSpeech,
+    #[serde(rename = "audio.transcriptions")]
+    AudioTranscriptions,
+    #[serde(rename = "audio.translations")]
+    AudioTranslations,
+    #[serde(rename = "files")]
+    Files,
+    #[serde(rename = "models")]
+    Models,
+    #[serde(rename = "generateContent")]
+    GenerateContent,
+    #[serde(rename = "streamGenerateContent")]
+    StreamGenerateContent,
+    #[serde(rename = "generate_content")]
+    AntigravityGenerateContent,
+    #[serde(rename = "stream_generate_content")]
+    AntigravityStreamGenerateContent,
+    #[serde(rename = "interactions")]
+    Interactions,
+}
+
+impl ModelCapabilityEndpoint {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::ChatCompletions => "chat.completions",
+            Self::Completions => "completions",
+            Self::Responses => "responses",
+            Self::ResponsesWebsocket => "responses.websocket",
+            Self::Messages => "messages",
+            Self::ImagesGenerations => "images.generations",
+            Self::ImagesEdits => "images.edits",
+            Self::ImagesVariations => "images.variations",
+            Self::ImagesPartial => "images.partial",
+            Self::Embeddings => "embeddings",
+            Self::Audio => "audio",
+            Self::AudioSpeech => "audio.speech",
+            Self::AudioTranscriptions => "audio.transcriptions",
+            Self::AudioTranslations => "audio.translations",
+            Self::Files => "files",
+            Self::Models => "models",
+            Self::GenerateContent => "generateContent",
+            Self::StreamGenerateContent => "streamGenerateContent",
+            Self::AntigravityGenerateContent => "generate_content",
+            Self::AntigravityStreamGenerateContent => "stream_generate_content",
+            Self::Interactions => "interactions",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ApiKeyProtocol {
@@ -87,23 +161,25 @@ impl ApiKeyProtocol {
         )
     }
 
-    pub(crate) const fn capability_endpoint_name(self) -> &'static str {
+    pub(crate) const fn capability_endpoint(self) -> ModelCapabilityEndpoint {
         match self {
-            Self::ChatCompletions => "chat.completions",
-            Self::ResponsesWebsocket => "responses.websocket",
-            Self::OpenaiModels | Self::ClaudeModels | Self::GoogleModels => "models",
-            Self::ImagesGenerations => "images.generations",
-            Self::ImagesEdits => "images.edits",
-            Self::AudioSpeech => "audio.speech",
-            Self::AudioTranscriptions => "audio.transcriptions",
-            Self::AudioTranslations => "audio.translations",
-            Self::OpenaiFiles => "files",
-            Self::GoogleGenerateContent => "generateContent",
-            Self::GoogleStreamGenerateContent => "streamGenerateContent",
-            Self::GoogleInteractions => "interactions",
-            Self::Responses => "responses",
-            Self::Messages => "messages",
-            Self::Completions => "completions",
+            Self::ChatCompletions => ModelCapabilityEndpoint::ChatCompletions,
+            Self::ResponsesWebsocket => ModelCapabilityEndpoint::ResponsesWebsocket,
+            Self::OpenaiModels | Self::ClaudeModels | Self::GoogleModels => {
+                ModelCapabilityEndpoint::Models
+            }
+            Self::ImagesGenerations => ModelCapabilityEndpoint::ImagesGenerations,
+            Self::ImagesEdits => ModelCapabilityEndpoint::ImagesEdits,
+            Self::AudioSpeech => ModelCapabilityEndpoint::AudioSpeech,
+            Self::AudioTranscriptions => ModelCapabilityEndpoint::AudioTranscriptions,
+            Self::AudioTranslations => ModelCapabilityEndpoint::AudioTranslations,
+            Self::OpenaiFiles => ModelCapabilityEndpoint::Files,
+            Self::GoogleGenerateContent => ModelCapabilityEndpoint::GenerateContent,
+            Self::GoogleStreamGenerateContent => ModelCapabilityEndpoint::StreamGenerateContent,
+            Self::GoogleInteractions => ModelCapabilityEndpoint::Interactions,
+            Self::Responses => ModelCapabilityEndpoint::Responses,
+            Self::Messages => ModelCapabilityEndpoint::Messages,
+            Self::Completions => ModelCapabilityEndpoint::Completions,
         }
     }
 

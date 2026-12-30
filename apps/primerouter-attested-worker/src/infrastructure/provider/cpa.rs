@@ -185,7 +185,11 @@ pub(crate) async fn complete(
         facts
             .as_ref()
             .and_then(|f| f.terminal_state.clone())
-            .unwrap_or_else(|| "cpa_completed".into()),
+            .unwrap_or_else(|| {
+                crate::domain::cpa::CpaTerminalState::Completed
+                    .as_str()
+                    .into()
+            }),
     ));
 
     let text = String::from_utf8(response.body.to_vec()).map_err(|error| {
@@ -360,15 +364,10 @@ pub(crate) async fn stream(
                             f.error_kind
                                 .as_deref()
                                 .is_some_and(|kind| !kind.trim().is_empty())
-                                || matches!(
-                                    f.terminal_state.as_deref(),
-                                    Some(
-                                        "upstream_stream_error"
-                                            | "upstream_error"
-                                            | "transport_error"
-                                            | "internal_error"
-                                    )
-                                )
+                                || f.terminal_state
+                                    .as_deref()
+                                    .and_then(crate::domain::cpa::CpaTerminalState::parse)
+                                    .is_some_and(crate::domain::cpa::CpaTerminalState::is_failure)
                         });
                         if stream_failed {
                             if let Some(observer) = signal_observer.as_ref()
@@ -399,7 +398,11 @@ pub(crate) async fn stream(
                         recorder.record_upstream_outcome(UsageReceiptOutcome::completed(
                             facts
                                 .and_then(|f| f.terminal_state)
-                                .unwrap_or_else(|| "cpa_stream_completed".into()),
+                                .unwrap_or_else(|| {
+                                    crate::domain::cpa::CpaTerminalState::StreamCompleted
+                                        .as_str()
+                                        .into()
+                                }),
                         ));
                         drop(lease);
                         None
@@ -490,16 +493,20 @@ async fn fetch_and_record_facts(
     recorder.record_upstream(|raw| {
         if let Some(exchange) = &facts.inference_http {
             let exchange_status = non_zero_status(exchange.status);
-            raw.transport = Some(UsageReceiptTransport {
-                family: "cpa_http".into(),
-                policy_mode: "http_only".into(),
-                attempted: "http".into(),
-                final_transport: exchange_status.map(|_| "http").unwrap_or_default().into(),
-                http_version: exchange.http_version.clone(),
-                response_content_type: exchange.response_content_type.clone(),
-                websocket_outcome: None,
-                websocket_failure_reason: None,
-            });
+            raw.transport = Some(
+                UsageReceiptTransport::new(
+                    primerouter_trust::ReceiptTransportFamily::CpaHttp,
+                    primerouter_trust::ReceiptTransportPolicyMode::HttpOnly,
+                    primerouter_trust::ReceiptTransportKind::Http,
+                    exchange_status.map(|_| primerouter_trust::ReceiptTransportKind::Http),
+                    None,
+                    None,
+                )
+                .with_http_metadata(
+                    exchange.http_version.clone(),
+                    exchange.response_content_type.clone(),
+                ),
+            );
         }
         if raw.response_model.is_none() {
             raw.response_model = facts.upstream_response_model.clone();
@@ -604,12 +611,18 @@ async fn probe_credential_inner(
                 .unwrap_or_default();
             let account_tier_verified = !tier.is_empty();
             let capabilities_json = (!parsed.models.is_empty()).then(|| {
+                use crate::domain::api_key_execution::ModelCapabilityEndpoint;
                 serde_json::json!({
                     "schemaVersion": 1,
                     "source": "upstream-model-discovery",
                     "provider": provider_name,
                     "models": parsed.models,
-                    "endpoints": ["models", "chat.completions", "responses", "messages"],
+                    "endpoints": [
+                        ModelCapabilityEndpoint::Models,
+                        ModelCapabilityEndpoint::ChatCompletions,
+                        ModelCapabilityEndpoint::Responses,
+                        ModelCapabilityEndpoint::Messages,
+                    ],
                 })
                 .to_string()
             });

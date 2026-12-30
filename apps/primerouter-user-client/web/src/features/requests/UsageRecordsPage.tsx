@@ -26,6 +26,7 @@ import {
 import { requestJson } from "../../shared/api/http";
 import {
   RELAY_REQUEST_TYPE_LIST,
+  SERVICE_TIER_FILTER,
   USAGE_ROUTE_SOURCE_TYPE,
   USAGE_SYNC_PHASE,
 } from "../../shared/constants/domain";
@@ -535,7 +536,7 @@ export function UsageRecordsPage({
                   items={[
                     { id: "all", label: t("allServiceTiers") },
                     ...usageServiceTiers.map(id => ({ id, label: t("serviceTiers." + id) })),
-                    { id: "unreported", label: t("tierMissing") },
+                    { id: SERVICE_TIER_FILTER.UNREPORTED, label: t("tierMissing") },
                   ]}
                 />
                 <Picker

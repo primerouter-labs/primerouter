@@ -1,4 +1,35 @@
 import { BizCodes } from "../../i18n/generated/biz-codes";
+import { ApiErrorCode } from "../../constants/error-codes";
+import {
+  ACCOUNT_COMMAND_PHASE,
+  ACCOUNT_COMMAND_TYPE,
+  ACCOUNT_EGRESS_SOURCE,
+  ACCOUNT_MAINTENANCE_PROBE_STATUS,
+  ACCOUNT_PURPOSE,
+  ACCOUNT_RECOVERY,
+  ACCOUNT_TIER,
+  AUTHORIZATION_STATE,
+  CLIENT_CLEANUP_STATUS,
+  CONCURRENCY_STATE,
+  CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_STATE,
+  LOCAL_LOGIN_BINDING_STATUS,
+  LOCAL_LOGIN_PROVIDER,
+  MAINTENANCE_OWNER,
+  MODEL_CAPABILITY_STATUS,
+  NETWORK_ROUTE_CIRCUIT_STATE,
+  PARTNER_ACCOUNT_CIRCUIT_STATE,
+  PROVIDER_CODE,
+  QUOTA_STATE,
+  QUOTA_WINDOW_OBSERVATION_STATUS,
+  QUOTA_WINDOW_SCOPE_TYPE,
+  RATE_LIMIT_STATE,
+  REFRESH_OWNER,
+  SERVING_REASON_DIMENSION,
+  SERVING_REASON_EFFECT,
+  SERVING_STATE,
+  WORKER_RUNTIME_STATE,
+} from "../../constants/domain";
 import { type FailureRecord, failureMessage } from "../../i18n/generated/resolve-error";
 import i18n from "../../i18n";
 import { OperationFailureHistory } from "../operations/operation-failure-history";
@@ -217,7 +248,7 @@ export function AccountLifecycleList({
   const showQuota = !enterpriseMode && items.some(row => !isApiKeyLifecycleAccount(row));
   const [uploadAvailability, setUploadAvailability] = useState<boolean | null>(null);
   const hasStandardDeploymentActions = authenticated && items.some(
-    (row) => row.local && row.actions.upload && (row.local.accountPurpose ?? row.remote?.accountPurpose) !== "MODERATION"
+    (row) => row.local && row.actions.upload && (row.local.accountPurpose ?? row.remote?.accountPurpose) !== ACCOUNT_PURPOSE.MODERATION
   );
   const loadUploadAvailabilityRef = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
@@ -502,9 +533,9 @@ export function AccountLifecycleList({
               showAccountRole={showAccountRole}
               showQuota={showQuota}
               egressRechecking={Boolean(
-                row.remote?.configuredEgressSource === "PROXY"
+                row.remote?.configuredEgressSource === ACCOUNT_EGRESS_SOURCE.PROXY
                   && !row.remote.egressVerifiedAt
-                  && row.remote.maintenance?.probeStatus === "RUNNING"
+                  && row.remote.maintenance?.probeStatus === ACCOUNT_MAINTENANCE_PROBE_STATUS.RUNNING
               )}
               usageRefreshing={Boolean(
                 row.remote && usageRefreshingAccountIds.has(row.remote.credentialRegistrationId)
@@ -647,11 +678,11 @@ function AccountLifecycleTableRow({
   const currentRemoteEgress = Boolean(row.remote?.egressVerifiedAt
     && row.remoteFactsCurrent
     && displayedEgressSource === row.remote.configuredEgressSource
-    && !row.remote.serving.blockers.some((reason) => reason.dimension === "EGRESS"));
+    && !row.remote.serving.blockers.some((reason) => reason.dimension === SERVING_REASON_DIMENSION.EGRESS));
   const previousRemoteEgress = Boolean(row.remote
     && displayedEgressSource === row.remote.egressSource
     && (row.remote.observedExitIp || row.remote.observedExitCountry || row.remote.observedExitTimezone));
-  const egressRefreshLabel = t(row.remote?.maintenance?.probeStatus === "RUNNING"
+  const egressRefreshLabel = t(row.remote?.maintenance?.probeStatus === ACCOUNT_MAINTENANCE_PROBE_STATUS.RUNNING
     ? "accounts:egressRechecking" : "accounts:egressRecheckQueued");
   const authStatus = effectiveAuthStatus(row);
   const refreshEstimate = estimatedOAuthRefreshAt(row);
@@ -661,10 +692,10 @@ function AccountLifecycleTableRow({
     : null;
   const hasSubscriptionObservation = Boolean(row.remote?.subscriptionObservedAt);
   const subscriptionExpiry = row.remote
-    && row.remote.llmProviderCode.trim().toLowerCase() === "openai"
+    && row.remote.llmProviderCode.trim().toLowerCase() === PROVIDER_CODE.OPENAI
     && channelTypeLabel === t("accounts:channelTypeSubscription")
     && accountTier
-    && row.remote.accountTier?.trim().toLowerCase() !== "free"
+    && row.remote.accountTier?.trim().toLowerCase() !== ACCOUNT_TIER.FREE
     ? !hasSubscriptionObservation
       ? t("accounts:subscriptionUnknown")
       : row.remote.subscriptionActive === false
@@ -681,8 +712,8 @@ function AccountLifecycleTableRow({
   const routingEnabled = Boolean(row.remote?.routingPolicyEnabled);
   const routingHeld = useRoutingHold(row.remote);
   const publicRouteEnabled = Boolean(row.remote?.publicRouteEnabled);
-  const accountPurpose = row.local?.accountPurpose ?? row.remote?.accountPurpose ?? "STANDARD";
-  const moderationAccount = accountPurpose === "MODERATION";
+  const accountPurpose = row.local?.accountPurpose ?? row.remote?.accountPurpose ?? ACCOUNT_PURPOSE.STANDARD;
+  const moderationAccount = accountPurpose === ACCOUNT_PURPOSE.MODERATION;
   const privateSpaceNames = row.remote?.privateSpaceIds.map(
     (privateSpaceId) => privateSpaceNameById.get(privateSpaceId) ?? t("accounts:privateSpaceUnavailable")
   ) ?? [];
@@ -695,25 +726,25 @@ function AccountLifecycleTableRow({
   const accountIdentity = accountIdentityLabel(row);
   const localLoginSource = row.local?.localLogin;
   const localLoginClientName = localLoginSource
-    ? localLoginSource.provider === "codex"
+    ? localLoginSource.provider === LOCAL_LOGIN_PROVIDER.CODEX
       ? "Codex"
-      : localLoginSource.provider === "claude"
+      : localLoginSource.provider === LOCAL_LOGIN_PROVIDER.CLAUDE
         ? "Claude Code"
-        : localLoginSource.provider === "claudeDesktop"
+        : localLoginSource.provider === LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP
           ? "Claude Code Desktop"
-          : localLoginSource.provider === "antigravity"
+          : localLoginSource.provider === LOCAL_LOGIN_PROVIDER.ANTIGRAVITY
             ? "Antigravity"
             : "Kiro"
     : null;
   const localLoginSourceLabel = localLoginSource
     ? t(
-        localLoginSource.provider === "codex"
+        localLoginSource.provider === LOCAL_LOGIN_PROVIDER.CODEX
           ? "accounts:localLogin.accountCodexSource"
-          : localLoginSource.provider === "claude"
+          : localLoginSource.provider === LOCAL_LOGIN_PROVIDER.CLAUDE
             ? "accounts:localLogin.accountClaudeSource"
-            : localLoginSource.provider === "claudeDesktop"
+            : localLoginSource.provider === LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP
               ? "accounts:localLogin.accountClaudeDesktopSource"
-              : localLoginSource.provider === "antigravity"
+              : localLoginSource.provider === LOCAL_LOGIN_PROVIDER.ANTIGRAVITY
                 ? "accounts:localLogin.accountAntigravitySource"
                 : "accounts:localLogin.accountKiroSource"
       )
@@ -724,9 +755,10 @@ function AccountLifecycleTableRow({
   const authProblem = hasAuthProblem(row);
   const provisionOperation = row.accountCommand;
   const operationShowsError = provisionOperation
-    && ["waiting", "terminal"].includes(provisionOperation.phase);
-  const deploymentCommand = provisionOperation?.commandType === "ENSURE_DEPLOYED"
-    || provisionOperation?.commandType === "TEE_ROLLOUT";
+    && (provisionOperation.phase === ACCOUNT_COMMAND_PHASE.WAITING
+      || provisionOperation.phase === ACCOUNT_COMMAND_PHASE.TERMINAL);
+  const deploymentCommand = provisionOperation?.commandType === ACCOUNT_COMMAND_TYPE.ENSURE_DEPLOYED
+    || provisionOperation?.commandType === ACCOUNT_COMMAND_TYPE.TEE_ROLLOUT;
   const uploadFailure = operationShowsError && provisionOperation.operationHistory.currentFailureAttemptId
     ? accountCommandFailure(provisionOperation)
     : undefined;
@@ -734,8 +766,8 @@ function AccountLifecycleTableRow({
   const uploadError = uploadFailure && !previousProofExpired
     ? [failureMessage(i18n.resolvedLanguage, uploadFailure), uploadFailure.identity.protocolCode].filter(Boolean).join(" · ")
     : null;
-  const uploadNextRetry = provisionOperation?.phase === "waiting"
-    && provisionOperation.recovery === "timer"
+  const uploadNextRetry = provisionOperation?.phase === ACCOUNT_COMMAND_PHASE.WAITING
+    && provisionOperation.recovery === ACCOUNT_RECOVERY.TIMER
     && provisionOperation.nextAttemptAt != null
     ? t("accounts:operationNextRetry", {
         time: formatOperationRetryTime(provisionOperation.nextAttemptAt)
@@ -743,7 +775,8 @@ function AccountLifecycleTableRow({
     : null;
   const rowDisabled = busy || rowBusy;
   const syncingConfiguration = rowBusy
-    || (provisionOperation?.commandType === "SYNC_CONFIGURATION" && provisionOperation.phase === "running");
+    || (provisionOperation?.commandType === ACCOUNT_COMMAND_TYPE.SYNC_CONFIGURATION
+      && provisionOperation.phase === ACCOUNT_COMMAND_PHASE.RUNNING);
   const canRequestDeployment = Boolean(row.local && row.actions.upload);
   const waitingForWorker = !moderationAccount && canRequestDeployment && uploadAvailability === false;
   const readyToRedeploy = !moderationAccount && canRequestDeployment && uploadAvailability === true
@@ -758,11 +791,11 @@ function AccountLifecycleTableRow({
       : readyToRedeploy
         ? { label: t("accounts:workerDeploymentPending"), detail: t("accounts:redeployAccountDescription") }
         : null;
-  const showWaitingForWorkerBadge = waitingForWorker && !uploadError && row.workerRuntime?.state !== "ONLINE";
-  const authUnavailable = authStatus === "AUTH_ERROR"
-    || authStatus === "ACCESS_BLOCKED"
-    || authStatus === "REFRESHING";
-  const quotaPending = row.quota.state === "PENDING_CHECK";
+  const showWaitingForWorkerBadge = waitingForWorker && !uploadError && row.workerRuntime?.state !== WORKER_RUNTIME_STATE.ONLINE;
+  const authUnavailable = authStatus === AUTHORIZATION_STATE.AUTH_ERROR
+    || authStatus === AUTHORIZATION_STATE.ACCESS_BLOCKED
+    || authStatus === AUTHORIZATION_STATE.REFRESHING;
+  const quotaPending = row.quota.state === QUOTA_STATE.PENDING_CHECK;
   const awaitingInitialStatusCheck = isAwaitingInitialStatusCheck(row);
   const authErrorCode = authProblem
     ? authorizationErrorCode(row)
@@ -773,12 +806,12 @@ function AccountLifecycleTableRow({
   const authTosViolation = row.authorization.reasons.some((reason) =>
     isTosViolationReason(reason)
   );
-  const authAccountAccessBlocked = authStatus === "ACCESS_BLOCKED"
+  const authAccountAccessBlocked = authStatus === AUTHORIZATION_STATE.ACCESS_BLOCKED
     || row.authorization.reasons.some((reason) => isAccountAccessBlockReason(reason));
   const authPrimaryPresentation = row.authorization.reasons[0]
     ? resolveServingReasonPresentation(row.authorization.reasons[0], t)
     : null;
-  const authStatusLabel = authErrorCode === "PARTNER_CLIENT_OAUTH_REFRESH_TOKEN_MISSING"
+  const authStatusLabel = authErrorCode === ApiErrorCode.PARTNER_CLIENT_OAUTH_REFRESH_TOKEN_MISSING
     ? t("accounts:statusRefreshTokenMissing")
     : authIdentityVerificationRequired
       ? t("accounts:statusIdentityVerificationRequired")
@@ -798,8 +831,8 @@ function AccountLifecycleTableRow({
             : authUnavailable
               ? t("accounts:authorizationUnavailableDescription")
               : null;
-  const localCredentialDetail = row.credential.state === "REAUTHORIZATION_REQUIRED"
-    ? t(row.local?.refreshOwner === "officialClient" ? "accounts:localLogin.states.expired" : "accounts:localCredentialReauthorizationRequired")
+  const localCredentialDetail = row.credential.state === CREDENTIAL_STATE.REAUTHORIZATION_REQUIRED
+    ? t(row.local?.refreshOwner === REFRESH_OWNER.OFFICIAL_CLIENT ? "accounts:localLogin.states.expired" : "accounts:localCredentialReauthorizationRequired")
     : null;
   const quotaStatus = row.quota.state;
   const quotaWindows = loadedWorkerAccount && !quotaPending
@@ -845,10 +878,16 @@ function AccountLifecycleTableRow({
                 {!localLoginSource.enabled ? <span>· {t("accounts:localLogin.accountSyncStopped")}</span> : null}
               </div>
             </CellTooltip>
-          ) : (row.local?.refreshOwner ?? row.remote?.refreshOwner) === "officialClient" ? (
+          ) : (row.local?.refreshOwner ?? row.remote?.refreshOwner) === REFRESH_OWNER.OFFICIAL_CLIENT ? (
             <div className="mt-1 text-xs text-muted-foreground">{t("accounts:localLogin.officialClientRenewal")}</div>
           ) : null}
-          {localLoginSource?.enabled && ["authorizationRequired", "invalid", "unavailable"].includes(localLoginSource.status) ? (
+          {localLoginSource?.enabled && (
+            [
+              LOCAL_LOGIN_BINDING_STATUS.AUTHORIZATION_REQUIRED,
+              LOCAL_LOGIN_BINDING_STATUS.INVALID,
+              LOCAL_LOGIN_BINDING_STATUS.UNAVAILABLE
+            ] as readonly string[]
+          ).includes(localLoginSource.status) ? (
             <CellTooltip content={t(`accounts:localLogin.states.${localLoginSource.status}`)}>
               <div className="mt-1 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" tabIndex={0}>
                 <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
@@ -862,10 +901,10 @@ function AccountLifecycleTableRow({
               className="mt-1 max-w-72 font-mono text-xs text-muted-foreground"
             />
           ) : null}
-          {row.credential.state === "ABSENT" ? (
+          {row.credential.state === CREDENTIAL_STATE.ABSENT ? (
             <CellTooltip content={[
               t("accounts:clientCredentialMissingDescription"),
-              row.maintenanceOwner === "OTHER_CLIENT" ? t("accounts:clientCredentialMaintainedElsewhereDescription") : null
+              row.maintenanceOwner === MAINTENANCE_OWNER.OTHER_CLIENT ? t("accounts:clientCredentialMaintainedElsewhereDescription") : null
             ].filter(Boolean).join(" ")}>
               <div className="mt-1 text-xs text-muted-foreground">{t("accounts:clientCredentialMissing")}</div>
             </CellTooltip>
@@ -877,7 +916,7 @@ function AccountLifecycleTableRow({
               </div>
             </CellTooltip>
           ) : null}
-          {row.local && row.maintenanceOwner === "OTHER_CLIENT" ? (
+          {row.local && row.maintenanceOwner === MAINTENANCE_OWNER.OTHER_CLIENT ? (
             <CellTooltip content={t("accounts:clientCredentialMaintainedElsewhereDescription")}>
               <div className="mt-1 text-xs text-muted-foreground">{t("accounts:clientCredentialMaintainedElsewhere")}</div>
             </CellTooltip>
@@ -960,14 +999,14 @@ function AccountLifecycleTableRow({
               )}
             </div>
           </div>
-        ) : displayedEgressSource === "PROXY" || displayedEgressSource === "PARTNER_PROXY" ? (
+        ) : displayedEgressSource === ACCOUNT_EGRESS_SOURCE.PROXY || displayedEgressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY ? (
           <div className="min-w-0">
             <OverflowTooltip value={currentRemoteEgress && row.remote?.proxyDisplayName ? row.remote.proxyDisplayName : t("accounts:egressProxy")} className="text-sm font-medium text-foreground" />
           </div>
         ) : displayedEgressSource ? (
           <div>
           <span className="text-sm font-medium text-foreground">
-            {displayedEgressSource === "PARTNER_CLIENT"
+            {displayedEgressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT
               ? t("accounts:partnerClientEgress")
               : t("accounts:workerEgress")}
           </span>
@@ -975,7 +1014,7 @@ function AccountLifecycleTableRow({
           </div>
         ) : egressRechecking ? (
           <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            {row.remote?.maintenance?.probeStatus === "RUNNING" && <RotateCw className="size-3.5 animate-spin" />}
+            {row.remote?.maintenance?.probeStatus === ACCOUNT_MAINTENANCE_PROBE_STATUS.RUNNING && <RotateCw className="size-3.5 animate-spin" />}
             {egressRefreshLabel}
           </span>
         ) : (
@@ -1001,8 +1040,8 @@ function AccountLifecycleTableRow({
               ip={row.remote.observedExitIp}
               location={[row.remote.observedExitCountry, row.remote.observedExitRegion].filter(Boolean).join(" · ") || t("proxies:notObserved")}
               timezone={row.remote.observedExitTimezone}
-              showClientEgressWarning={displayedEgressSource === "PARTNER_CLIENT"
-                && row.remote.egressSource === "PARTNER_CLIENT"
+              showClientEgressWarning={displayedEgressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT
+                && row.remote.egressSource === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT
                 && row.remote.observedExitCountry === "CN"}
               t={t}
             />
@@ -1102,7 +1141,7 @@ function AccountLifecycleTableRow({
       <TableCell className="account-serving-column">
         <AccountRoutingCell row={row} t={t} />
         <StatusObservation observedAt={row.remote?.statusSnapshot.lastObservedAt ?? null} remote={Boolean(row.remote)} t={t} />
-        {row.remote?.networkRoutes?.some((route) => route.state === "OPEN") ? (
+        {row.remote?.networkRoutes?.some((route) => route.state === NETWORK_ROUTE_CIRCUIT_STATE.OPEN) ? (
           <span className="text-xs text-amber-600">{t("accounts:networkRouteOPEN")}</span>
         ) : null}
       </TableCell>
@@ -1152,9 +1191,12 @@ function AccountLifecycleTableRow({
               </Tooltip>
             </TooltipProvider>
           </div>
-          {row.remote?.accountPurpose === "STANDARD" && ["codex", "claudeoauth"].includes(row.remote.credentialAuthMode.toLowerCase()) ? (
+          {row.remote?.accountPurpose === ACCOUNT_PURPOSE.STANDARD && [
+            CREDENTIAL_AUTH_MODE.CODEX.toLowerCase(),
+            CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH.toLowerCase()
+          ].includes(row.remote.credentialAuthMode.toLowerCase()) ? (
             <AccountBenefitsCell key={`${row.remote.credentialRegistrationId}:${row.remote.activeBindingId}:${row.remote.runtimeConfigRevision}`}
-              accountId={row.remote.credentialRegistrationId} codex={row.remote.credentialAuthMode.toLowerCase() === "codex"}
+              accountId={row.remote.credentialRegistrationId} codex={row.remote.credentialAuthMode.toLowerCase() === CREDENTIAL_AUTH_MODE.CODEX.toLowerCase()}
               enabled={canRefreshUsage}
               canReadResult={authenticated && !rowDisabled}
               t={t} onUpdated={() => row.remote && onRefreshUsage(row.remote.credentialRegistrationId)} />
@@ -1162,7 +1204,7 @@ function AccountLifecycleTableRow({
           {quotaWindows.length ? (
             <div className="mt-1.5 space-y-1 text-xs text-muted-foreground">
               {quotaWindows.map((window, index) => {
-                const sharedQuota = window.scopeType === "MODEL_GROUP";
+                const sharedQuota = window.scopeType === QUOTA_WINDOW_SCOPE_TYPE.MODEL_GROUP;
                 const group = window.upstreamLimitGroup;
                 const startsGroup = sharedQuota && group && group !== quotaWindows[index - 1]?.upstreamLimitGroup;
                 const remainingPercent = percentNumber(window.remainingPercent);
@@ -1177,11 +1219,14 @@ function AccountLifecycleTableRow({
                   && remainingPercent != null
                   && remainingPercent <= reservePercent;
                 const creditsNotice = row.remote
-                  && ["codex", "codexpat"].includes(row.remote.credentialAuthMode.toLowerCase())
-                  && quotaStatus === "OK"
-                  && row.remote.statusSnapshot.quotaStatus === "OK"
+                  && [
+                    CREDENTIAL_AUTH_MODE.CODEX.toLowerCase(),
+                    CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase()
+                  ].includes(row.remote.credentialAuthMode.toLowerCase())
+                  && quotaStatus === QUOTA_STATE.OK
+                  && row.remote.statusSnapshot.quotaStatus === QUOTA_STATE.OK
                   && reservePercent == null
-                  && (window.status === "EXHAUSTED" || (remainingPercent != null && remainingPercent <= 0))
+                  && (window.status === QUOTA_WINDOW_OBSERVATION_STATUS.EXHAUSTED || (remainingPercent != null && remainingPercent <= 0))
                   ? t("accounts:codexQuotaCreditsNotice")
                   : null;
                 const windowName = quotaWindowLabel(window, t);
@@ -1287,7 +1332,7 @@ function AccountLifecycleTableRow({
           </div>
           {refreshEstimate !== null ? (
             <CellTooltip content={t(
-              refreshEstimateOwner === "officialClient"
+              refreshEstimateOwner === REFRESH_OWNER.OFFICIAL_CLIENT
                 ? "accounts:estimatedRefreshOfficialHint"
                 : row.remote ? "accounts:estimatedRefreshWorkerHint" : "accounts:estimatedRefreshLocalHint"
             )}>
@@ -1425,9 +1470,9 @@ function ConcurrencyGuardrailCell({
     ?? status.maxConcurrency;
   const configuredLimit = status.configuredMaxConcurrency;
   const scaleLimit = Math.max(status.maxConcurrency ?? 0, configuredLimit ?? 0, effectiveLimit ?? 0);
-  const atLimit = concurrency.state === "LIMITED"
+  const atLimit = concurrency.state === CONCURRENCY_STATE.LIMITED
     || (effectiveLimit != null && effectiveLimit > 0 && current >= effectiveLimit);
-  const rateLimited = rateLimit.state === "RATE_LIMITED";
+  const rateLimited = rateLimit.state === RATE_LIMIT_STATE.RATE_LIMITED;
   const reasons = [...rateLimit.reasons, ...concurrency.reasons];
   const progress = scaleLimit > 0
     ? Math.min(100, Math.max(0, current / scaleLimit * 100))
@@ -1597,7 +1642,7 @@ function AccountRowActions({
           <Pencil className="size-4" />
           {t("accounts:editAccount")}
         </DropdownMenuItem>
-        {row.remote?.accountPurpose !== "BYOK" ? <>
+        {row.remote?.accountPurpose !== ACCOUNT_PURPOSE.BYOK ? <>
         <DropdownMenuItem
           disabled={!row.actions.configurePrivateSpaces || busy || !authenticated}
           onSelect={() => {
@@ -1613,7 +1658,7 @@ function AccountRowActions({
           onSelect={() => onReplaceCredential(row)}
         >
           <KeyRound className="size-4" />
-          {!row.local || row.maintenanceOwner === "OTHER_CLIENT" ? t("accounts:takeoverTitle") : t("accounts:updateCredential")}
+          {!row.local || row.maintenanceOwner === MAINTENANCE_OWNER.OTHER_CLIENT ? t("accounts:takeoverTitle") : t("accounts:updateCredential")}
         </DropdownMenuItem>
         </> : null}
         {row.actions.refreshToken && row.local ? (
@@ -1807,9 +1852,9 @@ function StatusReasonsButton({
     return null;
   }
 
-  const blocking = dedupedReasons.some((reason) => reason.effect === "BLOCK");
+  const blocking = dedupedReasons.some((reason) => reason.effect === SERVING_REASON_EFFECT.BLOCK);
   const attention = !blocking && dedupedReasons.some((reason) =>
-    reason.effect === "WARNING" || isUnclassifiedReason(reason)
+    reason.effect === SERVING_REASON_EFFECT.WARNING || isUnclassifiedReason(reason)
   );
   const presentations = dedupedReasons.map((reason) => ({
     reason,
@@ -1900,7 +1945,7 @@ function StatusReasonsButton({
                 <div className="flex flex-wrap items-start gap-1.5">
                   {presentations.length > 1 && index === 0 ? (
                     <Badge
-                      tone={reason.effect === "BLOCK" ? "danger" : "warning"}
+                      tone={reason.effect === SERVING_REASON_EFFECT.BLOCK ? "danger" : "warning"}
                       className="mt-0.5 px-1.5 py-0 text-[10px]"
                     >
                       {t("accounts:primaryReasonBadge")}
@@ -2037,18 +2082,18 @@ function AccountRoutingCell({
 }) {
   const deletion = row.remote?.deletion;
   if (deletion) {
-    const detail = deletion.clientCleanupStatus === "REJECTED"
+    const detail = deletion.clientCleanupStatus === CLIENT_CLEANUP_STATUS.REJECTED
       ? t("accounts:deletionRejected")
-      : deletion.workerCleanupPending && deletion.clientCleanupStatus === "PENDING"
+      : deletion.workerCleanupPending && deletion.clientCleanupStatus === CLIENT_CLEANUP_STATUS.PENDING
         ? t("accounts:deletionWaitingBoth")
         : deletion.workerCleanupPending
           ? t("accounts:deletionWaitingWorker")
-          : deletion.clientCleanupStatus === "PENDING"
+          : deletion.clientCleanupStatus === CLIENT_CLEANUP_STATUS.PENDING
             ? t("accounts:deletionWaitingClient")
             : t("accounts:deletionFinalizing");
     return (
       <div className="min-w-0 max-w-48 space-y-1.5">
-        <Badge tone={deletion.clientCleanupStatus === "REJECTED" ? "danger" : "warning"}>
+        <Badge tone={deletion.clientCleanupStatus === CLIENT_CLEANUP_STATUS.REJECTED ? "danger" : "warning"}>
           {t("accounts:deletionInProgress")}
         </Badge>
         <div className="line-clamp-2 text-xs leading-4 text-muted-foreground" title={detail}>{detail}</div>
@@ -2069,8 +2114,8 @@ function AccountRoutingCell({
   const circuit = row.remote?.circuit;
   const activeCircuitLastReason = circuit && (
     !circuit.available
-    || circuit.state !== "CLOSED"
-    || rawReasons.some((reason) => reason.dimension === "CIRCUIT")
+    || circuit.state !== PARTNER_ACCOUNT_CIRCUIT_STATE.CLOSED
+    || rawReasons.some((reason) => reason.dimension === SERVING_REASON_DIMENSION.CIRCUIT)
   )
     ? cleanText(circuit.lastReason)
     : null;
@@ -2081,8 +2126,8 @@ function AccountRoutingCell({
     : null;
   const maintenance = row.remote?.maintenance;
   const activeMaintenanceMessage = maintenance && (
-    row.remote?.serving.state !== "READY"
-    || rawReasons.some((reason) => reason.dimension === "PROBE")
+    row.remote?.serving.state !== SERVING_STATE.READY
+    || rawReasons.some((reason) => reason.dimension === SERVING_REASON_DIMENSION.PROBE)
   )
     ? cleanText(maintenance.message)
     : null;
@@ -2111,12 +2156,12 @@ function AccountRoutingCell({
 
   const identityVerificationBlocked = reasons.some((reason) => isIdentityVerificationReason(reason));
   const tosViolationBlocked = reasons.some((reason) => isTosViolationReason(reason));
-  const accountAccessBlocked = row.authorization.state === "ACCESS_BLOCKED"
+  const accountAccessBlocked = row.authorization.state === AUTHORIZATION_STATE.ACCESS_BLOCKED
     || reasons.some((reason) => isAccountAccessBlockReason(reason));
   const unclassifiedProblem = Boolean(primaryPresentation?.unclassified)
     || reasons.some((reason) => isUnclassifiedReason(reason));
   const recommendation = accountActionRecommendation(row, t);
-  const recoveryText = row.summary.recovery !== "none"
+  const recoveryText = row.summary.recovery !== ACCOUNT_RECOVERY.NONE
     ? (row.summary.userActionRequired
       ? recommendation.description
       : t(`accounts:accountCommandRecovery.${row.summary.recovery}`))
@@ -2330,8 +2375,8 @@ const RestrictedModelsCell = memo(function RestrictedModelsCell({
   const renderNowMillis = Date.now();
   const restrictedOrCircuitModels = row.remote?.capability?.models.filter((model) => {
     const openedUntilMillis = model.openedUntil ? Date.parse(model.openedUntil) : Number.NaN;
-    return model.status === "RESTRICTED"
-      || model.status === "UNAVAILABLE"
+    return model.status === MODEL_CAPABILITY_STATUS.RESTRICTED
+      || model.status === MODEL_CAPABILITY_STATUS.UNAVAILABLE
       || (Number.isFinite(openedUntilMillis) && openedUntilMillis > renderNowMillis);
   }) ?? [];
 
@@ -2350,7 +2395,7 @@ const RestrictedModelsCell = memo(function RestrictedModelsCell({
           .map((model) => (model.openedUntil ? Date.parse(model.openedUntil) : Number.NaN))
           .filter((millis) => Number.isFinite(millis))
           .sort((left, right) => right - left)[0] ?? Number.NaN;
-        const hasUnavailable = group.variants.some((model) => model.status === "UNAVAILABLE");
+        const hasUnavailable = group.variants.some((model) => model.status === MODEL_CAPABILITY_STATUS.UNAVAILABLE);
         return (
           <ModelRestrictionTooltip
             key={group.key}
@@ -2437,7 +2482,7 @@ function ModelRestrictionTooltip({
   t: Translate;
   children: ReactNode;
 }) {
-  const hasUnavailable = group.variants.some((model) => model.status === "UNAVAILABLE");
+  const hasUnavailable = group.variants.some((model) => model.status === MODEL_CAPABILITY_STATUS.UNAVAILABLE);
   const primaryModel = group.variants.find((model) => model.errorCode || model.reason) ?? group.defaultVariant;
   const matchedProblem = findMatchingProblemForModels(
     currentProblems,
@@ -2514,7 +2559,7 @@ function ModelRestrictionTooltip({
                       {variant.model}
                     </span>
                     <Badge
-                      tone={variant.status === "UNAVAILABLE" ? "danger" : "warning"}
+                      tone={variant.status === MODEL_CAPABILITY_STATUS.UNAVAILABLE ? "danger" : "warning"}
                       className="px-1.5 py-0 text-[10px]"
                     >
                       {effortLevelLabel(variant.effortVariant?.effort ?? "")}
@@ -2703,11 +2748,11 @@ function AccountCommandState({
       <div className="flex min-w-0 items-center gap-1.5 text-sm text-foreground">
         {labelOverride ? (
           <Clock3 className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-        ) : command?.phase === "running" ? (
+        ) : command?.phase === ACCOUNT_COMMAND_PHASE.RUNNING ? (
           <RotateCw className="size-4 shrink-0 animate-spin text-amber-600 dark:text-amber-400" />
-        ) : command?.phase === "succeeded" ? (
+        ) : command?.phase === ACCOUNT_COMMAND_PHASE.SUCCEEDED ? (
           <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-        ) : command?.phase === "terminal" ? (
+        ) : command?.phase === ACCOUNT_COMMAND_PHASE.TERMINAL ? (
           <TriangleAlert className="size-4 shrink-0 text-destructive" />
         ) : (
           <Clock3 className="size-4 shrink-0 text-muted-foreground" />
@@ -2728,34 +2773,34 @@ function AccountCommandState({
 function accountCommandStatusLabel(command: AccountCommandView, t: Translate) {
   const operation = operationName(command.commandType, t);
   switch (command.phase) {
-    case "queued":
+    case ACCOUNT_COMMAND_PHASE.QUEUED:
       return t("accounts:operationPending", { operation });
-    case "running":
+    case ACCOUNT_COMMAND_PHASE.RUNNING:
       return t("accounts:operationRunning", { operation });
-    case "waiting":
-      return command.recovery === "timer"
+    case ACCOUNT_COMMAND_PHASE.WAITING:
+      return command.recovery === ACCOUNT_RECOVERY.TIMER
         ? t("accounts:operationRetryWaitWithAction", { operation, count: command.attemptCount })
         : t(`accounts:accountCommandRecovery.${command.recovery}`);
-    case "terminal":
+    case ACCOUNT_COMMAND_PHASE.TERMINAL:
       return t("accounts:operationFailedWithAction", { operation });
-    case "succeeded":
+    case ACCOUNT_COMMAND_PHASE.SUCCEEDED:
       return t("accounts:operationSucceeded", { operation });
-    case "superseded":
+    case ACCOUNT_COMMAND_PHASE.SUPERSEDED:
       return t("accounts:operationSuperseded", { operation });
-    case "cancelled":
+    case ACCOUNT_COMMAND_PHASE.CANCELLED:
       return t("accounts:operationCancelled", { operation });
   }
 }
 
 function operationName(commandType: AccountCommandView["commandType"], t: Translate) {
   switch (commandType) {
-    case "DELETE_ACCOUNT":
+    case ACCOUNT_COMMAND_TYPE.DELETE_ACCOUNT:
       return t("accounts:operationDeleteAccount");
-    case "SYNC_CONFIGURATION":
+    case ACCOUNT_COMMAND_TYPE.SYNC_CONFIGURATION:
       return t("accounts:operationSyncConfiguration");
-    case "TEE_ROLLOUT":
+    case ACCOUNT_COMMAND_TYPE.TEE_ROLLOUT:
       return t("accounts:operationRestoreWorkerBinding");
-    case "ENSURE_DEPLOYED":
+    case ACCOUNT_COMMAND_TYPE.ENSURE_DEPLOYED:
       return t("accounts:operationRestoreAccount");
   }
 }

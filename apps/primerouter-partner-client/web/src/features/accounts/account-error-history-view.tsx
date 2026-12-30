@@ -19,6 +19,7 @@ import {
   SelectValue
 } from "../../components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { ACCOUNT_ERROR_OPERATION_TYPE } from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
 import { displayApiErrorMessage } from "../../domain/partner-web-errors";
 import { cn } from "../../lib/utils";
@@ -134,14 +135,14 @@ export function AccountErrorHistoryView({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">{t("accounts:errorOperationAll")}</SelectItem>
-            <SelectItem value="REQUEST">{t("accounts:errorOperationRequest")}</SelectItem>
-            <SelectItem value="PROBE">{t("accounts:errorOperationProbe")}</SelectItem>
-            <SelectItem value="PROFILE_REFRESH">{t("accounts:errorOperationProfileRefresh")}</SelectItem>
-            <SelectItem value="USAGE_REFRESH">{t("accounts:errorOperationUsageRefresh")}</SelectItem>
-            {!enterpriseMode ? <SelectItem value="OAUTH_REFRESH">{t("accounts:errorOperationOAuthRefresh")}</SelectItem> : null}
-            <SelectItem value="CREDENTIAL_PROVISION">{t("accounts:errorOperationCredentialProvision")}</SelectItem>
-            <SelectItem value="CONNECTION_TEST">{t("accounts:errorOperationConnectionTest")}</SelectItem>
-            <SelectItem value="STATUS_REPORT">{t("accounts:errorOperationStatusReport")}</SelectItem>
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.REQUEST}>{t("accounts:errorOperationRequest")}</SelectItem>
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.PROBE}>{t("accounts:errorOperationProbe")}</SelectItem>
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.PROFILE_REFRESH}>{t("accounts:errorOperationProfileRefresh")}</SelectItem>
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.USAGE_REFRESH}>{t("accounts:errorOperationUsageRefresh")}</SelectItem>
+            {!enterpriseMode ? <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.OAUTH_REFRESH}>{t("accounts:errorOperationOAuthRefresh")}</SelectItem> : null}
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.CREDENTIAL_PROVISION}>{t("accounts:errorOperationCredentialProvision")}</SelectItem>
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.CONNECTION_TEST}>{t("accounts:errorOperationConnectionTest")}</SelectItem>
+            <SelectItem value={ACCOUNT_ERROR_OPERATION_TYPE.STATUS_REPORT}>{t("accounts:errorOperationStatusReport")}</SelectItem>
           </SelectContent>
         </Select>
         <Button

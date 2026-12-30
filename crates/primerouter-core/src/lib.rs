@@ -10,9 +10,11 @@ pub mod credential;
 pub mod egress;
 pub mod error;
 pub mod model;
+pub mod observation;
 pub mod protocol;
 pub mod provider;
 pub mod relay;
 pub mod responses_websocket;
 
 pub use model::{CanonicalReasoningEffort, ModelType};
+pub use observation::ObservationOutcome;

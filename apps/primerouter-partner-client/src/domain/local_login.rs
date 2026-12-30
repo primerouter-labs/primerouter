@@ -45,6 +45,92 @@ impl LocalLoginSnapshot {
     }
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalLoginBindingStatus {
+    Pending,
+    Synced,
+    UploadFailed,
+    Paused,
+    AccountChanged,
+    TakenOver,
+    Expired,
+    Missing,
+    ApiKey,
+    TokenMissing,
+    NonOfficialProvider,
+    Unavailable,
+    AuthorizationRequired,
+    Unsupported,
+    Invalid,
+    FingerprintUnavailable,
+}
+
+impl LocalLoginBindingStatus {
+    pub const fn is_reconcilable(self) -> bool {
+        matches!(self, Self::Pending | Self::Synced | Self::UploadFailed)
+    }
+
+    pub const fn is_transient_recovery_eligible(self) -> bool {
+        matches!(
+            self,
+            Self::Missing
+                | Self::TokenMissing
+                | Self::Invalid
+                | Self::Unavailable
+                | Self::Expired
+                | Self::AuthorizationRequired
+        )
+    }
+
+    pub const fn from_read_error(error: LocalLoginReadError) -> Self {
+        match error {
+            LocalLoginReadError::Missing => Self::Missing,
+            LocalLoginReadError::ApiKey => Self::ApiKey,
+            LocalLoginReadError::TokenMissing => Self::TokenMissing,
+            LocalLoginReadError::NonOfficialProvider => Self::NonOfficialProvider,
+            LocalLoginReadError::Unavailable => Self::Unavailable,
+            LocalLoginReadError::AuthorizationRequired => Self::AuthorizationRequired,
+            LocalLoginReadError::Unsupported => Self::Unsupported,
+            LocalLoginReadError::Invalid => Self::Invalid,
+            LocalLoginReadError::FingerprintUnavailable => Self::FingerprintUnavailable,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalLoginViewStatus {
+    Available,
+    Expired,
+    LoginDetected,
+    Missing,
+    ApiKey,
+    TokenMissing,
+    NonOfficialProvider,
+    Unavailable,
+    AuthorizationRequired,
+    Unsupported,
+    Invalid,
+    FingerprintUnavailable,
+}
+
+impl LocalLoginViewStatus {
+    pub const fn from_read_error(error: LocalLoginReadError) -> Self {
+        match error {
+            LocalLoginReadError::Missing => Self::Missing,
+            LocalLoginReadError::ApiKey => Self::ApiKey,
+            LocalLoginReadError::TokenMissing => Self::TokenMissing,
+            LocalLoginReadError::NonOfficialProvider => Self::NonOfficialProvider,
+            LocalLoginReadError::Unavailable => Self::Unavailable,
+            LocalLoginReadError::AuthorizationRequired => Self::AuthorizationRequired,
+            LocalLoginReadError::Unsupported => Self::Unsupported,
+            LocalLoginReadError::Invalid => Self::Invalid,
+            LocalLoginReadError::FingerprintUnavailable => Self::FingerprintUnavailable,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalLoginBinding {
@@ -53,7 +139,7 @@ pub struct LocalLoginBinding {
     pub identity: String,
     pub account_key: String,
     pub enabled: bool,
-    pub status: String,
+    pub status: LocalLoginBindingStatus,
     pub last_checked_at: u64,
     #[serde(default)]
     pub upload_pending: bool,
@@ -77,7 +163,7 @@ pub struct LocalLoginSupplyStop {
 pub struct LocalLoginAccountSource {
     pub provider: LocalLoginProvider,
     pub enabled: bool,
-    pub status: String,
+    pub status: LocalLoginBindingStatus,
 }
 
 #[derive(Serialize)]
@@ -90,7 +176,7 @@ pub struct LocalLoginView {
     pub label: Option<String>,
     pub email: Option<String>,
     pub expires_at: Option<u64>,
-    pub status: String,
+    pub status: LocalLoginViewStatus,
     pub binding: Option<LocalLoginBinding>,
     pub renewal: LocalLoginRenewalView,
 }

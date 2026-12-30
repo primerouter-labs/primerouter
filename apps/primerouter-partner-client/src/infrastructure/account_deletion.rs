@@ -267,7 +267,7 @@ async fn pause_local_login(
             continue;
         }
         binding.enabled = false;
-        binding.status = "paused".to_string();
+        binding.status = crate::domain::local_login::LocalLoginBindingStatus::Paused;
         binding.upload_pending = false;
         binding
             .pending_stops

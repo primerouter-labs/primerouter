@@ -35,9 +35,9 @@ impl OAuthProvider {
 
     fn canonical_provider_code(self) -> &'static str {
         match self {
-            Self::Codex => "openai",
-            Self::Claude => "anthropic",
-            Self::Antigravity => "antigravity",
+            Self::Codex => primerouter_compat_contract::ProviderId::OpenAi.as_str(),
+            Self::Claude => primerouter_compat_contract::ProviderId::Anthropic.as_str(),
+            Self::Antigravity => primerouter_compat_contract::ProviderId::Antigravity.as_str(),
         }
     }
 }

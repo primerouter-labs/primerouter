@@ -125,9 +125,20 @@ impl ResponsesWebSocketIo {
                                     .as_ref()
                                     .and_then(|observation| observation.facts.as_ref());
                                 let observed = match &message {
-                                    Message::Text(text) => Some(observe_frame_with_facts(facts_ref, "responses", text)),
-                                    Message::Binary(bytes) => std::str::from_utf8(bytes).ok()
-                                        .map(|text| observe_frame_with_facts(facts_ref, "responses", text)),
+                                    Message::Text(text) => Some(observe_frame_with_facts(
+                                        facts_ref,
+                                        crate::domain::error_classifier::ObservationProtocol::Responses,
+                                        text,
+                                    )),
+                                    Message::Binary(bytes) => std::str::from_utf8(bytes)
+                                        .ok()
+                                        .map(|text| {
+                                            observe_frame_with_facts(
+                                                facts_ref,
+                                                crate::domain::error_classifier::ObservationProtocol::Responses,
+                                                text,
+                                            )
+                                        }),
                                     _ => None,
                                 };
                                 if observed.as_ref().is_some_and(|event| event.terminal.is_some()) {

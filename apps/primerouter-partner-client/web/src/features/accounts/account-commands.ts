@@ -23,8 +23,13 @@ import {
 import {
   ACCOUNT_PURPOSE,
   CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_IMPORT_FORMAT,
+  CREDENTIAL_SETUP_METHOD,
+  CREDENTIAL_SOURCE_TYPE,
+  KIRO_AUTH_METHOD,
   LOCAL_ACCOUNT_INTENT,
 } from "../../constants/domain";
+import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { optional, type LlmProviderCode, type SourceType, type Translate } from "../../domain/llm-provider";
 import type { AccountPurpose, ClaudeOAuthMode, CodexCredentialMethod } from "./account-composer";
 
@@ -66,13 +71,13 @@ export function buildManualApiKeyRequests({
 }): PartnerCredentialRequest[] {
   const accessToken = manualSecret.trim();
   if (!accessToken) {
-    throw browserError("PARTNER_WEB_API_KEY_REQUIRED");
+    throw browserError(PartnerWebErrorCode.PARTNER_WEB_API_KEY_REQUIRED);
   }
   if (/[\r\n,;]/.test(accessToken)) {
-    throw browserError("PARTNER_WEB_SINGLE_API_KEY_REQUIRED");
+    throw browserError(PartnerWebErrorCode.PARTNER_WEB_SINGLE_API_KEY_REQUIRED);
   }
   if (!label.trim()) {
-    throw browserError("PARTNER_WEB_ACCOUNT_DISPLAY_NAME_REQUIRED");
+    throw browserError(PartnerWebErrorCode.PARTNER_WEB_ACCOUNT_DISPLAY_NAME_REQUIRED);
   }
   return [{
     llmProviderCode,
@@ -131,19 +136,19 @@ export function generateLlmProviderOAuthUrl(
   claudeOAuthMode: ClaudeOAuthMode,
   _t: Translate
 ) {
-  if (sourceType === "codexAuth") {
+  if (sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH) {
     return generateOpenAICodexAuthUrl();
   }
-  if (sourceType === "claudeAuth" && claudeOAuthMode === "setupToken") {
+  if (sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH && claudeOAuthMode === CREDENTIAL_SETUP_METHOD.SETUP_TOKEN) {
     return generateClaudeSetupTokenAuthUrl();
   }
-  if (sourceType === "claudeAuth") {
+  if (sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH) {
     return generateClaudeCodeAuthUrl();
   }
-  if (sourceType === "antigravityAuth") {
+  if (sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH) {
     return generateAntigravityAuthUrl();
   }
-  throw browserError("PARTNER_WEB_OAUTH_SOURCE_UNSUPPORTED");
+  throw browserError(PartnerWebErrorCode.PARTNER_WEB_OAUTH_SOURCE_UNSUPPORTED);
 }
 
 export function exchangeLlmProviderOAuthCredential(
@@ -171,10 +176,10 @@ export function exchangeLlmProviderOAuthCredential(
     ...egress,
     ...replacement
   };
-  if (sourceType === "codexAuth") {
+  if (sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH) {
     return exchangeOpenAICodexCode(request);
   }
-  if (sourceType === "antigravityAuth") {
+  if (sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH) {
     return exchangeAntigravityCode(request);
   }
   return exchangeClaudeCode(request);
@@ -225,13 +230,13 @@ export function importKiroOAuthCredential({
   replacement,
   confirmedAllowedUpstreamDomains
 }: {
-  format: "refreshToken";
+  format: typeof CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN;
   content: string;
   region?: string;
   startUrl?: string;
   clientId?: string;
   clientSecret?: string;
-  authMethod?: "idc" | "social";
+  authMethod?: typeof KIRO_AUTH_METHOD.IDC | typeof KIRO_AUTH_METHOD.SOCIAL;
   label: string;
   publicRouteEnabled: boolean;
   accountPurpose: AccountPurpose;
@@ -268,8 +273,8 @@ export function importCodexCredential(
   replacement?: CredentialReplacement,
   confirmedAllowedUpstreamDomains?: string[]
 ) {
-  if (method === "oauth") {
-    throw browserError("PARTNER_WEB_CODEX_IMPORT_METHOD_INVALID");
+  if (method === CREDENTIAL_SETUP_METHOD.OAUTH) {
+    throw browserError(PartnerWebErrorCode.PARTNER_WEB_CODEX_IMPORT_METHOD_INVALID);
   }
   return importOpenAICodexCredential({
     format: method,

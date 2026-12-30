@@ -13,6 +13,8 @@ import {
   ACCOUNT_MAINTENANCE_PROBE_STATUS,
   ACCOUNT_PROBLEM_KIND,
   ACCOUNT_PURPOSE,
+  ACCOUNT_RECOVERY,
+  ACCOUNT_TIER,
   AUTHORIZATION_STATE,
   AVAILABILITY_STATE,
   CONCURRENCY_STATE,
@@ -25,6 +27,7 @@ import {
   OAUTH_REFRESHABLE_AUTH_MODES,
   PARTNER_ACCOUNT_CIRCUIT_STATE,
   PARTNER_ACCOUNT_KEY_TYPE,
+  QUOTA_DETAIL_UNIT,
   QUOTA_STATE,
   QUOTA_WINDOW_OBSERVATION_STATUS,
   QUOTA_WINDOW_SCOPE_TYPE,
@@ -33,7 +36,11 @@ import {
   REGISTRATION_STATE,
   WORKER_CREDENTIAL_STATUS,
   WORKER_RUNTIME_STATE,
+  type AccountRecovery,
+  type AccountTier,
 } from "../constants/domain";
+import { ApiErrorCode } from "../constants/error-codes";
+import { BizCodes } from "../i18n/generated/biz-codes";
 
 export type AccountActionRecommendation = {
   tone: "neutral" | "success" | "warning" | "danger";
@@ -115,24 +122,24 @@ export function accountActionRecommendation(
   ];
   const hasIdentityVerificationBlock = combinedReasons.some((reason) =>
     reason.evidence?.kind === ACCOUNT_PROBLEM_KIND.IDENTITY_VERIFICATION
-    || reason.code === "ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED"
-    || reason.code === "ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED"
+    || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED
+    || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED
   );
   const hasTosViolationBlock = combinedReasons.some((reason) =>
-    reason.code === "ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION"
-    || reason.evidence?.errorCode === "ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION"
-    || reason.evidence?.bizCode === 330458
+    reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION
+    || reason.evidence?.errorCode === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION
+    || reason.evidence?.bizCode === BizCodes.ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION
   );
   const hasAccountAccessBlock = row.authorization.state === AUTHORIZATION_STATE.ACCESS_BLOCKED
     || combinedReasons.some((reason) =>
       reason.evidence?.kind === ACCOUNT_PROBLEM_KIND.ACCESS
-      || reason.code === "ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION"
-      || reason.code === "ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED"
-      || reason.code === "ATTESTED_WORKER_OAUTH_REFRESH_ACCOUNT_ON_HOLD"
-      || reason.code === "ATTESTED_WORKER_UPSTREAM_OAUTH_ORGANIZATION_NOT_ALLOWED"
-      || reason.code === "ATTESTED_WORKER_UPSTREAM_API_KEY_AUTHENTICATION_DISABLED"
-      || reason.code === "ATTESTED_WORKER_UPSTREAM_CLAUDE_SUBSCRIPTION_ACCESS_DISABLED"
-      || reason.code === "PARTNER_CLIENT_OAUTH_PROVIDER_ACCESS_RESTRICTED"
+      || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION
+      || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED
+      || reason.code === ApiErrorCode.ATTESTED_WORKER_OAUTH_REFRESH_ACCOUNT_ON_HOLD
+      || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_OAUTH_ORGANIZATION_NOT_ALLOWED
+      || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_API_KEY_AUTHENTICATION_DISABLED
+      || reason.code === ApiErrorCode.ATTESTED_WORKER_UPSTREAM_CLAUDE_SUBSCRIPTION_ACCESS_DISABLED
+      || reason.code === ApiErrorCode.PARTNER_CLIENT_OAUTH_PROVIDER_ACCESS_RESTRICTED
     );
   const accessRecoveryDescription = hasIdentityVerificationBlock
     ? t("accounts:actionRecoverIdentityVerification")
@@ -141,24 +148,25 @@ export function accountActionRecommendation(
       : hasAccountAccessBlock
         ? t("accounts:actionRecoverAccountAccess")
         : null;
-  const description = {
-    reauthorize: isApiKeyLifecycleAccount(row)
+  const recoveryDescriptions: Record<AccountRecovery, string> = {
+    [ACCOUNT_RECOVERY.REAUTHORIZE]: isApiKeyLifecycleAccount(row)
       ? t("accounts:actionReplaceCredential")
       : t("accounts:actionReauthorizeOAuth"),
-    replaceCredential: t("accounts:actionReplaceCredential"),
-    workerOnline: t("accounts:actionCheckRuntime"),
-    runtimeSession: t("accounts:accountCommandRecovery.runtimeSession"),
-    policyChange: t("accounts:actionReviewPolicy"),
-    partnerAuthentication: t("accounts:accountCommandRecovery.partnerAuthentication"),
-    clientUpdate: t("accounts:accountCommandRecovery.clientUpdate"),
-    operatorIntervention: accessRecoveryDescription ?? row.summary.message ?? t("accounts:actionCheckRuntime"),
-    timer: t("accounts:actionWaitRateLimit"),
-    relayReconciliation: t("accounts:actionUploadCredential"),
-    none: accessRecoveryDescription
+    [ACCOUNT_RECOVERY.REPLACE_CREDENTIAL]: t("accounts:actionReplaceCredential"),
+    [ACCOUNT_RECOVERY.WORKER_ONLINE]: t("accounts:actionCheckRuntime"),
+    [ACCOUNT_RECOVERY.RUNTIME_SESSION]: t("accounts:accountCommandRecovery.runtimeSession"),
+    [ACCOUNT_RECOVERY.POLICY_CHANGE]: t("accounts:actionReviewPolicy"),
+    [ACCOUNT_RECOVERY.PARTNER_AUTHENTICATION]: t("accounts:accountCommandRecovery.partnerAuthentication"),
+    [ACCOUNT_RECOVERY.CLIENT_UPDATE]: t("accounts:accountCommandRecovery.clientUpdate"),
+    [ACCOUNT_RECOVERY.OPERATOR_INTERVENTION]: accessRecoveryDescription ?? row.summary.message ?? t("accounts:actionCheckRuntime"),
+    [ACCOUNT_RECOVERY.TIMER]: t("accounts:actionWaitRateLimit"),
+    [ACCOUNT_RECOVERY.RELAY_RECONCILIATION]: t("accounts:actionUploadCredential"),
+    [ACCOUNT_RECOVERY.NONE]: accessRecoveryDescription
       ?? (isApiKeyLifecycleAccount(row) && row.quota.state === QUOTA_STATE.EXHAUSTED
         ? t("accounts:actionRecoverBillingQuota")
         : row.availability.state === AVAILABILITY_STATE.READY ? t("accounts:actionHealthy") : t("accounts:actionUploadCredential"))
-  }[row.summary.recovery];
+  };
+  const description = recoveryDescriptions[row.summary.recovery];
   return {
     tone: lifecycleTone(row),
     title: t("accounts:actionRecommended"),
@@ -356,7 +364,7 @@ export function quotaCreditsSummary(
   t: Translate
 ) {
   if (
-    detail?.unit !== "credits"
+    detail?.unit !== QUOTA_DETAIL_UNIT.CREDITS
     || typeof detail.used !== "number"
     || !Number.isFinite(detail.used)
     || typeof detail.limit !== "number"
@@ -396,7 +404,7 @@ export function quotaCreditsBreakdown(
   detail: PartnerLlmAccountQuotaWindowDetail | null | undefined,
   t: Translate
 ): string[] {
-  if (detail?.unit !== "credits") {
+  if (detail?.unit !== QUOTA_DETAIL_UNIT.CREDITS) {
     return [];
   }
   const lines: string[] = [];
@@ -708,19 +716,19 @@ export function accountTierLabel(
   if (!tier) {
     return "-";
   }
-  const knownLabels: Record<string, string> = {
-    free: "Free",
-    plus: "Plus",
-    pro: "Pro",
-    max: "Max",
-    team: "Team",
-    business: "Business",
-    enterprise: "Enterprise",
-    edu: "Edu",
-    go: "Go",
-    api: "API"
+  const knownLabels: Record<AccountTier, string> = {
+    [ACCOUNT_TIER.FREE]: "Free",
+    [ACCOUNT_TIER.PLUS]: "Plus",
+    [ACCOUNT_TIER.PRO]: "Pro",
+    [ACCOUNT_TIER.MAX]: "Max",
+    [ACCOUNT_TIER.TEAM]: "Team",
+    [ACCOUNT_TIER.BUSINESS]: "Business",
+    [ACCOUNT_TIER.ENTERPRISE]: "Enterprise",
+    [ACCOUNT_TIER.EDU]: "Edu",
+    [ACCOUNT_TIER.GO]: "Go",
+    [ACCOUNT_TIER.API]: "API"
   };
-  return planName?.trim() || (knownLabels[tier.toLowerCase()] ?? tier);
+  return planName?.trim() || (knownLabels[tier.toLowerCase() as AccountTier] ?? tier);
 }
 
 export function shortAccountKey(value: string) {

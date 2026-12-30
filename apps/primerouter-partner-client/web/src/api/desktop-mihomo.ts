@@ -1,5 +1,10 @@
 import { isFailureRecord, type FailureRecord } from "../i18n/generated/resolve-error";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import type {
+  MihomoNodeProbeStatus,
+  PARTNER_PROXY_FALLBACK_MODE,
+  PARTNER_PROXY_PROTOCOL,
+} from "../constants/domain";
 
 export type DesktopMihomoConfig = {
   configPath: string;
@@ -16,7 +21,7 @@ export type DesktopMihomoConfig = {
 
 export type DesktopMihomoNodeProbe = {
   nodeId: string;
-  status: "success" | "timeout" | "failed" | "dnsFailed" | "unavailable" | "unsupported";
+  status: MihomoNodeProbeStatus;
   elapsedMillis: number | null;
   connectedIp: string | null;
   checkedAtUnix: number;
@@ -34,14 +39,14 @@ export type DesktopMihomoNodeDelay = {
 
 export type DesktopMihomoProxy = {
   displayName: string;
-  protocol: "socks5h";
+  protocol: typeof PARTNER_PROXY_PROTOCOL.SOCKS5H;
   host: "127.0.0.1";
   port: number;
   username: string;
   password: string;
   expiresAtUnix: null;
   expiryWarnDays: 7;
-  fallbackMode: "none";
+  fallbackMode: typeof PARTNER_PROXY_FALLBACK_MODE.NONE;
   fallbackProxyId: null;
 };
 

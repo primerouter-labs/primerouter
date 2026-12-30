@@ -384,7 +384,8 @@ impl EnclaveAttestedWorkerService {
                 let completion = match received {
                     Ok(completion) => completion,
                     Err(error) => {
-                        request_observation.finish("error");
+                        request_observation
+                            .finish(primerouter_core::observation::ObservationOutcome::Error);
                         let _ = sender
                             .send(Err(
                                 crate::interface::grpc::error::attested_worker_error_to_status(
@@ -449,7 +450,11 @@ impl EnclaveAttestedWorkerService {
                         };
                         let mut queue = observation::Activity::measured("downstream.grpc_queue");
                         let closed = grpc_sender.send(outbound).await.is_err();
-                        queue.finish(if closed { "canceled" } else { "success" });
+                        queue.finish(if closed {
+                            primerouter_core::observation::ObservationOutcome::Cancelled
+                        } else {
+                            primerouter_core::observation::ObservationOutcome::Success
+                        });
                         if closed {
                             return;
                         }
@@ -475,7 +480,8 @@ impl EnclaveAttestedWorkerService {
                 .await;
                 retry_control_reader.abort();
                 if sender.is_closed() {
-                    request_observation.finish("canceled");
+                    request_observation
+                        .finish(primerouter_core::observation::ObservationOutcome::Cancelled);
                 } else {
                     request_observation.result(&result);
                 }

@@ -193,9 +193,9 @@ fn resolve_transport_kind(
     observed: Option<&primerouter_trust::UsageReceiptTransport>,
     fallback: TargetTransportKind,
 ) -> TargetTransportKind {
-    match observed.map(|t| t.final_transport.as_str()) {
-        Some("websocket") => TargetTransportKind::WebSocket,
-        Some("http") => TargetTransportKind::Http,
+    match observed.and_then(primerouter_trust::UsageReceiptTransport::final_transport_kind) {
+        Some(primerouter_trust::ReceiptTransportKind::Websocket) => TargetTransportKind::WebSocket,
+        Some(primerouter_trust::ReceiptTransportKind::Http) => TargetTransportKind::Http,
         _ => fallback,
     }
 }
@@ -1755,11 +1755,7 @@ async fn execute_http_dispatch(spec: PreparedDispatch) -> (AuxHostEvent, bool) {
         .as_deref()
         .is_some_and(|v| !v.trim().is_empty());
     let endpoint = safe_aux_endpoint(&spec.url).to_string();
-    let method = match spec.method {
-        HttpMethod::Get => "GET",
-        HttpMethod::Post => "POST",
-        HttpMethod::Delete => "DELETE",
-    };
+    let method = spec.method.as_str();
     let encoding = body_encoding_name(spec.body_encoding);
     let token = spec.token.clone();
     let header_names: Vec<String> = spec.headers.iter().map(|h| h.name.clone()).collect();

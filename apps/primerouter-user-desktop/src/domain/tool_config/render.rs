@@ -627,7 +627,11 @@ pub(crate) fn claude_model_picker(source: &Source) -> Result<Value> {
     let eligible: Vec<&super::Model> = source
         .models
         .iter()
-        .filter(|model| model.reasoning_capabilities.contains_key("claude.messages"))
+        .filter(|model| {
+            model
+                .reasoning_capabilities
+                .contains_key(super::DesktopCapabilityOperation::ClaudeMessages.as_str())
+        })
         .collect();
     if eligible.is_empty() {
         return Err(Error::new(ErrorCode::SourceUnavailable));

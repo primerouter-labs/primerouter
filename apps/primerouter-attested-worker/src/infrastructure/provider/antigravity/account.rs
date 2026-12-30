@@ -218,14 +218,14 @@ pub(crate) async fn probe_account_profile(
         return successful_profile(unavailable_profile());
     }
     let resolved_provider_code = if provider_code.trim().is_empty()
-        || provider_code.eq_ignore_ascii_case("google")
+        || endpoints::provider_id_for_code(provider_code).ok() == Some(ProviderId::Google)
     {
-        "antigravity"
+        ProviderId::Antigravity.as_str()
     } else {
         provider_code
     };
     let resolved_channel_code = if channel_code.trim().is_empty() {
-        "antigravity_oauth"
+        ChannelKind::AntigravityOauth.as_str()
     } else {
         channel_code
     };
@@ -401,12 +401,16 @@ async fn probe_available_models_capabilities(
     let body = response.text().ok()?;
     let mut windows = Vec::new();
     let normalized = super::service::normalize_available_models_manifest(&body, &mut windows).ok()?;
+    use crate::domain::api_key_execution::ModelCapabilityEndpoint;
     model_capability_snapshot_json(
         &pinned,
         &normalized,
-        "google",
+        ProviderId::Google.as_str(),
         "antigravity_models",
-        &["stream_generate_content", "generate_content"],
+        &[
+            ModelCapabilityEndpoint::AntigravityStreamGenerateContent,
+            ModelCapabilityEndpoint::AntigravityGenerateContent,
+        ],
     )
     .ok()
 }

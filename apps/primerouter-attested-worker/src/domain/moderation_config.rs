@@ -227,11 +227,12 @@ pub(crate) fn compile(
     }
     let mut priorities = std::collections::HashSet::new();
     for profile in parsed.profiles.values() {
+        use crate::domain::reasoning_policy::BoundReasoningEffort;
         if !(1..=32).contains(&profile.priority)
-            || (profile.reasoning_effort != "DEFAULT"
+            || (profile.reasoning_effort != BoundReasoningEffort::DEFAULT_WIRE
                 && profile.reasoning_effort != profile.effective_reasoning_effort)
-            || (profile.effective_reasoning_effort == "UNSPECIFIED"
-                && profile.reasoning_effort != "DEFAULT")
+            || (profile.effective_reasoning_effort == BoundReasoningEffort::UNSPECIFIED_WIRE
+                && profile.reasoning_effort != BoundReasoningEffort::DEFAULT_WIRE)
             || crate::domain::completion_ingress::validate_bound_reasoning_effort(
                 &profile.effective_reasoning_effort,
             )

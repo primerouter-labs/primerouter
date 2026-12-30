@@ -1,5 +1,7 @@
 import { applyAccountLifecycleSnapshot, applyAccountLifecycleUpdate, emptyAccountLifecycleProjection } from "../../domain/account-lifecycle-updates";
 import { browserError } from "../../api";
+import { PARTNER_INSTANCE_ACCESS, PARTNER_SSE_EVENT } from "../../constants/domain";
+import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { organizationAccountCatalog } from "../../domain/llm-provider-channel-catalog";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -315,7 +317,11 @@ export function usePartnerWebState({
     if (options.loadRemoteState === false) {
       return;
     }
-    if (instanceAccess === "disabled" || instanceAccess === "rechecking" || instanceAccess === "unauthorized") {
+    if (
+      instanceAccess === PARTNER_INSTANCE_ACCESS.DISABLED
+      || instanceAccess === PARTNER_INSTANCE_ACCESS.RECHECKING
+      || instanceAccess === PARTNER_INSTANCE_ACCESS.UNAUTHORIZED
+    ) {
       clearAuthenticatedPartnerState();
       return;
     }
@@ -430,7 +436,7 @@ export function usePartnerWebState({
       const session = await checkPartnerSession();
       if (epoch !== sessionCheckEpoch.current) return false;
       if (!session.valid) {
-        throw browserError("PARTNER_WEB_API_KEY_INVALID");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_API_KEY_INVALID);
       }
       setPartnerSession(session);
       if (knownStatus?.authenticated) {
@@ -510,7 +516,7 @@ export function usePartnerWebState({
         const session = await checkPartnerSession();
         if (epoch !== metadataEpoch.current) return;
         if (!session.valid) {
-          throw browserError("PARTNER_WEB_API_KEY_INVALID");
+          throw browserError(PartnerWebErrorCode.PARTNER_WEB_API_KEY_INVALID);
         }
         const required = await checkClientRoutingPolicy();
         if (epoch !== metadataEpoch.current) return;
@@ -519,7 +525,7 @@ export function usePartnerWebState({
           clearAuthenticatedPartnerState();
           return;
         }
-        const error = browserError("PARTNER_WEB_API_REQUEST_FAILED");
+        const error = browserError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED);
         setLifecycleError(displayApiErrorMessage(error));
         onErrorRef.current(error);
       } catch (error) {
@@ -580,11 +586,11 @@ export function usePartnerWebState({
       if (closed) return;
       const access = event.data as PartnerInstanceAccess;
       setInstanceAccess(access);
-      if (access === "unauthorized") {
-        expirePartnerSession(displayApiErrorMessage(browserError("PARTNER_WEB_API_KEY_INVALID")));
+      if (access === PARTNER_INSTANCE_ACCESS.UNAUTHORIZED) {
+        expirePartnerSession(displayApiErrorMessage(browserError(PartnerWebErrorCode.PARTNER_WEB_API_KEY_INVALID)));
         return;
       }
-      if (access === "disabled" || access === "rechecking") {
+      if (access === PARTNER_INSTANCE_ACCESS.DISABLED || access === PARTNER_INSTANCE_ACCESS.RECHECKING) {
         clearAuthenticatedPartnerState();
       }
     };
@@ -593,7 +599,7 @@ export function usePartnerWebState({
       if (source.readyState === EventSource.CLOSED) {
         console.error("Instance access event stream closed permanently");
         setInstanceAccess(null);
-        const error = browserError("PARTNER_WEB_API_REQUEST_FAILED");
+        const error = browserError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED);
         setLifecycleError(displayApiErrorMessage(error));
         onErrorRef.current(error);
       }
@@ -616,8 +622,12 @@ export function usePartnerWebState({
       return;
     }
     const recoveredFromRestricted =
-      (previousAccess === "disabled" || previousAccess === "rechecking" || previousAccess === "unavailable")
-      && instanceAccess === "available";
+      (
+        previousAccess === PARTNER_INSTANCE_ACCESS.DISABLED
+        || previousAccess === PARTNER_INSTANCE_ACCESS.RECHECKING
+        || previousAccess === PARTNER_INSTANCE_ACCESS.UNAVAILABLE
+      )
+      && instanceAccess === PARTNER_INSTANCE_ACCESS.AVAILABLE;
     if (recoveredFromRestricted) {
       void validatePartnerSession(status);
     }
@@ -655,12 +665,12 @@ export function usePartnerWebState({
     };
     source.addEventListener("open", refreshOnOpen);
     source.addEventListener("error", handleError);
-    source.addEventListener("partnerLlmAccountChanged", refreshFromEvent);
+    source.addEventListener(PARTNER_SSE_EVENT.PARTNER_LLM_ACCOUNT_CHANGED, refreshFromEvent);
     return () => {
       closed = true;
       source.removeEventListener("open", refreshOnOpen);
       source.removeEventListener("error", handleError);
-      source.removeEventListener("partnerLlmAccountChanged", refreshFromEvent);
+      source.removeEventListener(PARTNER_SSE_EVENT.PARTNER_LLM_ACCOUNT_CHANGED, refreshFromEvent);
       source.close();
       clearProbeProgress();
       setProbeConnected(false);
@@ -691,14 +701,14 @@ export function usePartnerWebState({
     };
     source.addEventListener("open", refreshOnOpen);
     source.addEventListener("error", handleError);
-    source.addEventListener("accountCommandChanged", refreshLocalOperations);
-    source.addEventListener("accountSyncRequired", refreshOnOpen);
+    source.addEventListener(PARTNER_SSE_EVENT.ACCOUNT_COMMAND_CHANGED, refreshLocalOperations);
+    source.addEventListener(PARTNER_SSE_EVENT.ACCOUNT_SYNC_REQUIRED, refreshOnOpen);
     return () => {
       closed = true;
       source.removeEventListener("open", refreshOnOpen);
       source.removeEventListener("error", handleError);
-      source.removeEventListener("accountCommandChanged", refreshLocalOperations);
-      source.removeEventListener("accountSyncRequired", refreshOnOpen);
+      source.removeEventListener(PARTNER_SSE_EVENT.ACCOUNT_COMMAND_CHANGED, refreshLocalOperations);
+      source.removeEventListener(PARTNER_SSE_EVENT.ACCOUNT_SYNC_REQUIRED, refreshOnOpen);
       source.close();
     };
   }, [partnerSession?.userId, partnerSession?.isOrgPartnerKey, sessionCheckState, status?.authenticated, streamReconnectKey, updateRequired]);

@@ -391,10 +391,12 @@ fn handle_accepted_connection(
         response_stores.as_ref(),
         &mut stream,
     ) {
-        if matches!(
-            error.error_code(),
-            "USER_CLIENT_ROUTE_NOT_FOUND" | "USER_CLIENT_WEB_SESSION_EXPIRED"
-        ) {
+        let is_expected_rejection = {
+            use primerouter_error_contract::ApiStatus;
+            error.error_code() == UserClientApiStatus::RouteNotFound.error_code()
+                || error.error_code() == UserClientApiStatus::WebSessionExpired.error_code()
+        };
+        if is_expected_rejection {
             tracing::debug!(
                 request_id = error.request_id(),
                 error_code = error.error_code(),

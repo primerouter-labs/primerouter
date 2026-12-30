@@ -4996,7 +4996,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-attested-worker"
-version = "1.0.11"
+version = "1.0.12"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -5142,7 +5142,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-partner-client"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "age",
  "async-trait",
@@ -5190,7 +5190,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-partner-desktop"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "async-trait",
  "block2",
@@ -5338,7 +5338,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-user-client"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5382,7 +5382,7 @@ dependencies = [
 
 [[package]]
 name = "primerouter-user-desktop"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "fs2",
  "primerouter-desktop-shell",

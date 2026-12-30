@@ -1,4 +1,5 @@
 import type { PartnerInstanceAccess, PartnerWebStatus } from "../../api";
+import { PARTNER_INSTANCE_ACCESS } from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
 import type { AppView } from "./app-route";
 
@@ -6,7 +7,7 @@ export function statusTone(status: PartnerWebStatus | null, instanceAccess?: Par
   if (!status) {
     return "neutral" as const;
   }
-  if (!status.authenticated || instanceAccess === "unavailable") {
+  if (!status.authenticated || instanceAccess === PARTNER_INSTANCE_ACCESS.UNAVAILABLE) {
     return "warning" as const;
   }
   return "success" as const;
@@ -19,7 +20,7 @@ export function statusText(status: PartnerWebStatus | null, t: Translate, instan
   if (!status.authenticated) {
     return t("status:apiKeyRequired");
   }
-  if (instanceAccess === "unavailable") {
+  if (instanceAccess === PARTNER_INSTANCE_ACCESS.UNAVAILABLE) {
     return t("status:controlReconnecting");
   }
   return t("status:ready");

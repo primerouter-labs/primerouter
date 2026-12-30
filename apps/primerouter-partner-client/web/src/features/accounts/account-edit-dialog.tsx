@@ -53,8 +53,12 @@ type AccountEditDialogProps = {
   proxies: PartnerProxyView[];
 };
 
+type EditableAccountPurpose =
+  | typeof ACCOUNT_PURPOSE.STANDARD
+  | typeof ACCOUNT_PURPOSE.MODERATION;
+
 export type AccountEditSettings = {
-  accountPurpose: "STANDARD" | "MODERATION" | null;
+  accountPurpose: EditableAccountPurpose | null;
   targetWorkerName: string | null;
   accountDisplayName: string;
   routingEnabled: boolean;
@@ -116,7 +120,7 @@ function AccountEditDialogContent({
       : remote?.egressSource === ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER
         ? t("accounts:workerEgress")
         : t("accounts:egressUnknown");
-  const [accountPurpose, setAccountPurpose] = useState<"STANDARD" | "MODERATION">((row.local?.accountPurpose ?? remote?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION ? ACCOUNT_PURPOSE.MODERATION : ACCOUNT_PURPOSE.STANDARD);
+  const [accountPurpose, setAccountPurpose] = useState<EditableAccountPurpose>((row.local?.accountPurpose ?? remote?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION ? ACCOUNT_PURPOSE.MODERATION : ACCOUNT_PURPOSE.STANDARD);
   const [targetWorkerName, setTargetWorkerName] = useState<string | null>(row.local?.targetWorkerName ?? (remote?.accountPurpose === ACCOUNT_PURPOSE.MODERATION ? remote.workerName : null));
   const [accountDisplayName, setAccountDisplayName] = useState(remote?.accountDisplayName || row.displayName);
   const [routingEnabled, setRoutingEnabled] = useState(remote?.routingPolicyEnabled ?? false);
@@ -252,7 +256,7 @@ function AccountEditDialogContent({
               <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 {canChangePurpose ? <div className="grid gap-2">
                   <label htmlFor="account-purpose" className="text-sm font-medium">{t("accounts:tableAccountPurpose")}</label>
-                  <Select value={accountPurpose} disabled={busy} onValueChange={(value) => setAccountPurpose(value as "STANDARD" | "MODERATION")}>
+                  <Select value={accountPurpose} disabled={busy} onValueChange={(value) => setAccountPurpose(value as EditableAccountPurpose)}>
                     <SelectTrigger id="account-purpose" className="w-48"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={ACCOUNT_PURPOSE.STANDARD}>{t("accounts:standardAccount")}</SelectItem>

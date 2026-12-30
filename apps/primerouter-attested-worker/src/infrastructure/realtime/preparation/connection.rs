@@ -1,6 +1,6 @@
 use super::*;
 use primerouter_compat_contract::{
-    BindingMode, HttpMethod, ReasoningEffort, WireHeader,
+    BindingMode, HttpMethod, WireHeader,
     auxiliary::AuxiliaryOperation,
     ws::{WsHandshake, WsHandshakeInput},
 };
@@ -102,9 +102,9 @@ pub(in crate::infrastructure::realtime) fn handshake(
         body: SourceText::default(),
         body_encoding: None,
     };
-    let reasoning_effort = (!request.reasoning_effort.eq_ignore_ascii_case("UNSPECIFIED"))
-        .then(|| ReasoningEffort::parse(&request.reasoning_effort))
-        .flatten();
+    let reasoning_effort = crate::domain::reasoning_policy::BoundReasoningEffort::canonical_from_wire(
+        &request.reasoning_effort,
+    );
     let flags = WsConnectionFlags {
         websocket_enabled: true,
         http_fallback: false,

@@ -266,11 +266,12 @@ pub(crate) fn local_request_record(
 }
 
 fn observed_speed(payload: &Value) -> &Value {
-    let field = if payload["executedOperation"] == "claude.messages" {
-        "speed"
-    } else {
-        "serviceTier"
-    };
+    let field =
+        if payload["executedOperation"] == primerouter_core::protocol::operation::CLAUDE_MESSAGES {
+            "speed"
+        } else {
+            "serviceTier"
+        };
     &payload["observed"][field]
 }
 

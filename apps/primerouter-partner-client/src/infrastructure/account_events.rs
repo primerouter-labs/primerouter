@@ -42,7 +42,9 @@ pub(crate) fn start(config: PartnerClientContext) {
                     if !generation_is_active(generation) {
                         return;
                     }
-                    if error.error_code() == "PARTNER_CLIENT_INSTANCE_DISABLED" {
+                    if error.error_code()
+                        == crate::domain::upstream_agent::remote_error_codes::PARTNER_CLIENT_INSTANCE_DISABLED
+                    {
                         if !wait_interruptible(generation, RECONNECT_MAX_DELAY) {
                             return;
                         }
@@ -322,7 +324,9 @@ fn handle_event(
         == crate::application::events::PartnerAccountEventType::CredentialInventoryChanged;
     let worker_generation_changed = credential_inventory_changed
         && event.error_code.as_deref()
-            == Some("PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED");
+            == Some(
+                crate::domain::upstream_agent::remote_error_codes::PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED,
+            );
     if !credential_inventory_changed {
         return;
     }

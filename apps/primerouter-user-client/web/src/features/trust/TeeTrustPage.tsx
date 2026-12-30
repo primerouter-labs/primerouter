@@ -42,6 +42,7 @@ import { ClientEmptyState, ClientSurface } from "../../shared/ui/Workspace";
 import {
   TEE_TRUST_MODE,
   TEE_TRUST_PROFILE_STATE,
+  TRUST_RELEASE_HISTORY_KIND,
   TRUST_RELEASE_STATUS,
 } from "../../shared/constants/domain";
 import { CpaReleaseInfoDialog, TeeReleaseInfoDialog, TeeTrustOverview } from "./TeeTrustOverview";
@@ -93,7 +94,7 @@ export function TeeTrustPage({
   const [copyFailed, setCopyFailed] = useState(false);
 
   const [historyQuery, setHistoryQuery] = useState<TrustReleaseHistoryQuery>({
-    kind: "all",
+    kind: TRUST_RELEASE_HISTORY_KIND.ALL,
     status: "",
     pageNo: 1,
     pageSize: 20
@@ -181,11 +182,11 @@ export function TeeTrustPage({
     if (!status?.cpaRuntime?.available) return "empty";
     const observedState = observedSha && status.cpaPolicy
       ? cpaTrustStateForSha(status.cpaPolicy, observedSha)
-      : status.cpaRuntime.state ?? "untrusted";
+      : status.cpaRuntime.state ?? TEE_TRUST_PROFILE_STATE.UNTRUSTED;
     const activeState = activeSha && status.cpaPolicy
       ? cpaTrustStateForSha(status.cpaPolicy, activeSha)
-      : status.cpaRuntime.state ?? "untrusted";
-    if (observedState === "blocked" || activeState === "blocked") return "blocked";
+      : status.cpaRuntime.state ?? TEE_TRUST_PROFILE_STATE.UNTRUSTED;
+    if (observedState === TEE_TRUST_PROFILE_STATE.BLOCKED || activeState === TEE_TRUST_PROFILE_STATE.BLOCKED) return "blocked";
     if (hasCpaDiff) return "changed";
     if (cpaShasMatch) return "aligned";
     if (activeSha && !observedSha) return "waiting";
@@ -327,14 +328,14 @@ export function TeeTrustPage({
   const unifiedCpaCommit = status?.cpaRuntime?.activeGitCommit || status?.cpaRuntime?.observedGitCommit || "";
   const unifiedCpaState: TeeTrustProfileState = status?.cpaPolicy && unifiedCpaSha
     ? cpaTrustStateForSha(status.cpaPolicy, unifiedCpaSha)
-    : status?.cpaRuntime?.state ?? "untrusted";
+    : status?.cpaRuntime?.state ?? TEE_TRUST_PROFILE_STATE.UNTRUSTED;
 
   const activeCpaState: TeeTrustProfileState = status?.cpaPolicy && activeSha
     ? cpaTrustStateForSha(status.cpaPolicy, activeSha)
-    : "untrusted";
+    : TEE_TRUST_PROFILE_STATE.UNTRUSTED;
   const observedCpaState: TeeTrustProfileState = status?.cpaPolicy && observedSha
     ? cpaTrustStateForSha(status.cpaPolicy, observedSha)
-    : "untrusted";
+    : TEE_TRUST_PROFILE_STATE.UNTRUSTED;
 
   return (
     <div className="client-page">
@@ -528,7 +529,7 @@ export function TeeTrustPage({
                                 </span>
                                 <Switch
                                   disabled={busy || !verified}
-                                  checked={profile.state === "trusted"}
+                                  checked={profile.state === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                   aria-label={t("trust.allowEnvironment", {
                                     name,
                                     version: profile.attestedWorkerVersion
@@ -676,7 +677,7 @@ export function TeeTrustPage({
                                   buildVersion: status?.cpaRuntime?.activeVersion || activeCpaPrimaryRelease?.version || null,
                                   gitCommit: status?.cpaRuntime?.activeGitCommit || activeCpaPrimaryRelease?.gitCommit || "",
                                   binarySha256: activeSha,
-                                  status: "ACTIVE",
+                                  status: TRUST_RELEASE_STATUS.ACTIVE,
                                   createdAtMs: activeCpaPrimaryRelease?.createdAtUnixMillis ?? null,
                                   activatedAtMs: status?.cpaRuntime?.activatedAtUnixMillis ?? activeCpaPrimaryRelease?.activatedAtUnixMillis ?? null
                                 });
@@ -691,7 +692,7 @@ export function TeeTrustPage({
                               </span>
                               <Switch
                                 disabled={busy}
-                                checked={activeCpaState === "trusted"}
+                                checked={activeCpaState === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                 aria-label={t("trust.allowCpaVersion", {
                                   version: status?.cpaRuntime?.activeVersion || activeSha.slice(0, 12)
                                 })}
@@ -761,7 +762,7 @@ export function TeeTrustPage({
                                   buildVersion: status?.cpaRuntime?.observedVersion || null,
                                   gitCommit: status?.cpaRuntime?.observedGitCommit || "",
                                   binarySha256: observedSha,
-                                  status: "OBSERVED",
+                                  status: TRUST_RELEASE_STATUS.OBSERVED,
                                   createdAtMs: null,
                                   lastObservedAtUnix: status?.cpaRuntime?.lastObservedAtUnix ?? null,
                                   previousObservedSha: status?.cpaRuntime?.previousObservedBinarySha256 ?? null
@@ -777,7 +778,7 @@ export function TeeTrustPage({
                               </span>
                               <Switch
                                 disabled={busy}
-                                checked={observedCpaState === "trusted"}
+                                checked={observedCpaState === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                 aria-label={t("trust.allowCpaVersion", {
                                   version: status?.cpaRuntime?.observedVersion || observedSha.slice(0, 12)
                                 })}
@@ -854,7 +855,7 @@ export function TeeTrustPage({
                                 buildVersion: unifiedCpaVersion || null,
                                 gitCommit: unifiedCpaCommit,
                                 binarySha256: unifiedCpaSha,
-                                status: activeSha ? "ACTIVE" : "OBSERVED",
+                                status: activeSha ? TRUST_RELEASE_STATUS.ACTIVE : TRUST_RELEASE_STATUS.OBSERVED,
                                 createdAtMs: activeSha ? activeCpaPrimaryRelease?.createdAtUnixMillis ?? null : null,
                                 activatedAtMs: status?.cpaRuntime?.activatedAtUnixMillis ?? activeCpaPrimaryRelease?.activatedAtUnixMillis ?? null,
                                 lastObservedAtUnix: status?.cpaRuntime?.lastObservedAtUnix ?? null
@@ -870,7 +871,7 @@ export function TeeTrustPage({
                             </span>
                             <Switch
                               disabled={busy}
-                              checked={unifiedCpaState === "trusted"}
+                              checked={unifiedCpaState === TEE_TRUST_PROFILE_STATE.TRUSTED}
                               aria-label={t("trust.allowCpaVersion", {
                                 version: unifiedCpaVersion || unifiedCpaSha.slice(0, 12)
                               })}
@@ -883,7 +884,7 @@ export function TeeTrustPage({
                       {extraActiveCpaReleases.map(item => {
                         const rowState = status?.cpaPolicy
                           ? cpaTrustStateForSha(status.cpaPolicy, item.binarySha256)
-                          : item.state ?? "untrusted";
+                          : item.state ?? TEE_TRUST_PROFILE_STATE.UNTRUSTED;
                         return (
                           <li
                             key={`${item.releaseId}-${item.binarySha256}`}
@@ -946,7 +947,7 @@ export function TeeTrustPage({
                                 </span>
                                 <Switch
                                   disabled={busy}
-                                  checked={rowState === "trusted"}
+                                  checked={rowState === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                   aria-label={t("trust.allowCpaVersion", { version: item.version })}
                                   onCheckedChange={checked => toggleCpaRelease(item.binarySha256, checked)}
                                 />
@@ -968,7 +969,7 @@ export function TeeTrustPage({
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="client-controls flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
               <div role="group" aria-label={t("trust.history.component")} className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
-                {(["all", "tee", "cpa"] as const).map(kind => (
+                {([TRUST_RELEASE_HISTORY_KIND.ALL, TRUST_RELEASE_HISTORY_KIND.TEE, TRUST_RELEASE_HISTORY_KIND.CPA] as const).map(kind => (
                   <button
                     key={kind}
                     type="button"
@@ -976,8 +977,8 @@ export function TeeTrustPage({
                     onClick={() => setHistoryQuery(prev => ({ ...prev, kind, pageNo: 1 }))}
                     className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
                   >
-                    {kind === "tee" && <ShieldCheck className="size-3.5" />}
-                    {kind === "cpa" && <Boxes className="size-3.5" />}
+                    {kind === TRUST_RELEASE_HISTORY_KIND.TEE && <ShieldCheck className="size-3.5" />}
+                    {kind === TRUST_RELEASE_HISTORY_KIND.CPA && <Boxes className="size-3.5" />}
                     {t(`trust.timelineFilter.${kind}`)}
                   </button>
                 ))}
@@ -993,8 +994,8 @@ export function TeeTrustPage({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("trust.history.statusFilter.all")}</SelectItem>
-                  <SelectItem value="ACTIVE">{t("trust.history.statusFilter.active")}</SelectItem>
-                  <SelectItem value="RETIRED">{t("trust.history.statusFilter.retired")}</SelectItem>
+                  <SelectItem value={TRUST_RELEASE_STATUS.ACTIVE}>{t("trust.history.statusFilter.active")}</SelectItem>
+                  <SelectItem value={TRUST_RELEASE_STATUS.RETIRED}>{t("trust.history.statusFilter.retired")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1036,7 +1037,7 @@ export function TeeTrustPage({
                     </thead>
                     <tbody className="block @min-[56rem]:table-row-group">
                       {historyPage.items.map(item => {
-                        const isTee = item.kind === "tee";
+                        const isTee = item.kind === TRUST_RELEASE_HISTORY_KIND.TEE;
                         const Icon = isTee ? ShieldCheck : Boxes;
                         const commit = item.gitCommit?.trim() || "";
                         const buildCmd = isTee ? workerBuildCommand(commit) : cpaBuildCommand(commit, item.version);
@@ -1434,7 +1435,7 @@ export function TeeTrustPage({
                 <LifecycleStatusBadge status={historyDetailItem.status} t={translateTrust} />
               </div>
               <DialogDescription className="mt-1 break-all text-xs">
-                {historyDetailItem.kind === "tee"
+                {historyDetailItem.kind === TRUST_RELEASE_HISTORY_KIND.TEE
                   ? historyDetailItem.releaseSequence
                     ? `${t("trust.timelineKindTee")} #${historyDetailItem.releaseSequence} · ${historyDetailItem.version}`
                     : `${t("trust.timelineKindTee")} · ${historyDetailItem.version}`
@@ -1452,7 +1453,7 @@ export function TeeTrustPage({
                   onCopy={() => historyDetailItem.gitCommit && void copyValue("hist-modal-commit", historyDetailItem.gitCommit)}
                 />
                 <DigestLine
-                  label={historyDetailItem.kind === "tee" ? t("trust.bundleSha256Label") : t("trust.binarySha256Label")}
+                  label={historyDetailItem.kind === TRUST_RELEASE_HISTORY_KIND.TEE ? t("trust.bundleSha256Label") : t("trust.binarySha256Label")}
                   value={historyDetailItem.digest}
                   copied={copiedKey === "hist-modal-digest"}
                   onCopy={() => void copyValue("hist-modal-digest", historyDetailItem.digest)}
@@ -1493,7 +1494,7 @@ export function TeeTrustPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-medium">
                     <Terminal className="size-3.5 text-muted-foreground" />
-                    {historyDetailItem.kind === "tee"
+                    {historyDetailItem.kind === TRUST_RELEASE_HISTORY_KIND.TEE
                       ? t("trust.reproducibleWorkerTitle")
                       : t("trust.reproducibleCpaTitle")}
                   </span>
@@ -1503,7 +1504,7 @@ export function TeeTrustPage({
                     className="h-7 gap-1 px-2 text-xs shadow-none"
                     onClick={() => {
                       const cmd =
-                        historyDetailItem.kind === "tee"
+                        historyDetailItem.kind === TRUST_RELEASE_HISTORY_KIND.TEE
                           ? workerBuildCommand(historyDetailItem.gitCommit || "")
                           : cpaBuildCommand(historyDetailItem.gitCommit || "", historyDetailItem.version);
                       void copyValue("hist-modal-cmd", cmd);
@@ -1514,7 +1515,7 @@ export function TeeTrustPage({
                   </Button>
                 </div>
                 <code className="mt-2 block break-all rounded border bg-muted/40 px-3 py-2 font-mono text-[11px] leading-5 text-muted-foreground">
-                  {historyDetailItem.kind === "tee"
+                  {historyDetailItem.kind === TRUST_RELEASE_HISTORY_KIND.TEE
                     ? workerBuildCommand(historyDetailItem.gitCommit || "")
                     : cpaBuildCommand(historyDetailItem.gitCommit || "", historyDetailItem.version)}
                 </code>
@@ -1588,7 +1589,7 @@ function LifecycleStatusBadge({
 }) {
   const normalized = status.trim().toUpperCase();
   const label = formatReleaseStatus(status, t);
-  if (normalized === "ACTIVE") {
+  if (normalized === TRUST_RELEASE_STATUS.ACTIVE) {
     return (
       <Badge
         variant="outline"
@@ -1598,7 +1599,7 @@ function LifecycleStatusBadge({
       </Badge>
     );
   }
-  if (normalized === "REVOKED") {
+  if (normalized === TRUST_RELEASE_STATUS.REVOKED) {
     return (
       <Badge
         variant="outline"
@@ -1692,16 +1693,16 @@ function DigestLine({
   );
 }
 
-const KNOWN_RELEASE_STATUSES = new Set([
-  "OBSERVED",
-  "ACTIVE",
-  "UPLOADED",
-  "DEPRECATED",
-  "RETIRED",
-  "PUBLISHED",
-  "REVOKED",
-  "DRAFT",
-  "CANDIDATE"
+const KNOWN_RELEASE_STATUSES = new Set<string>([
+  TRUST_RELEASE_STATUS.OBSERVED,
+  TRUST_RELEASE_STATUS.ACTIVE,
+  TRUST_RELEASE_STATUS.UPLOADED,
+  TRUST_RELEASE_STATUS.DEPRECATED,
+  TRUST_RELEASE_STATUS.RETIRED,
+  TRUST_RELEASE_STATUS.PUBLISHED,
+  TRUST_RELEASE_STATUS.REVOKED,
+  TRUST_RELEASE_STATUS.DRAFT,
+  TRUST_RELEASE_STATUS.CANDIDATE,
 ]);
 
 function formatReleaseStatus(status: string, t: (key: string) => string) {

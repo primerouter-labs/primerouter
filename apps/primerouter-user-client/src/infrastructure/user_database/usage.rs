@@ -141,12 +141,20 @@ fn scoped_query(
             extract("$.chargeBreakdown.serviceTier"),
             extract("$.actualServiceTier"),
         ));
-        match tier.as_str() {
-            "unreported" => sql.push(" IS NULL"),
-            "standard" => sql.push(" IN ('default', 'standard')"),
-            "fast" => sql.push(" IN ('priority', 'fast')"),
-            _ => sql.push(" = ").push_bind(tier.clone()),
-        };
+        if tier == "unreported" {
+            sql.push(" IS NULL");
+        } else {
+            use primerouter_core::protocol::ServiceTier;
+            match ServiceTier::parse(tier) {
+                Some(ServiceTier::Standard) if tier == ServiceTier::Standard.as_str() => {
+                    sql.push(" IN ('default', 'standard')")
+                }
+                Some(ServiceTier::Fast) if tier == ServiceTier::Fast.as_str() => {
+                    sql.push(" IN ('priority', 'fast')")
+                }
+                _ => sql.push(" = ").push_bind(tier.clone()),
+            };
+        }
     }
     for (key, operator) in [("createdFrom", ">="), ("createdTo", "<=")] {
         if let Some(value) = query

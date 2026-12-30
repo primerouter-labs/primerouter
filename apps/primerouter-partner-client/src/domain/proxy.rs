@@ -108,6 +108,27 @@ pub enum PartnerProxyQualityStatus {
     Challenge,
 }
 
+impl PartnerProxyQualityStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Healthy => "HEALTHY",
+            Self::Warning => "WARNING",
+            Self::Failed => "FAILED",
+            Self::Challenge => "CHALLENGE",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "HEALTHY" => Some(Self::Healthy),
+            "WARNING" => Some(Self::Warning),
+            "FAILED" => Some(Self::Failed),
+            "CHALLENGE" => Some(Self::Challenge),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum PartnerProxyQualityTargetStatus {
@@ -146,6 +167,25 @@ pub enum PartnerProxyProbeStatus {
     Untested,
     Success,
     Failed,
+}
+
+impl PartnerProxyProbeStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Untested => "UNTESTED",
+            Self::Success => "SUCCESS",
+            Self::Failed => "FAILED",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "UNTESTED" => Some(Self::Untested),
+            "SUCCESS" => Some(Self::Success),
+            "FAILED" => Some(Self::Failed),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

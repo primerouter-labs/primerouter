@@ -1,8 +1,98 @@
 use crate::domain::completion_request::CompletionRequest;
-use primerouter_core::CanonicalReasoningEffort;
+use crate::domain::error::{
+    AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
+};
+use primerouter_compat_contract::ThinkingMode;
+use primerouter_core::{CanonicalReasoningEffort, protocol::operation};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum BoundReasoningEffort {
+    Unspecified,
+    Passthrough,
+    Canonical(CanonicalReasoningEffort),
+}
+
+impl BoundReasoningEffort {
+    pub(crate) const DEFAULT_WIRE: &'static str = "DEFAULT";
+    pub(crate) const PASSTHROUGH_WIRE: &'static str = "PASSTHROUGH";
+    pub(crate) const UNSPECIFIED_WIRE: &'static str = "UNSPECIFIED";
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case(Self::UNSPECIFIED_WIRE) {
+            Some(Self::Unspecified)
+        } else if trimmed.eq_ignore_ascii_case(Self::PASSTHROUGH_WIRE) {
+            Some(Self::Passthrough)
+        } else {
+            CanonicalReasoningEffort::parse(trimmed).map(Self::Canonical)
+        }
+    }
+
+    pub(crate) const fn as_lower_str(self) -> &'static str {
+        match self {
+            Self::Unspecified => "unspecified",
+            Self::Passthrough => "passthrough",
+            Self::Canonical(effort) => effort.as_str(),
+        }
+    }
+
+    pub(crate) const fn canonical(self) -> Option<CanonicalReasoningEffort> {
+        match self {
+            Self::Canonical(effort) => Some(effort),
+            Self::Unspecified | Self::Passthrough => None,
+        }
+    }
+
+    pub(crate) fn canonical_from_wire(raw: &str) -> Option<CanonicalReasoningEffort> {
+        Self::parse(raw).and_then(Self::canonical)
+    }
+
+    pub(crate) fn is_passthrough_wire(raw: &str) -> bool {
+        raw.trim().eq_ignore_ascii_case(Self::PASSTHROUGH_WIRE)
+    }
+
+    pub(crate) fn is_passthrough_frame_effort(raw: &str) -> bool {
+        let trimmed = raw.trim();
+        trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case(Self::PASSTHROUGH_WIRE)
+            || trimmed.eq_ignore_ascii_case(Self::DEFAULT_WIRE)
+    }
+}
+
+pub(crate) fn parse_bound_thinking_mode(
+    value: &serde_json::Value,
+) -> AttestedWorkerResult<ThinkingMode> {
+    let kind = value
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let display = value
+        .get("display")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let budget_tokens = value
+        .get("budget_tokens")
+        .and_then(serde_json::Value::as_u64);
+    match kind.as_str() {
+        "disabled" => Ok(ThinkingMode::Disabled),
+        "adaptive" => Ok(ThinkingMode::Adaptive { display }),
+        "enabled" => Ok(ThinkingMode::Enabled {
+            budget_tokens,
+            display,
+        }),
+        "between_tools" => Ok(ThinkingMode::BetweenTools { display }),
+        _ => Err(AttestedWorkerError::runtime_message(
+            AttestedWorkerRuntimeStatus::CompletionReasoningEffortMismatch,
+            "parse bound thinking mode",
+            format!("unsupported bound thinking mode {kind:?}"),
+        )),
+    }
+}
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub(crate) enum ReasoningPolicyProtocol {
@@ -48,19 +138,19 @@ impl ReasoningPolicy {
     pub fn is_passthrough(&self) -> bool {
         self.mode
             .as_deref()
-            .is_some_and(|value| value.eq_ignore_ascii_case("PASSTHROUGH"))
+            .is_some_and(BoundReasoningEffort::is_passthrough_wire)
             || self
                 .reasoning_mode
                 .as_deref()
-                .is_some_and(|value| value.eq_ignore_ascii_case("PASSTHROUGH"))
+                .is_some_and(BoundReasoningEffort::is_passthrough_wire)
             || self
                 .bound_effort
                 .as_deref()
-                .is_some_and(|value| value.eq_ignore_ascii_case("PASSTHROUGH"))
+                .is_some_and(BoundReasoningEffort::is_passthrough_wire)
             || self
                 .bound_adjustment
                 .as_deref()
-                .is_some_and(|value| value.eq_ignore_ascii_case("PASSTHROUGH"))
+                .is_some_and(BoundReasoningEffort::is_passthrough_wire)
             || self.target_protocol == ReasoningPolicyProtocol::Passthrough
     }
 
@@ -186,7 +276,7 @@ impl ReasoningPolicy {
             return effort;
         }
         if self.is_passthrough() {
-            return "passthrough";
+            return BoundReasoningEffort::Passthrough.as_lower_str();
         }
         self.bound_effort
             .as_deref()
@@ -227,8 +317,8 @@ impl ReasoningPolicy {
         }
         if let Some(intent) = self.request_intent.as_ref() {
             let value = match intent.source_operation.as_str() {
-                "claude.messages" => intent.parameters.get("/output_config/effort"),
-                "openai.chat_completions" => intent
+                operation::CLAUDE_MESSAGES => intent.parameters.get("/output_config/effort"),
+                operation::OPENAI_CHAT_COMPLETIONS => intent
                     .parameters
                     .get("/reasoning_effort")
                     .or_else(|| intent.parameters.get("/reasoning/effort")),
@@ -247,7 +337,7 @@ impl ReasoningPolicy {
 
     pub fn validate_websocket_target(&self) -> Result<(), String> {
         if self.target_protocol != ReasoningPolicyProtocol::OpenAi
-            || self.target_operation.as_deref() != Some("openai.responses.websocket")
+            || self.target_operation.as_deref() != Some(operation::OPENAI_RESPONSES_WEBSOCKET)
         {
             return Err("WebSocket operation differs from the frozen reasoning target".to_string());
         }
@@ -293,7 +383,7 @@ impl ReasoningPolicy {
         if !protocol_matches
             || self.target_operation.as_deref().is_some_and(|target| {
                 let payload_operation = match target {
-                    "chatgpt.codex_responses" => "openai.responses",
+                    operation::CHATGPT_CODEX_RESPONSES => operation::OPENAI_RESPONSES,
                     target => target,
                 };
                 payload_operation != public_operation.wire_name()

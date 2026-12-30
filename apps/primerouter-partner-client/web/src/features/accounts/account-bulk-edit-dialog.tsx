@@ -24,7 +24,7 @@ import {
 import { Switch } from "../../components/ui/switch";
 import { AccountEgressModeSelect } from "./account-egress-mode-select";
 import type { AccountEgressSource } from "../../api";
-import { ACCOUNT_EGRESS_SOURCE } from "../../constants/domain";
+import { ACCOUNT_EGRESS_SOURCE, PRIVATE_SPACE_STATUS } from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
 import { isFailClosedProxy } from "../../domain/proxy-runtime";
 
@@ -80,7 +80,7 @@ function AccountBulkEditDialogContent({
   const [applyProxy, setApplyProxy] = useState(false);
   const [egressSource, setEgressSource] = useState<AccountEgressSource>(ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT);
   const [proxyId, setProxyId] = useState("direct");
-  const activePrivateSpaces = privateSpaces.filter((space) => space.status === "ACTIVE");
+  const activePrivateSpaces = privateSpaces.filter((space) => space.status === PRIVATE_SPACE_STATUS.ACTIVE);
   const selectableProxies = proxies.filter(
     (proxy) => proxy.enabled && (!proxy.expiresAtUnix || proxy.expiresAtUnix > Date.now() / 1_000)
       && (!localLoginSelected || isFailClosedProxy(proxy.proxyId, proxies))

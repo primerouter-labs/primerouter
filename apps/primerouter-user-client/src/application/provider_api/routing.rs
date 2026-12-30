@@ -376,7 +376,10 @@ pub(crate) fn prepare_alpha_search_model_and_effort_tracking(
         let is_openai = config
             .providers_for_model_or_variant(&resolved)
             .iter()
-            .any(|provider| provider.eq_ignore_ascii_case("openai"));
+            .any(|provider| {
+                primerouter_core::protocol::ProviderId::parse(provider)
+                    == Some(primerouter_core::protocol::ProviderId::OpenAi)
+            });
         let is_effort_variant =
             resolved != requested || config.effort_variant_group_for(&resolved).is_some();
         let effort_unsupported = config

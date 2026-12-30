@@ -8,7 +8,8 @@ use crate::domain::error::{
 };
 use crate::domain::request_fingerprint::RequestFingerprintContext;
 use crate::domain::upstream_signal::UpstreamRequestPurpose;
-use primerouter_compat_contract::{InitialContentFacts, PlatformKey};
+use primerouter_compat_contract::{ChannelKind, InitialContentFacts, PlatformKey};
+use primerouter_core::protocol::operation;
 
 fn ordinary_completion(operation: AttestedWorkerProviderEndpoint) -> bool {
     matches!(
@@ -24,8 +25,8 @@ impl CompletionRequest {
         let observed = self.observed_upstream.agent_context();
         let context = observed.as_ref().unwrap_or(&self.agent_context);
         matches!(
-            self.channel_code(),
-            Some("codex" | "claude_oauth" | "antigravity_oauth")
+            self.channel_code().and_then(ChannelKind::parse),
+            Some(ChannelKind::Codex | ChannelKind::ClaudeOauth | ChannelKind::AntigravityOauth)
         ) && (context.source != primerouter_compat_contract::agent::UNKNOWN_AGENT
             || context.real_home.is_some())
     }
@@ -43,8 +44,8 @@ impl CompletionRequest {
 
     pub(crate) fn worker_fingerprint_platform(&self) -> &'static str {
         if !matches!(
-            self.channel_code(),
-            Some("codex" | "claude_oauth" | "antigravity_oauth")
+            self.channel_code().and_then(ChannelKind::parse),
+            Some(ChannelKind::Codex | ChannelKind::ClaudeOauth | ChannelKind::AntigravityOauth)
         ) {
             return "NOT_APPLICABLE";
         }
@@ -73,8 +74,10 @@ impl CompletionRequest {
             .request_fingerprint
             .as_ref()
             .and_then(|context| context.observed_platforms.as_ref());
-        let platform =
-            if transport.is_some_and(|transport| transport.final_transport == "websocket") {
+        let platform = if transport.is_some_and(|transport| {
+            transport.final_transport_kind()
+                == Some(primerouter_trust::ReceiptTransportKind::Websocket)
+        }) {
                 snapshot.and_then(|snapshot| snapshot.websocket.as_deref())
             } else {
                 snapshot.and_then(|snapshot| snapshot.http.as_deref())
@@ -319,7 +322,7 @@ impl CompiledWireRequest {
         {
             crate::domain::protocol_schema::validate_public_wire_source(
                 &self.request.public_contract,
-                "openai.responses_compact",
+                operation::OPENAI_RESPONSES_COMPACT,
                 body,
             )?;
         }

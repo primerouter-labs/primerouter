@@ -1,8 +1,40 @@
 use super::*;
+use crate::infrastructure::provider::error_identity::ObservedErrorRecovery;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(super) enum RealtimeRecoveryReason {
+    UpgradeRequired,
+    WsUnsupported,
+    WsConnectionLimitReached,
+    InvalidEncryptedContent,
+    PreviousResponseNotFound,
+    UpstreamServerFailed,
+    FailureCode(&'static str),
+}
+
+impl RealtimeRecoveryReason {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::UpgradeRequired => "upgrade_required",
+            Self::WsUnsupported => "ws_unsupported",
+            Self::WsConnectionLimitReached => "ws_connection_limit_reached",
+            Self::InvalidEncryptedContent => "invalid_encrypted_content",
+            Self::PreviousResponseNotFound => "previous_response_not_found",
+            Self::UpstreamServerFailed => "upstream_server_failed",
+            Self::FailureCode(code) => code,
+        }
+    }
+}
+
+impl std::fmt::Display for RealtimeRecoveryReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct OpenAiResponsesWebSocketErrorEvent {
-    pub(super) reason: String,
+    pub(super) reason: RealtimeRecoveryReason,
     pub(super) recoverable: bool,
     pub(super) failure: AttestedWorkerApiStatus,
     pub(super) classified: ClassifiedFailure,
@@ -10,7 +42,11 @@ pub(super) struct OpenAiResponsesWebSocketErrorEvent {
 
 impl OpenAiResponsesWebSocketErrorEvent {
     pub(super) fn to_attested_worker_error(&self, provider: &str) -> AttestedWorkerError {
-        AttestedWorkerError::from_classified_event(provider, &self.reason, self.classified.clone())
+        AttestedWorkerError::from_classified_event(
+            provider,
+            self.reason.as_str(),
+            self.classified.clone(),
+        )
     }
 
     pub(super) fn override_content_policy_violation(&mut self) {
@@ -60,10 +96,10 @@ pub(super) fn classify_openai_realtime_error_event(
     let failure = classified.api_status;
     let (reason, recoverable) = openai_realtime_error_execution_policy(
         failure,
-        error.and_then(|e| e.recovery.as_deref()),
+        error.and_then(|e| e.recovery),
     );
     Ok(Some(OpenAiResponsesWebSocketErrorEvent {
-        reason: reason.into(),
+        reason,
         recoverable,
         failure,
         classified,
@@ -178,24 +214,35 @@ pub(super) async fn report_realtime_upstream_status_signal(
 
 fn openai_realtime_error_execution_policy(
     failure: AttestedWorkerApiStatus,
-    code: Option<&str>,
-) -> (&'static str, bool) {
-    match code {
-        Some("upgrade") => ("upgrade_required", true),
-        Some("unsupported_transport") => ("ws_unsupported", true),
-        Some("connection_limit") => ("ws_connection_limit_reached", true),
-        Some("continuation_invalid") => ("invalid_encrypted_content", true),
-        Some("continuation_missing") => ("previous_response_not_found", true),
-        _ if failure == AttestedWorkerApiStatus::UpstreamServerFailed => {
-            ("upstream_server_failed", true)
+    recovery: Option<ObservedErrorRecovery>,
+) -> (RealtimeRecoveryReason, bool) {
+    match recovery {
+        Some(ObservedErrorRecovery::Upgrade) => (RealtimeRecoveryReason::UpgradeRequired, true),
+        Some(ObservedErrorRecovery::UnsupportedTransport) => {
+            (RealtimeRecoveryReason::WsUnsupported, true)
         }
-        _ => (failure.error_code(), false),
+        Some(ObservedErrorRecovery::ConnectionLimit) => {
+            (RealtimeRecoveryReason::WsConnectionLimitReached, true)
+        }
+        Some(ObservedErrorRecovery::ContinuationInvalid) => {
+            (RealtimeRecoveryReason::InvalidEncryptedContent, true)
+        }
+        Some(ObservedErrorRecovery::ContinuationMissing) => {
+            (RealtimeRecoveryReason::PreviousResponseNotFound, true)
+        }
+        _ if failure == AttestedWorkerApiStatus::UpstreamServerFailed => {
+            (RealtimeRecoveryReason::UpstreamServerFailed, true)
+        }
+        _ => (
+            RealtimeRecoveryReason::FailureCode(failure.error_code()),
+            false,
+        ),
     }
 }
 
 pub(super) fn retry_openai_responses_realtime_client_message_after_error_event(
     context: &RealtimeContext,
-    reason: &str,
+    reason: RealtimeRecoveryReason,
     client_message: Option<&SourceText>,
     last_turn: &RealtimePreviousTurnState,
 ) -> RealtimeResult<Option<SourceText>> {
@@ -203,7 +250,7 @@ pub(super) fn retry_openai_responses_realtime_client_message_after_error_event(
     match invoke_ws_frame(
         context,
         WsFrameInput::RetryMessage {
-            reason: reason.to_string(),
+            reason: reason.as_str().to_string(),
             client_message: client_message.cloned(),
             last_turn: last_turn.clone(),
         },

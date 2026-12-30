@@ -77,7 +77,7 @@ pub(crate) async fn import_codex_refresh_token(
         OAuthRefreshOutcome::Refreshed(tokens) => tokens,
         OAuthRefreshOutcome::Rejected(rejection) => {
             return Err(AttestedWorkerError::from_decision_http(
-                "openai",
+                primerouter_compat_contract::ProviderId::OpenAi.as_str(),
                 rejection.failure_status,
                 rejection
                     .upstream_error_description
@@ -116,16 +116,21 @@ pub(crate) async fn import_oauth_credential(
     partner_owner_user_id: &str,
     sealed_payload: &SealedAttestedWorkerPayload,
 ) -> AttestedWorkerResult<SealedPartnerClientPayload> {
-    let provider_code = llm_provider_code.trim().to_ascii_lowercase();
-    if !matches!(
-        provider_code.as_str(),
-        "openai" | "anthropic" | "antigravity"
-    ) {
+    let provider = primerouter_compat_contract::ProviderId::parse(llm_provider_code).filter(|id| {
+        matches!(
+            id,
+            primerouter_compat_contract::ProviderId::OpenAi
+                | primerouter_compat_contract::ProviderId::Anthropic
+                | primerouter_compat_contract::ProviderId::Antigravity
+        )
+    });
+    let Some(provider) = provider else {
         return Err(AttestedWorkerError::UnsupportedLlmProvider {
             llm_provider_code: llm_provider_code.to_owned(),
             realtime: false,
         });
-    }
+    };
+    let provider_code = provider.as_str();
     let context = format!("oauth-credential-import/{session_id}/{operation_id}");
     let input: OAuthCredentialImportPayload =
         worker.open_sealed_attested_worker_json(&context, sealed_payload)?;
@@ -139,7 +144,7 @@ pub(crate) async fn import_oauth_credential(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    if provider_code == "openai" && refresh_token.is_none() {
+    if provider == primerouter_compat_contract::ProviderId::OpenAi && refresh_token.is_none() {
         return Err(AttestedWorkerError::runtime_message(
             AttestedWorkerRuntimeStatus::OAuthRefreshTokenMissing,
             "import OAuth credential",

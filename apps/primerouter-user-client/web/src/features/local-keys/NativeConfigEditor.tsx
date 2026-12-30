@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import { editNativeConfig, type ConfigDiagnostic, type ConfigDocument, type DesktopTool, type EditorAction } from "../../shared/api/desktop-tool-config";
+import { DESKTOP_TOOL, DESKTOP_TOOL_EDITOR_ACTION } from "../../shared/constants/domain";
 
 const tomlLanguage = StreamLanguage.define(toml);
 const jsonLanguage = StreamLanguage.define(json);
@@ -43,9 +44,9 @@ export function NativeConfigEditor({ credential, tool, document, revision, filen
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   updateRef.current = update;
   const valid = !checking && !problem && !error;
-  const format = tool === "CODEX" ? "TOML" : "JSON";
+  const format = tool === DESKTOP_TOOL.CODEX ? "TOML" : "JSON";
   const message = problem ? t("configEditor.syntaxError", { format, line: problem.line, column: problem.column }) : error ? error.title : "";
-  const extensions = useMemo(() => [tool === "CODEX" ? tomlLanguage : jsonLanguage, syntaxHighlighting(defaultHighlightStyle), theme], [tool]);
+  const extensions = useMemo(() => [tool === DESKTOP_TOOL.CODEX ? tomlLanguage : jsonLanguage, syntaxHighlighting(defaultHighlightStyle), theme], [tool]);
 
   const transform = useCallback(async (action: EditorAction, rawText: string | null = null) => {
     const current = ++sequence.current;
@@ -60,7 +61,7 @@ export function NativeConfigEditor({ credential, tool, document, revision, filen
   }, [credential, tool, document, revision, editor]);
 
   useEffect(() => {
-    void transform("READ");
+    void transform(DESKTOP_TOOL_EDITOR_ACTION.READ);
     return () => { sequence.current++; if (timer.current) clearTimeout(timer.current); editorRef.current = null; };
   }, [transform]);
 
@@ -79,16 +80,16 @@ export function NativeConfigEditor({ credential, tool, document, revision, filen
     setText(value); setChecking(true); setProblem(null); setError(null); sequence.current++;
     onValidityChange(false);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => { void transform("PARSE", value); }, 350);
+    timer.current = setTimeout(() => { void transform(DESKTOP_TOOL_EDITOR_ACTION.PARSE, value); }, 350);
   }
 
   return <section className="space-y-3">
     <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2 text-sm font-medium"><FileCode2 className="size-4 text-muted-foreground" /><span className="font-mono">{filename}</span><span className="text-xs font-normal text-muted-foreground">{format}</span></div>
-      {tool === "CODEX" || tool === "CLAUDE" ? <Button size="sm" variant="outline" disabled={pending || !valid} title={t(tool === "CLAUDE" ? "desktopTools.claudeMillionHint" : "desktopTools.millionHint")} onClick={() => void transform("PRESET1M", text)}><Gauge className="size-3.5" />{t("desktopTools.millionPreset")}</Button> : null}
+      {tool === DESKTOP_TOOL.CODEX || tool === DESKTOP_TOOL.CLAUDE ? <Button size="sm" variant="outline" disabled={pending || !valid} title={t(tool === DESKTOP_TOOL.CLAUDE ? "desktopTools.claudeMillionHint" : "desktopTools.millionHint")} onClick={() => void transform(DESKTOP_TOOL_EDITOR_ACTION.PRESET1M, text)}><Gauge className="size-3.5" />{t("desktopTools.millionPreset")}</Button> : null}
     </div>
     <div className="overflow-hidden rounded-md border">
-      <div className="flex items-center justify-between gap-3 border-b bg-muted/35 px-3 py-2"><span className="text-xs text-muted-foreground">{t("configEditor.connectionConfig")}</span><div className="flex gap-1"><Button size="icon" variant="ghost" className="size-7" disabled={pending || checking} title={t("configEditor.reset")} aria-label={t("configEditor.reset")} onClick={() => void transform("READ")}><RotateCcw className="size-3.5" /></Button><Button size="icon" variant="ghost" className="size-7" disabled={pending || !text} title={t("configEditor.copy")} aria-label={t("configEditor.copy")} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => setCopied(false))}>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}</Button></div></div>
+      <div className="flex items-center justify-between gap-3 border-b bg-muted/35 px-3 py-2"><span className="text-xs text-muted-foreground">{t("configEditor.connectionConfig")}</span><div className="flex gap-1"><Button size="icon" variant="ghost" className="size-7" disabled={pending || checking} title={t("configEditor.reset")} aria-label={t("configEditor.reset")} onClick={() => void transform(DESKTOP_TOOL_EDITOR_ACTION.READ)}><RotateCcw className="size-3.5" /></Button><Button size="icon" variant="ghost" className="size-7" disabled={pending || !text} title={t("configEditor.copy")} aria-label={t("configEditor.copy")} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => setCopied(false))}>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}</Button></div></div>
       <CodeMirror value={text} height="400px" aria-label={filename} editable={!pending} extensions={extensions} onChange={changeText} onCreateEditor={view => { editorRef.current = view; showDiagnostics(view); }} basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: true, bracketMatching: true, autocompletion: false }} />
     </div>
     <div className={cn("flex min-h-6 items-start gap-2 text-xs", message ? "text-destructive" : "text-muted-foreground")} role={message ? "alert" : "status"}>{checking ? <><Loader2 className="size-3.5 shrink-0 animate-spin" />{t("configEditor.checking")}</> : message ? <><TriangleAlert className="size-3.5 shrink-0" /><span>{message}</span></> : <><Check className="size-3.5 shrink-0 text-emerald-600" />{t("configEditor.valid", {format})}</>}</div>

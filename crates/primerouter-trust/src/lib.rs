@@ -39,7 +39,10 @@ pub use attestation::{
 pub use encoding::{base64_url_no_pad_to_standard, standard_b64_to_url_no_pad};
 pub use error::{TrustError, TrustErrorCode, TrustResult};
 pub use id::{new_protocol_response_id, new_request_id};
-pub use local_installation::LocalInstallationFingerprint;
+pub use local_installation::{
+    LocalInstallationArchitecture, LocalInstallationClientSurface, LocalInstallationFingerprint,
+    LocalInstallationPlatform,
+};
 pub use cpa_trust::{
     cpa_attestation_signing_payload, sign_cpa_attestation, verify_cpa_attestation,
     verify_document_cpa_attestation,
@@ -52,7 +55,9 @@ pub use protocol::{
     PartnerCredentialAuthMode, PartnerCredentialPayload, PartnerCredentialRefreshOwner,
     PartnerCredentialRefreshResultPayload, PartnerE2eeAttestationDocument, PartnerE2eeTranscript,
     PartnerProxyConfig, PartnerProxyFallbackMode, PartnerProxyProtocol,
-    PartnerProxyResolutionError, SYNTHETIC_USAGE_FORMAT, SealedAttestedWorkerPayload,
+    PartnerProxyResolutionError, ReceiptTransportFamily, ReceiptTransportKind,
+    ReceiptTransportPolicyMode, ReceiptWebSocketOutcome, SYNTHETIC_USAGE_FORMAT,
+    SealedAttestedWorkerPayload,
     SealedPartnerClientPayload, SignedCpaAttestation, SignedUsageReceipt, TEE_PROFILE_SEV_SNP,
     TEE_REGISTRY_SCHEMA, TeeClaim, TeeClaimPolicy, TeeProfile, TeeProfilePolicy, TeeRegistry,
     TeeTrustMode, TeeTrustProfileState, TrustReleaseHistoryKind, TrustReleaseStatus,

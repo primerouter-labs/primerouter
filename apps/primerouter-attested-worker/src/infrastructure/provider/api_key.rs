@@ -33,16 +33,7 @@ use serde_json::{Value, json};
 mod operations;
 
 pub(crate) fn http_transport() -> UsageReceiptTransport {
-    UsageReceiptTransport {
-        family: "api_key_http".to_string(),
-        policy_mode: "http_only".to_string(),
-        attempted: "http".to_string(),
-        final_transport: "http".to_string(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: Some("skipped".to_string()),
-        websocket_failure_reason: None,
-    }
+    UsageReceiptTransport::http_only(primerouter_trust::ReceiptTransportFamily::ApiKeyHttp)
 }
 
 fn observe_http_error(error: AttestedWorkerError) -> AttestedWorkerError {
@@ -601,11 +592,7 @@ pub(crate) async fn complete_raw(
             raw_observed_at_transport,
         )));
     }
-    let protocol = match operation {
-        AttestedWorkerProviderEndpoint::ClaudeMessages => "messages",
-        AttestedWorkerProviderEndpoint::OpenAiResponses => "responses",
-        _ => "chat",
-    };
+    let protocol = crate::domain::error_classifier::ObservationProtocol::from_endpoint(operation);
     if !raw_observed_at_transport {
         request.observed_upstream.set_response_headers(headers.clone());
         super::error_identity::observe_body(request, protocol, &text)?;
@@ -675,11 +662,7 @@ pub(crate) fn adapt_json_completion(
     quota_windows: Vec<QuotaWindowSnapshot>,
     raw_observed_at_transport: bool,
 ) -> AttestedWorkerResult<(UpstreamCompletion, primerouter_compat_contract::CredentialLedger)> {
-    let protocol = match operation {
-        AttestedWorkerProviderEndpoint::ClaudeMessages => "messages",
-        AttestedWorkerProviderEndpoint::OpenAiResponses => "responses",
-        _ => "chat",
-    };
+    let protocol = crate::domain::error_classifier::ObservationProtocol::from_endpoint(operation);
     if !raw_observed_at_transport {
         super::error_identity::observe_body(request, protocol, &text)?;
     }
@@ -906,7 +889,7 @@ pub(crate) async fn probe_key(
         let endpoints_list = config
             .endpoints
             .iter()
-            .map(|endpoint| endpoint.protocol.capability_endpoint_name())
+            .map(|endpoint| endpoint.protocol.capability_endpoint())
             .collect::<Vec<_>>();
         let Some(url) = config.models_url.as_deref() else {
             http.probe_connection(&config.default_endpoint()?.url, Default::default())

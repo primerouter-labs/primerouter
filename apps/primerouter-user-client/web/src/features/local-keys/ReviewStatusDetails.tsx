@@ -3,9 +3,24 @@ import { useTranslation } from "react-i18next";
 import type { ClientReviewDecision, ClientReviewPlan, ClientReviewTarget } from "../../shared/api/types";
 import {
   MODERATION_EXECUTION_MODE,
+  MODERATION_USER_RULE_FIELD,
+  MODERATION_USER_RULE_OPERATOR,
   REVIEW_DECISION_SOURCE,
   REVIEW_RULE_LOGIC,
 } from "../../shared/constants/domain";
+
+const DAYS_RULE_FIELDS: readonly string[] = [
+  MODERATION_USER_RULE_FIELD.REGISTRATION_AGE_DAYS,
+  MODERATION_USER_RULE_FIELD.DAYS_SINCE_LAST_CONFIRMED_VIOLATION,
+];
+
+const OPERATOR_SYMBOLS: Record<string, string> = {
+  [MODERATION_USER_RULE_OPERATOR.LT]: "<",
+  [MODERATION_USER_RULE_OPERATOR.LTE]: "≤",
+  [MODERATION_USER_RULE_OPERATOR.EQ]: "=",
+  [MODERATION_USER_RULE_OPERATOR.GTE]: "≥",
+  [MODERATION_USER_RULE_OPERATOR.GT]: ">",
+};
 
 export function ReviewStatusDetails({ decision, targets, fresh }: {
   decision?: ClientReviewDecision;
@@ -19,7 +34,7 @@ export function ReviewStatusDetails({ decision, targets, fresh }: {
   const label = !fresh || !decision ? t("routeStatus.unknownReview")
     : decision.plan.mode === MODERATION_EXECUTION_MODE.DISABLED && userPolicy ? t("routeStatus.currentExemption") : planName(decision.plan);
   const metric = (field: string, value: string | number | null) => value == null ? t("routeStatus.missing")
-    : `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 8 }).format(Number(value))}${field.includes("DAYS") ? ` ${t("routeStatus.days")}` : field === "SETTLED_TOTAL_SPEND_USD" ? " USD" : ` ${t("routeStatus.count")}`}`;
+    : `${new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 8 }).format(Number(value))}${DAYS_RULE_FIELDS.includes(field) ? ` ${t("routeStatus.days")}` : field === MODERATION_USER_RULE_FIELD.SETTLED_TOTAL_SPEND_USD ? " USD" : ` ${t("routeStatus.count")}`}`;
   const Icon = fresh && decision?.plan.mode === MODERATION_EXECUTION_MODE.DISABLED ? ShieldOff : ShieldCheck;
   const reviewPossible = Boolean(fresh && decision && decision.source !== REVIEW_DECISION_SOURCE.POLICY_DISABLED
     && (decision.plan.mode !== MODERATION_EXECUTION_MODE.DISABLED || decision.defaultPlan?.mode !== MODERATION_EXECUTION_MODE.DISABLED || decision.rules.some(rule => rule.plan.mode !== MODERATION_EXECUTION_MODE.DISABLED)));
@@ -43,7 +58,7 @@ export function ReviewStatusDetails({ decision, targets, fresh }: {
             <div className="min-w-0 flex-1 text-[11px] leading-4">
               <p>{t(`routeStatus.fields.${condition.field}`)}{condition.category ? ` (${condition.category})` : ""}</p>
               <div className="mt-1 flex flex-wrap justify-between gap-x-3 gap-y-1 text-muted-foreground">
-                <span>{({ LT: "<", LTE: "≤", EQ: "=", GTE: "≥", GT: ">" } as Record<string, string>)[condition.operator]} {metric(condition.field, condition.value)}</span>
+                <span>{OPERATOR_SYMBOLS[condition.operator]} {metric(condition.field, condition.value)}</span>
                 <span>{t("routeStatus.actual")}: <span className="font-medium text-foreground">{metric(condition.field, condition.actual)}</span></span>
               </div>
             </div>

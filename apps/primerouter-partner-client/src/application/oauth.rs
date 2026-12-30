@@ -135,12 +135,12 @@ impl PartnerOAuthUseCases {
                     .account_saver
                     .save_oauth_credential(config, credential)?;
                 Ok(KiroDeviceAuthPollView {
-                    status: "completed".to_string(),
+                    status: crate::domain::oauth::OAuthPollStatus::Completed,
                     account: Some(account),
                 })
             }
             None => Ok(KiroDeviceAuthPollView {
-                status: "pending".to_string(),
+                status: crate::domain::oauth::OAuthPollStatus::Pending,
                 account: None,
             }),
         }

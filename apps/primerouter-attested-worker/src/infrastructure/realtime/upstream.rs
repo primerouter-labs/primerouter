@@ -25,7 +25,7 @@ pub(super) async fn handle(
         {
             match openai_responses_realtime_transport_close_action(
                 context,
-                "read_upstream",
+                RealtimeIoStage::ReadUpstream,
                 progress.current_turn_semantic_output_sent,
                 progress.current_turn_transport_retry_tried,
                 progress.last_client_message_sent.as_ref(),
@@ -100,7 +100,7 @@ pub(super) async fn handle(
                         && let OpenAiResponsesRealtimeTransportCloseAction::RetryTurn(retry_text) =
                             openai_responses_realtime_transport_close_action(
                                 context,
-                                "read_upstream",
+                                RealtimeIoStage::ReadUpstream,
                                 progress.current_turn_semantic_output_sent,
                                 progress.current_turn_transport_retry_tried,
                                 progress.last_client_message_sent.as_ref(),
@@ -157,7 +157,7 @@ pub(super) async fn handle(
                 Err(error) => {
                     match openai_responses_realtime_transport_close_action(
                         context,
-                        "read_upstream",
+                        RealtimeIoStage::ReadUpstream,
                         progress.current_turn_semantic_output_sent,
                         progress.current_turn_transport_retry_tried,
                         progress.last_client_message_sent.as_ref(),
@@ -254,7 +254,7 @@ pub(super) async fn handle(
             {
                 match openai_responses_realtime_transport_close_action(
                     context,
-                    "read_upstream",
+                    RealtimeIoStage::ReadUpstream,
                     progress.current_turn_semantic_output_sent,
                     progress.current_turn_transport_retry_tried,
                     progress.last_client_message_sent.as_ref(),

@@ -29,6 +29,7 @@ import {
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { ModelIdCopy } from "../../components/ui/model-id-copy";
+import { MODEL_CAPABILITY_STATUS } from "../../constants/domain";
 import { formatIsoTime } from "../../domain/account-lifecycle";
 import type { Translate } from "../../domain/llm-provider";
 import {
@@ -459,9 +460,9 @@ function ModelCapabilityGroupRow({
   const hasDistinctErrors = new Set(
     group.variants.map((variant) => `${variant.errorCode ?? ""}|${variant.reason ?? ""}`)
   ).size > 1;
-  const verifiedCount = group.variants.filter((variant) => variant.status === "VERIFIED_AVAILABLE").length;
+  const verifiedCount = group.variants.filter((variant) => variant.status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE).length;
   const restrictedCount = group.variants.filter(isRestrictedModel).length;
-  const discoveredCount = group.variants.filter((variant) => variant.status === "DISCOVERED").length;
+  const discoveredCount = group.variants.filter((variant) => variant.status === MODEL_CAPABILITY_STATUS.DISCOVERED).length;
   const activeCircuitUntil = group.variants
     .map((variant) => (variant.openedUntil ? Date.parse(variant.openedUntil) : Number.NaN))
     .filter((millis) => Number.isFinite(millis) && millis > Date.now())
@@ -754,21 +755,21 @@ function ModelErrorEvidenceBlock({
 }
 
 function isRestrictedModel(model: PartnerLlmAccountModelCapabilityView) {
-  return model.status === "RESTRICTED" || model.status === "UNAVAILABLE";
+  return model.status === MODEL_CAPABILITY_STATUS.RESTRICTED || model.status === MODEL_CAPABILITY_STATUS.UNAVAILABLE;
 }
 
 function capabilityCounts(models: PartnerLlmAccountModelCapabilityView[]) {
   return {
     total: models.length,
-    verified: models.filter((model) => model.status === "VERIFIED_AVAILABLE").length,
+    verified: models.filter((model) => model.status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE).length,
     restricted: models.filter(isRestrictedModel).length
   };
 }
 
 function matchesFilter(model: PartnerLlmAccountModelCapabilityView, filter: CapabilityFilter) {
-  if (filter === "verified") return model.status === "VERIFIED_AVAILABLE";
+  if (filter === "verified") return model.status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE;
   if (filter === "restricted") return isRestrictedModel(model);
-  if (filter === "discovered") return model.status === "DISCOVERED";
+  if (filter === "discovered") return model.status === MODEL_CAPABILITY_STATUS.DISCOVERED;
   return true;
 }
 
@@ -782,22 +783,22 @@ function capabilityFilters(t: Translate): Array<{ value: CapabilityFilter; label
 }
 
 function modelStatusTone(status: PartnerLlmAccountModelCapabilityView["status"]) {
-  if (status === "VERIFIED_AVAILABLE") return "success" as const;
-  if (status === "RESTRICTED") return "warning" as const;
-  if (status === "UNAVAILABLE") return "danger" as const;
+  if (status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE) return "success" as const;
+  if (status === MODEL_CAPABILITY_STATUS.RESTRICTED) return "warning" as const;
+  if (status === MODEL_CAPABILITY_STATUS.UNAVAILABLE) return "danger" as const;
   return "neutral" as const;
 }
 
 function modelStatusDotClass(status: PartnerLlmAccountModelCapabilityView["status"]) {
-  if (status === "VERIFIED_AVAILABLE") return "bg-emerald-500";
-  if (status === "RESTRICTED") return "bg-amber-500";
-  if (status === "UNAVAILABLE") return "bg-red-500";
+  if (status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE) return "bg-emerald-500";
+  if (status === MODEL_CAPABILITY_STATUS.RESTRICTED) return "bg-amber-500";
+  if (status === MODEL_CAPABILITY_STATUS.UNAVAILABLE) return "bg-red-500";
   return "bg-muted-foreground/50";
 }
 
 function modelStatusLabel(status: PartnerLlmAccountModelCapabilityView["status"], t: Translate) {
-  if (status === "VERIFIED_AVAILABLE") return t("accounts:modelCapabilityStatusVerified");
-  if (status === "RESTRICTED") return t("accounts:modelCapabilityStatusRestricted");
-  if (status === "UNAVAILABLE") return t("accounts:modelCapabilityStatusUnavailable");
+  if (status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE) return t("accounts:modelCapabilityStatusVerified");
+  if (status === MODEL_CAPABILITY_STATUS.RESTRICTED) return t("accounts:modelCapabilityStatusRestricted");
+  if (status === MODEL_CAPABILITY_STATUS.UNAVAILABLE) return t("accounts:modelCapabilityStatusUnavailable");
   return t("accounts:modelCapabilityStatusDiscovered");
 }

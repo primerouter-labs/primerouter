@@ -3,6 +3,11 @@ import type { Translate } from "./llm-provider";
 import i18n from "../i18n";
 import { failureMessage, isFailureRecord, errorMessage, errorCodeMessage, matchesErrorIdentity, type ErrorParameters, type FailureRecord, type RemoteErrorIdentity } from "../i18n/generated/resolve-error";
 import { BizCodes } from "../i18n/generated/biz-codes";
+import {
+  ApiErrorCode,
+  PartnerWebErrorCode,
+  type AccountServingReasonCode,
+} from "../constants/error-codes";
 
 export function displayApiErrorMessage(error: unknown) {
   if (error instanceof PartnerWebApiError) return failureChainMessage(error.failure, error.remoteError);
@@ -53,7 +58,7 @@ export function tryDisplayErrorCode(errorCode: string): string | null {
   if (!trimmed) return null;
   const translated = errorCodeMessage(i18n.resolvedLanguage, trimmed);
   if (translated) return translated;
-  const key = PARTNER_SERVING_REASON_MESSAGE_KEYS[trimmed];
+  const key = servingReasonMessageKey(trimmed);
   return key ? i18n.t(key) : null;
 }
 
@@ -74,7 +79,7 @@ export function displayErrorCode(errorCode: string) {
 
 export function isSessionAuthFailure(error: unknown) {
   if (!(error instanceof PartnerWebApiError)) return false;
-  if (error.errorCode === "PARTNER_WEB_API_KEY_INVALID"
+  if (error.errorCode === PartnerWebErrorCode.PARTNER_WEB_API_KEY_INVALID
     || SESSION_AUTH_BIZ_CODES.has(error.bizCode)) {
     return true;
   }
@@ -99,12 +104,16 @@ const SESSION_AUTH_BIZ_CODES = new Set<number>([
 
 export function lifecycleReasonText(row: PartnerLlmAccountLifecycleView, t: Translate) {
   if (!row.summary.message) return null;
-  const key = PARTNER_SERVING_REASON_MESSAGE_KEYS[row.summary.code];
+  const key = servingReasonMessageKey(row.summary.code);
   return key ? t(key) : errorCodeMessage(i18n.resolvedLanguage, row.summary.code) ?? null;
 }
 
-const PARTNER_SERVING_REASON_MESSAGE_KEYS: Record<string, string> = {
-  PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE: "apiErrors:141385",
+function servingReasonMessageKey(code: string): string | undefined {
+  return PARTNER_SERVING_REASON_MESSAGE_KEYS[code as AccountServingReasonCode | ApiErrorCode];
+}
+
+const PARTNER_SERVING_REASON_MESSAGE_KEYS: Partial<Record<AccountServingReasonCode | ApiErrorCode, string>> = {
+  [ApiErrorCode.PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE]: `apiErrors:${BizCodes.PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE}`,
   PARTNER_LLM_ACCOUNT_REGISTRATION_INACTIVE: "accounts:servingReasonRegistrationInactive",
   PARTNER_LLM_ACCOUNT_AUTH_CHECK_PENDING: "accounts:servingReasonAuthPending",
   PARTNER_LLM_ACCOUNT_ACCESS_TOKEN_REFRESHING: "accounts:errorReasonAccessTokenRefresh",

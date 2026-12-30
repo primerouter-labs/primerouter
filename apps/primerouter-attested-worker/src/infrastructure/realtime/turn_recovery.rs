@@ -280,17 +280,20 @@ pub(super) fn recover_openai_responses_realtime_message_for_reconnect(
     }
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(super) enum RealtimeIoStage {
+    WriteUpstream,
+    ReadUpstream,
+}
+
 pub(super) fn openai_responses_realtime_transport_retry_message<'a>(
     context: &RealtimeContext,
-    stage: &str,
+    _stage: RealtimeIoStage,
     current_turn_semantic_output_sent: bool,
     current_turn_transport_retry_tried: bool,
     current_turn_message: Option<&'a SourceText>,
 ) -> RealtimeResult<Option<&'a SourceText>> {
-    if current_turn_semantic_output_sent
-        || current_turn_transport_retry_tried
-        || !matches!(stage, "write_upstream" | "read_upstream")
-    {
+    if current_turn_semantic_output_sent || current_turn_transport_retry_tried {
         return Ok(None);
     }
     let Some(message) =
@@ -311,7 +314,7 @@ pub(super) enum OpenAiResponsesRealtimeTransportCloseAction<'a> {
 
 pub(super) fn openai_responses_realtime_transport_close_action<'a>(
     context: &RealtimeContext,
-    stage: &str,
+    stage: RealtimeIoStage,
     current_turn_semantic_output_sent: bool,
     current_turn_transport_retry_tried: bool,
     current_turn_message: Option<&'a SourceText>,

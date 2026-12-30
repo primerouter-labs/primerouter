@@ -27,12 +27,39 @@ impl ModerationReviewScope {
     }
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(crate) enum ModerationFallbackReason {
+    RemoteImageContentUnverified,
+    SessionStateMiss,
+    PolicyVersionChanged,
+    ThresholdSchemeChanged,
+    ExecutionModeChanged,
+    ImageSetChanged,
+    HistoryShortened,
+    HistoryPrefixChanged,
+}
+
+impl ModerationFallbackReason {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::RemoteImageContentUnverified => "REMOTE_IMAGE_CONTENT_UNVERIFIED",
+            Self::SessionStateMiss => "SESSION_STATE_MISS",
+            Self::PolicyVersionChanged => "POLICY_VERSION_CHANGED",
+            Self::ThresholdSchemeChanged => "THRESHOLD_SCHEME_CHANGED",
+            Self::ExecutionModeChanged => "EXECUTION_MODE_CHANGED",
+            Self::ImageSetChanged => "IMAGE_SET_CHANGED",
+            Self::HistoryShortened => "HISTORY_SHORTENED",
+            Self::HistoryPrefixChanged => "HISTORY_PREFIX_CHANGED",
+        }
+    }
+}
+
 pub(crate) struct ModerationReviewPlan {
     pub(crate) target_document: ModerationDocument,
     pub(crate) context_text: String,
     pub(crate) context_sha256: String,
     pub(crate) review_scope: ModerationReviewScope,
-    pub(crate) fallback_reason: Option<String>,
+    pub(crate) fallback_reason: Option<ModerationFallbackReason>,
     pub(crate) reused_part_count: usize,
     pub(crate) full_input_token_count: usize,
     pub(crate) full_input_char_count: usize,
@@ -100,7 +127,7 @@ pub(crate) async fn build_review_plan(
     {
         _ if has_remote_images => (
             ModerationReviewScope::Fallback,
-            Some("REMOTE_IMAGE_CONTENT_UNVERIFIED".to_string()),
+            Some(ModerationFallbackReason::RemoteImageContentUnverified),
             0,
             previous
                 .as_ref()
@@ -108,31 +135,31 @@ pub(crate) async fn build_review_plan(
         ),
         None => (
             ModerationReviewScope::Full,
-            session_key.map(|_| "SESSION_STATE_MISS".to_string()),
+            session_key.map(|_| ModerationFallbackReason::SessionStateMiss),
             0,
             None,
         ),
         Some(previous) if previous.policy_version != policy_version => (
             ModerationReviewScope::Fallback,
-            Some("POLICY_VERSION_CHANGED".to_string()),
+            Some(ModerationFallbackReason::PolicyVersionChanged),
             0,
             Some(previous.transcript_digest.clone()),
         ),
         Some(previous) if previous.threshold_scheme_id != threshold_scheme_id => (
             ModerationReviewScope::Fallback,
-            Some("THRESHOLD_SCHEME_CHANGED".to_string()),
+            Some(ModerationFallbackReason::ThresholdSchemeChanged),
             0,
             Some(previous.transcript_digest.clone()),
         ),
         Some(previous) if previous.execution_mode != execution_mode => (
             ModerationReviewScope::Fallback,
-            Some("EXECUTION_MODE_CHANGED".to_string()),
+            Some(ModerationFallbackReason::ExecutionModeChanged),
             0,
             Some(previous.transcript_digest.clone()),
         ),
         Some(previous) if previous.image_hashes != image_hashes => (
             ModerationReviewScope::Fallback,
-            Some("IMAGE_SET_CHANGED".to_string()),
+            Some(ModerationFallbackReason::ImageSetChanged),
             0,
             Some(previous.transcript_digest.clone()),
         ),
@@ -144,7 +171,7 @@ pub(crate) async fn build_review_plan(
         ),
         Some(previous) if part_hashes.len() < previous.part_hashes.len() => (
             ModerationReviewScope::Fallback,
-            Some("HISTORY_SHORTENED".to_string()),
+            Some(ModerationFallbackReason::HistoryShortened),
             0,
             Some(previous.transcript_digest.clone()),
         ),
@@ -153,7 +180,7 @@ pub(crate) async fn build_review_plan(
             if common == 0 {
                 (
                     ModerationReviewScope::Fallback,
-                    Some("HISTORY_PREFIX_CHANGED".to_string()),
+                    Some(ModerationFallbackReason::HistoryPrefixChanged),
                     0,
                     Some(previous.transcript_digest.clone()),
                 )

@@ -22,20 +22,20 @@ pub(crate) fn route_provider_override(route: &str) -> Option<&str> {
         || route == "/backend-api/codex/responses"
         || route.starts_with("/backend-api/codex/responses/")
     {
-        return Some("openai");
+        return Some(primerouter_core::protocol::ProviderId::OpenAi.as_str());
     }
     if route == "/anthropic/v1"
         || route.starts_with("/anthropic/v1/")
         || route == "/claude/v1"
         || route.starts_with("/claude/v1/")
     {
-        return Some("anthropic");
+        return Some(primerouter_core::protocol::ProviderId::Anthropic.as_str());
     }
     if route == "/antigravity/v1"
         || route.starts_with("/antigravity/v1/")
         || route == "/antigravity/models"
     {
-        return Some("antigravity");
+        return Some(primerouter_core::protocol::ProviderId::Antigravity.as_str());
     }
     if route == "/v1beta/models"
         || route.starts_with("/v1beta/models/")
@@ -43,7 +43,7 @@ pub(crate) fn route_provider_override(route: &str) -> Option<&str> {
         || route == "/google/v1beta"
         || route.starts_with("/google/v1beta/")
     {
-        return Some("google");
+        return Some(primerouter_core::protocol::ProviderId::Google.as_str());
     }
     None
 }

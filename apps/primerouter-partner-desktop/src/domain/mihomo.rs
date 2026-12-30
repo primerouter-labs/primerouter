@@ -241,14 +241,14 @@ impl Registration {
         };
         Proxy {
             display_name: format!("Clash · {name}"),
-            protocol: "socks5h",
+            protocol: primerouter_trust::PartnerProxyProtocol::Socks5h.as_wire_name(),
             host: "127.0.0.1",
             port: self.port,
             username: self.username.clone(),
             password: self.password.clone(),
             expires_at_unix: None,
             expiry_warn_days: 7,
-            fallback_mode: "none",
+            fallback_mode: primerouter_trust::PartnerProxyFallbackMode::None.as_wire_name(),
             fallback_proxy_id: None,
         }
     }

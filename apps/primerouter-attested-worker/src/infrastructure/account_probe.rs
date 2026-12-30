@@ -185,9 +185,10 @@ impl PartnerLlmAccountProbePort for AttestedWorkerPartnerLlmAccountProbeAdapter 
                     connection_metrics: None,
                 };
             }
-            if llm_provider_code.eq_ignore_ascii_case("anthropic")
-                || llm_provider_code.eq_ignore_ascii_case("claude")
-            {
+            let provider =
+                crate::infrastructure::provider::endpoints::provider_id_for_code(llm_provider_code)
+                    .ok();
+            if provider == Some(primerouter_compat_contract::ProviderId::Anthropic) {
                 return claude_profile_probe_to_port(
                     probe_claude_account_profile(
                         &http_client,
@@ -200,9 +201,13 @@ impl PartnerLlmAccountProbePort for AttestedWorkerPartnerLlmAccountProbeAdapter 
                     .await,
                 );
             }
-            if llm_provider_code.eq_ignore_ascii_case("google")
-                || llm_provider_code.eq_ignore_ascii_case("antigravity")
-            {
+            if matches!(
+                provider,
+                Some(
+                    primerouter_compat_contract::ProviderId::Google
+                        | primerouter_compat_contract::ProviderId::Antigravity
+                )
+            ) {
                 return antigravity_profile_probe_to_port(
                     crate::infrastructure::provider::antigravity::account::probe_account_profile(
                         &http_client,
@@ -506,10 +511,11 @@ async fn probe_stored_account(
             route_latency_millis: None,
             connection_metrics: None,
         }
-    } else if credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("anthropic")
-        || credential.llm_provider_code.eq_ignore_ascii_case("claude")
+    } else if crate::infrastructure::provider::endpoints::provider_id_for_code(
+        &credential.llm_provider_code,
+    )
+    .ok()
+        == Some(primerouter_compat_contract::ProviderId::Anthropic)
     {
         claude_profile_probe_to_port(
             probe_claude_account_profile(
@@ -522,11 +528,16 @@ async fn probe_stored_account(
             )
             .await,
         )
-    } else if credential.llm_provider_code.eq_ignore_ascii_case("google")
-        || credential
-            .llm_provider_code
-            .eq_ignore_ascii_case("antigravity")
-    {
+    } else if matches!(
+        crate::infrastructure::provider::endpoints::provider_id_for_code(
+            &credential.llm_provider_code
+        )
+        .ok(),
+        Some(
+            primerouter_compat_contract::ProviderId::Google
+                | primerouter_compat_contract::ProviderId::Antigravity
+        )
+    ) {
         antigravity_profile_probe_to_port(
             crate::infrastructure::provider::antigravity::account::probe_account_profile(
                 &http_client,
@@ -830,9 +841,13 @@ fn should_probe_upstream_account(
     {
         return false;
     }
-    llm_provider_code.eq_ignore_ascii_case("openai")
-        || llm_provider_code.eq_ignore_ascii_case("anthropic")
-        || llm_provider_code.eq_ignore_ascii_case("claude")
-        || llm_provider_code.eq_ignore_ascii_case("google")
-        || llm_provider_code.eq_ignore_ascii_case("antigravity")
+    matches!(
+        crate::infrastructure::provider::endpoints::provider_id_for_code(llm_provider_code).ok(),
+        Some(
+            primerouter_compat_contract::ProviderId::OpenAi
+                | primerouter_compat_contract::ProviderId::Anthropic
+                | primerouter_compat_contract::ProviderId::Google
+                | primerouter_compat_contract::ProviderId::Antigravity
+        )
+    )
 }

@@ -45,14 +45,15 @@ pub(crate) async fn probe_account_profile(
         return successful_profile(unavailable_profile());
     }
     let resolved_provider_code = if provider_code.trim().is_empty()
-        || provider_code.eq_ignore_ascii_case("claude")
+        || endpoints::provider_id_for_code(provider_code).ok()
+            == Some(primerouter_compat_contract::ProviderId::Anthropic)
     {
-        "anthropic"
+        primerouter_compat_contract::ProviderId::Anthropic.as_str()
     } else {
         provider_code
     };
     let resolved_channel_code = if channel_code.trim().is_empty() {
-        "claude_oauth"
+        ChannelKind::ClaudeOauth.as_str()
     } else {
         channel_code
     };

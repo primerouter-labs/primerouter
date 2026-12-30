@@ -280,22 +280,20 @@ pub fn poll_kiro_device_auth(
     let expires_in = token.expires_in.max(60);
     let expires_at = now_unix().saturating_add(expires_in);
     let expires_rfc3339 = rfc3339_from_unix(expires_at);
-    let kiro_provider = if session.start_url.contains("view.awsapps.com") {
-        "BuilderId"
-    } else {
-        "Enterprise"
-    };
-    let discovered_profile_arn = if kiro_provider == "Enterprise" {
-        discover_kiro_enterprise_profile_arn(&http, &token.access_token, &session.region)
-    } else {
-        None
-    };
+    let kiro_provider = crate::domain::oauth::KiroProviderKind::from_start_url(&session.start_url);
+    let discovered_profile_arn =
+        if kiro_provider == crate::domain::oauth::KiroProviderKind::Enterprise {
+            discover_kiro_enterprise_profile_arn(&http, &token.access_token, &session.region)
+        } else {
+            None
+        };
     let usage_identity = fetch_kiro_usage_identity(
         &http,
         &token.access_token,
         &session.api_region,
         discovered_profile_arn.as_deref(),
-        (kiro_provider == "BuilderId").then_some(KIRO_BUILDER_ID_PROFILE_ARN),
+        (kiro_provider == crate::domain::oauth::KiroProviderKind::BuilderId)
+            .then_some(KIRO_BUILDER_ID_PROFILE_ARN),
     );
 
     let auth_json_value = json!({
@@ -304,8 +302,8 @@ pub fn poll_kiro_device_auth(
         "refreshToken": refresh_token,
         "profileArn": usage_identity.profile_arn,
         "expiresAt": expires_rfc3339,
-        "authMethod": "idc",
-        "kiroProvider": kiro_provider,
+        "authMethod": crate::domain::oauth::KiroAuthMethod::Idc.as_str(),
+        "kiroProvider": kiro_provider.as_str(),
         "authRegion": session.region,
         "apiRegion": session.api_region,
         "clientId": session.client_id,
@@ -394,22 +392,21 @@ pub fn import_kiro_credential(
                     .map(str::trim)
                     .filter(|v| !v.is_empty())
                     .unwrap_or(DEFAULT_BUILDER_ID_START_URL);
-                let kiro_provider = if start_url.contains("view.awsapps.com") {
-                    "BuilderId"
-                } else {
-                    "Enterprise"
-                };
-                let discovered_profile_arn = if kiro_provider == "Enterprise" {
-                    discover_kiro_enterprise_profile_arn(&http, &token.access_token, &region)
-                } else {
-                    None
-                };
+                let kiro_provider =
+                    crate::domain::oauth::KiroProviderKind::from_start_url(start_url);
+                let discovered_profile_arn =
+                    if kiro_provider == crate::domain::oauth::KiroProviderKind::Enterprise {
+                        discover_kiro_enterprise_profile_arn(&http, &token.access_token, &region)
+                    } else {
+                        None
+                    };
                 let usage_identity = fetch_kiro_usage_identity(
                     &http,
                     &token.access_token,
                     &api_region,
                     discovered_profile_arn.as_deref(),
-                    (kiro_provider == "BuilderId").then_some(KIRO_BUILDER_ID_PROFILE_ARN),
+                    (kiro_provider == crate::domain::oauth::KiroProviderKind::BuilderId)
+                        .then_some(KIRO_BUILDER_ID_PROFILE_ARN),
                 );
                 let auth_json_value = json!({
                     "type": "kiro",
@@ -418,7 +415,7 @@ pub fn import_kiro_credential(
                     "profileArn": usage_identity.profile_arn,
                     "expiresAt": rfc3339_from_unix(expires_at),
                     "authMethod": crate::domain::oauth::KiroAuthMethod::Idc.as_str(),
-                    "kiroProvider": kiro_provider,
+                    "kiroProvider": kiro_provider.as_str(),
                     "authRegion": region,
                     "apiRegion": api_region,
                     "clientId": client_id,
@@ -871,10 +868,12 @@ fn resolve_kiro_auth_object(
         let enterprise = idc
             && (kiro_provider
                 .as_deref()
-                .is_some_and(|p| p.eq_ignore_ascii_case("Enterprise"))
-                || start_url
-                    .as_deref()
-                    .is_some_and(|u| !u.contains("view.awsapps.com")));
+                .and_then(crate::domain::oauth::KiroProviderKind::parse)
+                == Some(crate::domain::oauth::KiroProviderKind::Enterprise)
+                || start_url.as_deref().is_some_and(|u| {
+                    crate::domain::oauth::KiroProviderKind::from_start_url(u)
+                        == crate::domain::oauth::KiroProviderKind::Enterprise
+                }));
         (idc, enterprise, api_key_or_external)
     };
     if !access_token.is_empty() && profile_arn.is_none() && is_enterprise_idc {

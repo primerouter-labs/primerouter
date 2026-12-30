@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { UsageModeration } from "../../shared/api/types";
-import { MODERATION_FEE_STATUS } from "../../shared/constants/domain";
+import { MODERATION_FEE_STATUS, SKIPPED_REQUEST_MODERATION_STATUSES } from "../../shared/constants/domain";
 import { Badge } from "../../components/ui/badge";
 import {
   Table,
@@ -14,7 +14,7 @@ import { usageMoney, usageNumber, usagePercent } from "./usage-display";
 import { UsageChargeDetails } from "./UsageChargeDetails";
 
 export function hasModerationDetails(review: UsageModeration): boolean {
-  return !["NO_RECORD", "NOT_REVIEWED", "NOT_REQUIRED"].includes(review.status)
+  return !SKIPPED_REQUEST_MODERATION_STATUSES.includes(review.status)
     || review.types.length > 0
     || review.promptRecorded
     || review.modelLatencyMillis != null

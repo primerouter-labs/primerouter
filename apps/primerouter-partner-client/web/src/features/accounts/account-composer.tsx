@@ -47,6 +47,11 @@ import {
   ACCOUNT_PURPOSE,
   CHANNEL_TYPE_CODE,
   CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_SETUP_METHOD,
+  CREDENTIAL_SOURCE_TYPE,
+  KIRO_AUTH_METHOD,
+  OAUTH_LOGIN_SESSION_STATUS,
+  PROVIDER_CODE,
   type AccountPurpose,
   type PartnerCredentialAuthMode,
 } from "../../constants/domain";
@@ -61,11 +66,26 @@ import deepseekMark from "../../assets/providers/deepseek.svg";
 import antigravityMark from "../../assets/providers/antigravity.svg";
 import kiroMark from "../../assets/providers/kiro.svg";
 
-export type ClaudeOAuthMode = "oauth" | "setupToken";
-export type ClaudeCredentialMethod = "oauth" | "setupToken" | "refreshToken";
-export type AntigravityCredentialMethod = "oauth" | "refreshToken";
-export type CodexCredentialMethod = "oauth" | "token" | "refreshToken";
-export type KiroCredentialMethod = "deviceAuth" | "refreshToken";
+export type ClaudeOAuthMode =
+  | typeof CREDENTIAL_SETUP_METHOD.OAUTH
+  | typeof CREDENTIAL_SETUP_METHOD.SETUP_TOKEN;
+export type ClaudeCredentialMethod =
+  | typeof CREDENTIAL_SETUP_METHOD.OAUTH
+  | typeof CREDENTIAL_SETUP_METHOD.SETUP_TOKEN
+  | typeof CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN;
+export type AntigravityCredentialMethod =
+  | typeof CREDENTIAL_SETUP_METHOD.OAUTH
+  | typeof CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN;
+export type CodexCredentialMethod =
+  | typeof CREDENTIAL_SETUP_METHOD.OAUTH
+  | typeof CREDENTIAL_SETUP_METHOD.TOKEN
+  | typeof CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN;
+export type KiroCredentialMethod =
+  | typeof CREDENTIAL_SETUP_METHOD.DEVICE_AUTH
+  | typeof CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN;
+export type KiroImportAuthMethod =
+  | typeof KIRO_AUTH_METHOD.IDC
+  | typeof KIRO_AUTH_METHOD.SOCIAL;
 export type { AccountPurpose };
 
 export type CredentialPreviewState = {
@@ -84,16 +104,16 @@ export type PartnerCredentialPreviewItem = {
 
 function providerMark(llmProviderCode: string): string | null {
   switch (llmProviderCode.toLowerCase()) {
-    case "openai":
+    case PROVIDER_CODE.OPENAI:
       return openaiMark;
-    case "anthropic":
+    case PROVIDER_CODE.ANTHROPIC:
     case "claude":
       return claudeMark;
-    case "deepseek":
+    case PROVIDER_CODE.DEEPSEEK:
       return deepseekMark;
-    case "antigravity":
+    case PROVIDER_CODE.ANTIGRAVITY:
       return antigravityMark;
-    case "kiro":
+    case PROVIDER_CODE.KIRO:
       return kiroMark;
     default:
       return null;
@@ -136,7 +156,7 @@ type AccountComposerDialogProps = EgressFields & {
   codexImportContent: string;
   kiroCredentialMethod: KiroCredentialMethod;
   kiroDeviceAuth: KiroDeviceAuthStartView | null;
-  kiroAuthMethod: "idc" | "social";
+  kiroAuthMethod: KiroImportAuthMethod;
   kiroRegion: string;
   kiroStartUrl: string;
   kiroClientId: string;
@@ -160,7 +180,7 @@ type AccountComposerDialogProps = EgressFields & {
   onCodexCredentialMethodChange: (method: CodexCredentialMethod) => void;
   onCodexImportContentChange: (value: string) => void;
   onKiroCredentialMethodChange: (method: KiroCredentialMethod) => void;
-  onKiroAuthMethodChange: (method: "idc" | "social") => void;
+  onKiroAuthMethodChange: (method: KiroImportAuthMethod) => void;
   onKiroRegionChange: (value: string) => void;
   onKiroStartUrlChange: (value: string) => void;
   onKiroClientIdChange: (value: string) => void;
@@ -247,7 +267,7 @@ export function AccountComposerDialog({
     }
   }, [accountPurpose, moderationAccountProvisioning, onAccountPurposeChange, replacementMode]);
 
-  const isMultiStepSource = sourceType !== "apiKey";
+  const isMultiStepSource = sourceType !== CREDENTIAL_SOURCE_TYPE.API_KEY;
   const channels = providerChannels.find((provider) => provider.llmProviderCode === llmProviderCode)?.channels ?? [];
   const selectedChannel = channels.find((channel) => channel.channelId === channelId);
   const selectedChannelDomains = channelAllowedOutboundDomains(selectedChannel, enterpriseByok);
@@ -256,38 +276,38 @@ export function AccountComposerDialog({
     : undefined;
   const sourceOptions = sourceTypesForChannel(selectedChannel);
   const authMode: PartnerCredentialAuthMode =
-    sourceType === "apiKey"
+    sourceType === CREDENTIAL_SOURCE_TYPE.API_KEY
       ? CREDENTIAL_AUTH_MODE.API_KEY
-      : sourceType === "codexAuth"
-        ? codexCredentialMethod === "token"
+      : sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH
+        ? codexCredentialMethod === CREDENTIAL_SETUP_METHOD.TOKEN
           ? CREDENTIAL_AUTH_MODE.CODEX_PAT
           : CREDENTIAL_AUTH_MODE.CODEX
-        : sourceType === "claudeAuth"
-          ? claudeCredentialMethod === "setupToken"
+        : sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH
+          ? claudeCredentialMethod === CREDENTIAL_SETUP_METHOD.SETUP_TOKEN
             ? CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
             : CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH
-          : sourceType === "antigravityAuth"
+          : sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH
             ? CREDENTIAL_AUTH_MODE.ANTIGRAVITY_OAUTH
-            : sourceType === "kiroAuth"
+            : sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH
               ? CREDENTIAL_AUTH_MODE.KIRO_CPA_OAUTH
               : CREDENTIAL_AUTH_MODE.CODEX;
   const authModeSupported = selectedChannel?.credentialAuthModes.includes(authMode) ?? false;
   const hasAccountDisplayName = Boolean(label.trim());
-  const canSaveCredential = sourceType === "apiKey"
+  const canSaveCredential = sourceType === CREDENTIAL_SOURCE_TYPE.API_KEY
     ? Boolean(manualSecret.trim()) && hasAccountDisplayName
-    : sourceType === "codexAuth" && codexCredentialMethod !== "oauth"
+    : sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH && codexCredentialMethod !== CREDENTIAL_SETUP_METHOD.OAUTH
       ? Boolean(codexImportContent.trim())
-      : sourceType === "claudeAuth" && claudeCredentialMethod === "refreshToken"
+      : sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH && claudeCredentialMethod === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN
         ? Boolean(claudeImportContent.trim())
-        : sourceType === "antigravityAuth" && antigravityCredentialMethod !== "oauth"
+        : sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH && antigravityCredentialMethod !== CREDENTIAL_SETUP_METHOD.OAUTH
           ? Boolean(antigravityImportContent.trim())
-          : sourceType === "kiroAuth" && kiroCredentialMethod === "deviceAuth"
+          : sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH && kiroCredentialMethod === CREDENTIAL_SETUP_METHOD.DEVICE_AUTH
             ? Boolean(kiroDeviceAuth?.sessionId)
-            : sourceType === "kiroAuth"
+            : sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH
               ? Boolean(kiroImportContent.trim())
               : Boolean(oauthAuth?.sessionId && oauthCode.trim());
   const canSave = canSaveCredential && sourceOptions.includes(sourceType) && authModeSupported;
-  const accountDisplayNameDescription = sourceType === "apiKey"
+  const accountDisplayNameDescription = sourceType === CREDENTIAL_SOURCE_TYPE.API_KEY
     ? t("upload:accountDisplayNameDescriptionApiKey")
     : t("upload:accountDisplayNameDescriptionOAuth");
 
@@ -488,13 +508,13 @@ export function AccountComposerDialog({
                         )}
                         onClick={() => selectSourceType(option)}
                       >
-                        {option === "apiKey" ? (
+                        {option === CREDENTIAL_SOURCE_TYPE.API_KEY ? (
                           <KeyRound className="size-4 shrink-0" />
                         ) : (
                           <Plug className="size-4 shrink-0" />
                         )}
                         <span className="truncate">
-                          {option === "apiKey" ? t("upload:apiKey") : t("upload:oauthAuthorization")}
+                          {option === CREDENTIAL_SOURCE_TYPE.API_KEY ? t("upload:apiKey") : t("upload:oauthAuthorization")}
                         </span>
                       </button>
                     ))}
@@ -521,7 +541,7 @@ export function AccountComposerDialog({
                 <Input
                   value={label}
                   placeholder={t("upload:accountDisplayNamePlaceholder")}
-                  aria-invalid={sourceType === "apiKey" && !hasAccountDisplayName}
+                  aria-invalid={sourceType === CREDENTIAL_SOURCE_TYPE.API_KEY && !hasAccountDisplayName}
                   onChange={(event) => onLabelChange(event.target.value)}
                 />
               </Field>
@@ -549,7 +569,7 @@ export function AccountComposerDialog({
                 </div>
               ) : null}
 
-              {sourceType === "apiKey" ? (
+              {sourceType === CREDENTIAL_SOURCE_TYPE.API_KEY ? (
                 <Field label={t("upload:apiKey")}>
                   <Input
                     type="password"
@@ -693,25 +713,25 @@ function StepMarker({
 }
 
 const codexCredentialMethodLabels: Record<CodexCredentialMethod, string> = {
-  oauth: "upload:codexCredentialMethodOAuth",
-  token: "upload:codexCredentialMethodToken",
-  refreshToken: "upload:codexCredentialMethodRefreshToken"
+  [CREDENTIAL_SETUP_METHOD.OAUTH]: "upload:codexCredentialMethodOAuth",
+  [CREDENTIAL_SETUP_METHOD.TOKEN]: "upload:codexCredentialMethodToken",
+  [CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN]: "upload:codexCredentialMethodRefreshToken"
 };
 
 const claudeCredentialMethodLabels: Record<ClaudeCredentialMethod, string> = {
-  oauth: "upload:claudeCredentialMethodOAuth",
-  setupToken: "upload:claudeOAuthSetupToken",
-  refreshToken: "upload:claudeCredentialMethodRefreshToken"
+  [CREDENTIAL_SETUP_METHOD.OAUTH]: "upload:claudeCredentialMethodOAuth",
+  [CREDENTIAL_SETUP_METHOD.SETUP_TOKEN]: "upload:claudeOAuthSetupToken",
+  [CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN]: "upload:claudeCredentialMethodRefreshToken"
 };
 
 const antigravityCredentialMethodLabels: Record<AntigravityCredentialMethod, string> = {
-  oauth: "upload:antigravityCredentialMethodOAuth",
-  refreshToken: "upload:antigravityCredentialMethodRefreshToken"
+  [CREDENTIAL_SETUP_METHOD.OAUTH]: "upload:antigravityCredentialMethodOAuth",
+  [CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN]: "upload:antigravityCredentialMethodRefreshToken"
 };
 
 const kiroCredentialMethodLabels: Record<KiroCredentialMethod, string> = {
-  deviceAuth: "upload:kiroCredentialMethodDeviceAuth",
-  refreshToken: "upload:kiroCredentialMethodRefreshToken"
+  [CREDENTIAL_SETUP_METHOD.DEVICE_AUTH]: "upload:kiroCredentialMethodDeviceAuth",
+  [CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN]: "upload:kiroCredentialMethodRefreshToken"
 };
 
 function OAuthComposerBody({
@@ -766,7 +786,7 @@ function OAuthComposerBody({
   codexImportContent: string;
   kiroCredentialMethod: KiroCredentialMethod;
   kiroDeviceAuth: KiroDeviceAuthStartView | null;
-  kiroAuthMethod: "idc" | "social";
+  kiroAuthMethod: KiroImportAuthMethod;
   kiroRegion: string;
   kiroStartUrl: string;
   kiroClientId: string;
@@ -779,7 +799,7 @@ function OAuthComposerBody({
   onCodexCredentialMethodChange: (method: CodexCredentialMethod) => void;
   onCodexImportContentChange: (value: string) => void;
   onKiroCredentialMethodChange: (method: KiroCredentialMethod) => void;
-  onKiroAuthMethodChange: (method: "idc" | "social") => void;
+  onKiroAuthMethodChange: (method: KiroImportAuthMethod) => void;
   onKiroRegionChange: (value: string) => void;
   onKiroStartUrlChange: (value: string) => void;
   onKiroClientIdChange: (value: string) => void;
@@ -791,11 +811,15 @@ function OAuthComposerBody({
 }) {
   return (
     <div className="grid gap-4">
-      {sourceType === "codexAuth" ? (
+      {sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH ? (
         <div className="grid gap-2">
           <Label>{t("upload:codexCredentialMethod")}</Label>
           <div className="grid grid-cols-3 gap-1 rounded-md border bg-muted/40 p-1">
-            {(["oauth", "token", "refreshToken"] as const).map((method) => (
+            {([
+              CREDENTIAL_SETUP_METHOD.OAUTH,
+              CREDENTIAL_SETUP_METHOD.TOKEN,
+              CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN
+            ] as const).map((method) => (
               <Button
                 key={method}
                 size="sm"
@@ -809,11 +833,15 @@ function OAuthComposerBody({
           </div>
         </div>
       ) : null}
-      {sourceType === "claudeAuth" ? (
+      {sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH ? (
         <div className="grid gap-2">
           <Label>{t("upload:claudeCredentialMethod")}</Label>
           <div className="grid grid-cols-3 gap-1 rounded-md border bg-muted/40 p-1">
-            {(["oauth", "setupToken", "refreshToken"] as const).map((method) => (
+            {([
+              CREDENTIAL_SETUP_METHOD.OAUTH,
+              CREDENTIAL_SETUP_METHOD.SETUP_TOKEN,
+              CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN
+            ] as const).map((method) => (
               <Button
                 key={method}
                 size="sm"
@@ -827,11 +855,14 @@ function OAuthComposerBody({
           </div>
         </div>
       ) : null}
-      {sourceType === "antigravityAuth" ? (
+      {sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH ? (
         <div className="grid gap-2">
           <Label>{t("upload:antigravityCredentialMethod")}</Label>
           <div className="grid grid-cols-2 gap-1 rounded-md border bg-muted/40 p-1">
-            {(["oauth", "refreshToken"] as const).map((method) => (
+            {([
+              CREDENTIAL_SETUP_METHOD.OAUTH,
+              CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN
+            ] as const).map((method) => (
               <Button
                 key={method}
                 size="sm"
@@ -845,11 +876,14 @@ function OAuthComposerBody({
           </div>
         </div>
       ) : null}
-      {sourceType === "kiroAuth" ? (
+      {sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH ? (
         <div className="grid gap-2">
           <Label>{t("upload:kiroCredentialMethod")}</Label>
           <div className="grid grid-cols-2 gap-1 rounded-md border bg-muted/40 p-1">
-            {(["deviceAuth", "refreshToken"] as const).map((method) => (
+            {([
+              CREDENTIAL_SETUP_METHOD.DEVICE_AUTH,
+              CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN
+            ] as const).map((method) => (
               <Button
                 key={method}
                 size="sm"
@@ -864,14 +898,14 @@ function OAuthComposerBody({
         </div>
       ) : null}
 
-      {sourceType === "codexAuth" && codexCredentialMethod !== "oauth" ? (
+      {sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH && codexCredentialMethod !== CREDENTIAL_SETUP_METHOD.OAUTH ? (
         <CodexImportBody
           t={t}
           method={codexCredentialMethod}
           content={codexImportContent}
           onContentChange={onCodexImportContentChange}
         />
-      ) : sourceType === "claudeAuth" && claudeCredentialMethod === "refreshToken" ? (
+      ) : sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH && claudeCredentialMethod === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN ? (
         <RefreshTokenImportBody
           content={claudeImportContent}
           label={t("upload:claudeRefreshToken")}
@@ -879,7 +913,7 @@ function OAuthComposerBody({
           placeholder={t("upload:claudeRefreshTokenPlaceholder")}
           onContentChange={onClaudeImportContentChange}
         />
-      ) : sourceType === "antigravityAuth" && antigravityCredentialMethod === "refreshToken" ? (
+      ) : sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH && antigravityCredentialMethod === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN ? (
         <RefreshTokenImportBody
           content={antigravityImportContent}
           label={t("upload:antigravityRefreshToken")}
@@ -887,7 +921,7 @@ function OAuthComposerBody({
           placeholder={t("upload:antigravityRefreshTokenPlaceholder")}
           onContentChange={onAntigravityImportContentChange}
         />
-      ) : sourceType === "kiroAuth" && kiroCredentialMethod === "deviceAuth" ? (
+      ) : sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH && kiroCredentialMethod === CREDENTIAL_SETUP_METHOD.DEVICE_AUTH ? (
         <KiroDeviceAuthBody
           t={t}
           busy={busy}
@@ -898,7 +932,7 @@ function OAuthComposerBody({
           onStartUrlChange={onKiroStartUrlChange}
           onStartDeviceAuth={onStartKiroDeviceAuth}
         />
-      ) : sourceType === "kiroAuth" && kiroCredentialMethod === "refreshToken" ? (
+      ) : sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH && kiroCredentialMethod === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN ? (
         <KiroRefreshTokenBody
           t={t}
           authMethod={kiroAuthMethod}
@@ -918,7 +952,7 @@ function OAuthComposerBody({
         <OAuthAuthorizationBody
           t={t}
           busy={busy}
-          isAntigravity={sourceType === "antigravityAuth"}
+          isAntigravity={sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH}
           antigravitySession={antigravitySession}
           oauthAuth={oauthAuth}
           oauthCode={oauthCode}
@@ -987,21 +1021,21 @@ function OAuthAuthorizationBody({
             {isAntigravity && antigravitySession ? (
               <div className={cn(
                 "mt-1 flex items-center gap-2 rounded-md border px-3 py-2 text-xs",
-                antigravitySession.status === "callbackReceived"
+                antigravitySession.status === OAUTH_LOGIN_SESSION_STATUS.CALLBACK_RECEIVED
                   ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                  : antigravitySession.status === "failed"
+                  : antigravitySession.status === OAUTH_LOGIN_SESSION_STATUS.FAILED
                     ? "border-destructive/30 bg-destructive/10 text-destructive"
                     : "border-border bg-muted/40 text-muted-foreground"
               )}>
-                {antigravitySession.status === "callbackReceived" ? (
+                {antigravitySession.status === OAUTH_LOGIN_SESSION_STATUS.CALLBACK_RECEIVED ? (
                   <CheckCircle2 className="size-4 shrink-0" />
-                ) : antigravitySession.status === "pending" ? (
+                ) : antigravitySession.status === OAUTH_LOGIN_SESSION_STATUS.PENDING ? (
                   <Loader2 className="size-4 shrink-0 animate-spin" />
                 ) : null}
                 <span>
-                  {antigravitySession.status === "callbackReceived"
+                  {antigravitySession.status === OAUTH_LOGIN_SESSION_STATUS.CALLBACK_RECEIVED
                     ? t("upload:antigravityCallbackReceived")
-                    : antigravitySession.status === "failed"
+                    : antigravitySession.status === OAUTH_LOGIN_SESSION_STATUS.FAILED
                       ? antigravitySession.error || t("upload:antigravityCallbackFailed")
                       : t("upload:antigravityCallbackWaiting")}
                 </span>
@@ -1171,13 +1205,13 @@ function KiroRefreshTokenBody({
   onContentChange
 }: {
   t: Translate;
-  authMethod: "idc" | "social";
+  authMethod: KiroImportAuthMethod;
   region: string;
   startUrl: string;
   clientId: string;
   clientSecret: string;
   content: string;
-  onAuthMethodChange: (method: "idc" | "social") => void;
+  onAuthMethodChange: (method: KiroImportAuthMethod) => void;
   onRegionChange: (value: string) => void;
   onStartUrlChange: (value: string) => void;
   onClientIdChange: (value: string) => void;
@@ -1189,10 +1223,10 @@ function KiroRefreshTokenBody({
       <div className="grid gap-2">
         <Label>{t("upload:kiroAuthMethod")}</Label>
         <div className="grid grid-cols-2 gap-1 rounded-md border bg-background p-1">
-          <Button size="sm" variant={authMethod === "idc" ? "default" : "ghost"} className="h-9" onClick={() => onAuthMethodChange("idc")}>
+          <Button size="sm" variant={authMethod === KIRO_AUTH_METHOD.IDC ? "default" : "ghost"} className="h-9" onClick={() => onAuthMethodChange(KIRO_AUTH_METHOD.IDC)}>
             Builder ID / IDC
           </Button>
-          <Button size="sm" variant={authMethod === "social" ? "default" : "ghost"} className="h-9" onClick={() => onAuthMethodChange("social")}>
+          <Button size="sm" variant={authMethod === KIRO_AUTH_METHOD.SOCIAL ? "default" : "ghost"} className="h-9" onClick={() => onAuthMethodChange(KIRO_AUTH_METHOD.SOCIAL)}>
             Social
           </Button>
         </div>
@@ -1207,7 +1241,7 @@ function KiroRefreshTokenBody({
           onChange={(event) => onContentChange(event.target.value)}
         />
       </Field>
-      {authMethod === "idc" ? (
+      {authMethod === KIRO_AUTH_METHOD.IDC ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Client ID">
             <Input value={clientId} onChange={(event) => onClientIdChange(event.target.value)} className="font-mono text-xs" />
@@ -1263,21 +1297,21 @@ function CodexImportBody({
   onContentChange
 }: {
   t: Translate;
-  method: Exclude<CodexCredentialMethod, "oauth">;
+  method: Exclude<CodexCredentialMethod, typeof CREDENTIAL_SETUP_METHOD.OAUTH>;
   content: string;
   onContentChange: (value: string) => void;
 }) {
   return (
     <div className="grid gap-3">
       <Field
-        label={method === "refreshToken" ? t("upload:codexRefreshToken") : t("upload:codexAccessToken")}
-        description={method === "refreshToken" ? t("upload:codexRefreshTokenDescription") : t("upload:codexAccessTokenDescription")}
+        label={method === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN ? t("upload:codexRefreshToken") : t("upload:codexAccessToken")}
+        description={method === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN ? t("upload:codexRefreshTokenDescription") : t("upload:codexAccessTokenDescription")}
       >
         <Textarea
           className="min-h-32 resize-y font-mono text-xs"
           autoComplete="off"
           spellCheck={false}
-          placeholder={method === "refreshToken" ? t("upload:codexRefreshTokenPlaceholder") : t("upload:codexAccessTokenPlaceholder")}
+          placeholder={method === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN ? t("upload:codexRefreshTokenPlaceholder") : t("upload:codexAccessTokenPlaceholder")}
           value={content}
           onChange={(event) => onContentChange(event.target.value)}
         />

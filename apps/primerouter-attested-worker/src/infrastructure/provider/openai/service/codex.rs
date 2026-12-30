@@ -117,12 +117,17 @@ pub(super) async fn probe_chatgpt_models(
         Some(credential.access_token.as_str()),
         response,
         |body| {
+            use crate::domain::api_key_execution::ModelCapabilityEndpoint;
             model_capability_snapshot_json(
                 request_fingerprint,
                 body,
-                "openai",
+                primerouter_compat_contract::ProviderId::OpenAi.as_str(),
                 "chatgpt_codex_models",
-                &["responses", "responses.websocket", "models"],
+                &[
+                    ModelCapabilityEndpoint::Responses,
+                    ModelCapabilityEndpoint::ResponsesWebsocket,
+                    ModelCapabilityEndpoint::Models,
+                ],
             )
         },
     )
@@ -275,16 +280,7 @@ pub(super) async fn get_chatgpt_wham_usage_json(
 }
 
 pub(super) fn codex_http_transport() -> UsageReceiptTransport {
-    UsageReceiptTransport {
-        family: "codex_http".to_string(),
-        policy_mode: "http_only".to_string(),
-        attempted: "http".to_string(),
-        final_transport: "http".to_string(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: Some("skipped".to_string()),
-        websocket_failure_reason: None,
-    }
+    UsageReceiptTransport::http_only(primerouter_trust::ReceiptTransportFamily::CodexHttp)
 }
 
 pub(super) fn observe_codex_http_error(error: AttestedWorkerError) -> AttestedWorkerError {

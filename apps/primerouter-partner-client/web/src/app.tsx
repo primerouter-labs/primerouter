@@ -52,10 +52,17 @@ import { TeeTrustView } from "./features/trust/tee-trust-view";
 import {
   ACCOUNT_EGRESS_SOURCE,
   ACCOUNT_PURPOSE,
+  CREDENTIAL_IMPORT_FORMAT,
+  CREDENTIAL_SETUP_METHOD,
+  CREDENTIAL_SOURCE_TYPE,
   MAINTENANCE_OWNER,
+  OAUTH_LOGIN_SESSION_STATUS,
   PARTNER_INSTANCE_ACCESS,
+  PROVIDER_CODE,
   REFRESH_OWNER,
 } from "./constants/domain";
+import { PartnerWebErrorCode } from "./constants/error-codes";
+import { BizCodes } from "./i18n/generated/biz-codes";
 import { useAccountComposer } from "./features/accounts/use-account-composer";
 import { useAccountSelection } from "./features/accounts/use-account-selection";
 import {
@@ -374,7 +381,7 @@ export function App() {
     await runAction(async () => {
       const value = apiKey.trim();
       if (!value) {
-        throw browserError("PARTNER_WEB_API_KEY_REQUIRED");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_API_KEY_REQUIRED);
       }
       await loginPartnerSession(value);
       setApiKey("");
@@ -532,7 +539,7 @@ export function App() {
         ...replacement
       }));
       if (!requests.length) {
-        throw browserError("PARTNER_WEB_CREDENTIAL_MISSING");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_CREDENTIAL_MISSING);
       }
       const targetWorkerName = accountPurpose === ACCOUNT_PURPOSE.MODERATION ? composerWorkerName : null;
       let savedCount = 0;
@@ -590,10 +597,18 @@ export function App() {
   }
 
   useEffect(() => {
-    if (!accountComposerOpen || sourceType !== "antigravityAuth" || antigravityCredentialMethod !== "oauth" || !oauthAuth?.sessionId) {
+    if (
+      !accountComposerOpen
+      || sourceType !== CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH
+      || antigravityCredentialMethod !== CREDENTIAL_SETUP_METHOD.OAUTH
+      || !oauthAuth?.sessionId
+    ) {
       return;
     }
-    if (antigravitySession?.status === "callbackReceived" || antigravitySession?.status === "failed") {
+    if (
+      antigravitySession?.status === OAUTH_LOGIN_SESSION_STATUS.CALLBACK_RECEIVED
+      || antigravitySession?.status === OAUTH_LOGIN_SESSION_STATUS.FAILED
+    ) {
       return;
     }
     let cancelled = false;
@@ -602,7 +617,7 @@ export function App() {
         const session = await getAntigravityOAuthSession(oauthAuth.sessionId);
         if (cancelled) return;
         accountComposer.setAntigravitySession(session);
-        if (session.status === "callbackReceived" && session.code) {
+        if (session.status === OAUTH_LOGIN_SESSION_STATUS.CALLBACK_RECEIVED && session.code) {
           accountComposer.setOauthCode(session.code);
         }
       } catch {
@@ -620,8 +635,8 @@ export function App() {
   useEffect(() => {
     if (
       !accountComposerOpen ||
-      sourceType !== "kiroAuth" ||
-      kiroCredentialMethod !== "deviceAuth" ||
+      sourceType !== CREDENTIAL_SOURCE_TYPE.KIRO_AUTH ||
+      kiroCredentialMethod !== CREDENTIAL_SETUP_METHOD.DEVICE_AUTH ||
       !kiroDeviceAuth?.sessionId
     ) {
       return;
@@ -640,7 +655,7 @@ export function App() {
           credentialReplacement()
         );
         if (cancelled) return;
-        if (result.status === "completed" && result.account) {
+        if (result.status === OAUTH_LOGIN_SESSION_STATUS.COMPLETED && result.account) {
           window.clearInterval(timer);
           await completeSavedOAuthAccount(result.account, Boolean(status?.authenticated));
         }
@@ -682,14 +697,16 @@ export function App() {
     await runAction(async () => {
       const auth = await generateLlmProviderOAuthUrl(
         sourceType,
-        claudeCredentialMethod === "setupToken" ? "setupToken" : "oauth",
+        claudeCredentialMethod === CREDENTIAL_SETUP_METHOD.SETUP_TOKEN
+          ? CREDENTIAL_SETUP_METHOD.SETUP_TOKEN
+          : CREDENTIAL_SETUP_METHOD.OAUTH,
         t
       );
       accountComposer.setOauthAuth(auth);
       accountComposer.setOauthCode("");
       accountComposer.setAntigravitySession(
-        sourceType === "antigravityAuth"
-          ? { status: "pending", code: null, state: auth.state, email: null, error: null }
+        sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH
+          ? { status: OAUTH_LOGIN_SESSION_STATUS.PENDING, code: null, state: auth.state, email: null, error: null }
           : null
       );
       setNotice({ tone: "default", text: t("upload:oauthUrlReady") });
@@ -707,7 +724,7 @@ export function App() {
   async function saveOAuthCredential(upload: boolean, confirmedDomains?: string[]) {
     await runAction(async () => {
       if (!oauthAuth) {
-        throw browserError("PARTNER_WEB_OAUTH_SESSION_REQUIRED");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_OAUTH_SESSION_REQUIRED);
       }
       try {
         const saved = await exchangeLlmProviderOAuthCredential(
@@ -743,9 +760,9 @@ export function App() {
   async function saveKiroCredential(upload: boolean, confirmedDomains?: string[]) {
     await runAction(async () => {
       try {
-        if (kiroCredentialMethod === "deviceAuth") {
+        if (kiroCredentialMethod === CREDENTIAL_SETUP_METHOD.DEVICE_AUTH) {
           if (!kiroDeviceAuth?.sessionId) {
-            throw browserError("PARTNER_WEB_OAUTH_SESSION_REQUIRED");
+            throw browserError(PartnerWebErrorCode.PARTNER_WEB_OAUTH_SESSION_REQUIRED);
           }
           const result = await pollKiroOAuthDeviceFlow(
             kiroDeviceAuth.sessionId,
@@ -756,7 +773,7 @@ export function App() {
             credentialReplacement(),
             confirmedDomains
           );
-          if (result.status !== "completed" || !result.account) {
+          if (result.status !== OAUTH_LOGIN_SESSION_STATUS.COMPLETED || !result.account) {
             setNotice({ tone: "default", text: t("upload:kiroDeviceConfirmHint") });
             return;
           }
@@ -798,14 +815,14 @@ export function App() {
   }
 
   async function saveClaudeImportedCredential(upload: boolean, confirmedDomains?: string[]) {
-    if (claudeCredentialMethod !== "refreshToken") {
+    if (claudeCredentialMethod !== CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN) {
       return;
     }
     await runAction(async () => {
       const replacement = credentialReplacement();
       try {
         const saved = await importClaudeCredential({
-          format: "refreshToken",
+          format: CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN,
           content: claudeImportContent.trim(),
           label: optional(label),
           initialPublicRouteEnabled: replacement
@@ -836,14 +853,14 @@ export function App() {
   }
 
   async function saveAntigravityImportedCredential(upload: boolean, confirmedDomains?: string[]) {
-    if (antigravityCredentialMethod !== "refreshToken") {
+    if (antigravityCredentialMethod !== CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN) {
       return;
     }
     await runAction(async () => {
       const replacement = credentialReplacement();
       try {
         const saved = await importAntigravityCredential({
-          format: "refreshToken",
+          format: CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN,
           content: antigravityImportContent.trim(),
           label: optional(label),
           initialPublicRouteEnabled: replacement
@@ -982,7 +999,7 @@ export function App() {
       .filter((row) => (row.local?.accountPurpose ?? row.remote?.accountPurpose) === ACCOUNT_PURPOSE.MODERATION)
       .map((row) => row.local!.accountKey);
     if (standardAccountKeys.length && moderationAccountKeys.length) {
-      showError(browserError("PARTNER_WEB_ACCOUNT_PURPOSE_MIXED"));
+      showError(browserError(PartnerWebErrorCode.PARTNER_WEB_ACCOUNT_PURPOSE_MIXED));
       return;
     }
     if (standardAccountKeys.length) {
@@ -1017,7 +1034,7 @@ export function App() {
   async function updateSelectedAccountRouting(routingEnabled: boolean, confirmed = false, rows = selectedAccountRows) {
     if (rows.some((row) => row.remote && accountActionLocks.current.has(row.remote.credentialRegistrationId))) return;
     if (!routingEnabled && rows.some((row) => row.actions.updateRouting && isRoutingHeld(row.remote))) {
-      setNotice({ tone: "destructive", text: t("apiErrors:141385") });
+      setNotice({ tone: "destructive", text: t(`apiErrors:${BizCodes.PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE}`) });
       return;
     }
     if (routingEnabled && !confirmed && rows.some((row) => row.remote && !row.remote.routingPolicyEnabled && row.actions.updateRouting)) {
@@ -1064,7 +1081,7 @@ export function App() {
       || (settings.publicRouteEnabled === false && row.remote?.publicRouteEnabled)
       || (settings.privateSpaceIds !== undefined && row.remote?.privateSpaceIds.some((id) => !settings.privateSpaceIds!.includes(id)))
     ))) {
-      setNotice({ tone: "destructive", text: t("apiErrors:141385") });
+      setNotice({ tone: "destructive", text: t(`apiErrors:${BizCodes.PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE}`) });
       return;
     }
     await runAction(async () => {
@@ -1131,7 +1148,7 @@ export function App() {
 
   function requestDeleteSelectedAccounts() {
     if (selectedAccountRows.some((row) => row.actions.delete && isRoutingHeld(row.remote))) {
-      setNotice({ tone: "destructive", text: t("apiErrors:141385") });
+      setNotice({ tone: "destructive", text: t(`apiErrors:${BizCodes.PARTNER_ACCOUNT_MINIMUM_ONLINE_PERIOD_ACTIVE}`) });
       return;
     }
     setPendingAction(deleteSelectedAccountsAction(selectedAccountRows, t));
@@ -1140,7 +1157,7 @@ export function App() {
   async function recheckRemoteAccount(credentialRegistrationId: string, requestId: string) {
     const rows = await recheckRemotePartnerLlmAccount(credentialRegistrationId, requestId);
     const result = await upsertPartnerLlmAccountLifecycleRows(rows, credentialRegistrationId);
-    if (!result?.remote) throw browserError("PARTNER_WEB_RECHECK_RESULT_UNAVAILABLE");
+    if (!result?.remote) throw browserError(PartnerWebErrorCode.PARTNER_WEB_RECHECK_RESULT_UNAVAILABLE);
     setNotice({ tone: "default", text: t("accounts:recheckResult", { status: servingLabel(result, t) }) });
     return result;
   }
@@ -1172,13 +1189,13 @@ export function App() {
     setAccountComposerOpen(true);
   }
 
-  function openNewAccount(provider?: "antigravity") {
+  function openNewAccount(provider?: typeof PROVIDER_CODE.ANTIGRAVITY) {
     setEgress({egressSource:enterpriseMode?ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
     setComposerWorkerName(null);
     setCredentialReplacementTarget(null);
     accountComposer.resetOAuthCredential();
     accountComposer.resetManualCredential();
-    if (provider) accountComposer.setLlmProviderCode(provider, "antigravityAuth");
+    if (provider) accountComposer.setLlmProviderCode(provider, CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH);
     setAccountComposerOpen(true);
   }
 
@@ -1250,7 +1267,7 @@ export function App() {
     }
     await runAction(async () => {
       if ((settings.egressSource !== undefined || settings.proxyId !== undefined) && (!row.local || !row.actions.configureEgress)) {
-        throw browserError("PARTNER_WEB_PROXY_READ_ONLY");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_PROXY_READ_ONLY);
       }
       let remoteUpdated = false;
       if (remote && row.actions.edit) {
@@ -1339,17 +1356,21 @@ export function App() {
   }
 
   async function saveAccountComposerCredential(upload: boolean) {
-    if (sourceType === "apiKey") {
+    if (sourceType === CREDENTIAL_SOURCE_TYPE.API_KEY) {
       await saveManualCredential(upload);
-    } else if (sourceType === "codexAuth" && codexCredentialMethod !== "oauth") {
+    } else if (sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH && codexCredentialMethod !== CREDENTIAL_SETUP_METHOD.OAUTH) {
       await saveCodexImportedCredential(upload);
-    } else if (sourceType === "claudeAuth" && claudeCredentialMethod === "refreshToken") {
+    } else if (sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH && claudeCredentialMethod === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN) {
       await saveClaudeImportedCredential(upload);
-    } else if (sourceType === "antigravityAuth" && antigravityCredentialMethod === "refreshToken") {
+    } else if (sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH && antigravityCredentialMethod === CREDENTIAL_SETUP_METHOD.REFRESH_TOKEN) {
       await saveAntigravityImportedCredential(upload);
-    } else if (sourceType === "kiroAuth") {
+    } else if (sourceType === CREDENTIAL_SOURCE_TYPE.KIRO_AUTH) {
       await saveKiroCredential(upload);
-    } else if (sourceType === "codexAuth" || sourceType === "claudeAuth" || sourceType === "antigravityAuth") {
+    } else if (
+      sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH
+      || sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH
+      || sourceType === CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH
+    ) {
       await saveOAuthCredential(upload);
     }
   }

@@ -1,6 +1,55 @@
 use primerouter_error_contract::RemoteErrorIdentity;
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ClientRequestProtocol {
+    #[serde(rename = "openai")]
+    OpenAi,
+    Anthropic,
+    Google,
+    #[serde(rename = "websocket")]
+    WebSocket,
+}
+
+impl ClientRequestProtocol {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::OpenAi => "openai",
+            Self::Anthropic => "anthropic",
+            Self::Google => "google",
+            Self::WebSocket => "websocket",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "openai" => Some(Self::OpenAi),
+            "anthropic" => Some(Self::Anthropic),
+            "google" => Some(Self::Google),
+            "websocket" => Some(Self::WebSocket),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn is_websocket(self) -> bool {
+        matches!(self, Self::WebSocket)
+    }
+
+    /// Single source of truth for GET model-catalog paths excluded from usage journaling
+    /// and pre-update policy blocking.
+    pub(crate) fn is_model_catalog_path(route: &str) -> bool {
+        route == "/v1/models"
+            || route.starts_with("/v1/models/")
+            || route == "/v1beta/openai/models"
+            || route.starts_with("/v1beta/openai/models/")
+            || route == "/v1beta/models"
+            || (route.starts_with("/v1beta/models/")
+                && !route.ends_with(":generateContent")
+                && !route.ends_with(":streamGenerateContent"))
+    }
+}
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ClientRequestStatus {
@@ -57,12 +106,16 @@ pub(crate) struct ClientRequestRecord {
 }
 
 impl ClientRequestRecord {
+    pub(crate) fn protocol_kind(&self) -> Option<ClientRequestProtocol> {
+        ClientRequestProtocol::parse(&self.protocol)
+    }
+
     pub(crate) fn started(
         request_id: String,
         started_at_ms: u64,
         method: String,
         path: String,
-        protocol: String,
+        protocol: ClientRequestProtocol,
         provider: String,
         model: Option<String>,
         local_key_id: Option<String>,
@@ -75,7 +128,7 @@ impl ClientRequestRecord {
             duration_ms: None,
             method,
             path,
-            protocol,
+            protocol: protocol.as_str().to_string(),
             provider,
             model,
             local_key_id,

@@ -109,7 +109,10 @@ pub(super) async fn open(
         recoverable: |error| {
             primerouter_transport::grpc::metadata::RemoteGrpcBizError::from_status(error)
                 .is_some_and(|error| {
-                    error.error_code() == Some("PARTNER_UPSTREAM_AGENT_DISCONNECTED")
+                    error.error_code()
+                        == Some(
+                            crate::domain::upstream_agent::remote_error_codes::PARTNER_UPSTREAM_AGENT_DISCONNECTED,
+                        )
                 })
         },
         cancel: Box::new(move || {

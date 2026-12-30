@@ -468,15 +468,18 @@ fn inspect_update_state(updates_dir: &Path) -> (bool, Option<String>) {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
         return (false, None);
     };
-    let phase = value.get("phase").and_then(serde_json::Value::as_str);
+    let phase = value
+        .get("phase")
+        .cloned()
+        .and_then(|raw| serde_json::from_value::<primerouter_update::UpdatePhase>(raw).ok());
     let active_operation = matches!(
         phase,
         Some(
-            "DOWNLOADING"
-                | "VERIFYING"
-                | "READY_TO_INSTALL"
-                | "INSTALLING"
-                | "PENDING_CONFIRMATION"
+            primerouter_update::UpdatePhase::Downloading
+                | primerouter_update::UpdatePhase::Verifying
+                | primerouter_update::UpdatePhase::ReadyToInstall
+                | primerouter_update::UpdatePhase::Installing
+                | primerouter_update::UpdatePhase::PendingConfirmation
         )
     );
     let latest_version = value

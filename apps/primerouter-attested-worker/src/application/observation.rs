@@ -4,6 +4,7 @@
 use crate::domain::credential::PartnerCredentialFence;
 use crate::domain::error::AttestedWorkerError;
 use crate::domain::upstream_route::AttestedWorkerUpstreamRoute;
+use primerouter_core::observation::ObservationOutcome;
 use primerouter_error_contract::{ErrorContract, FailureRecord};
 use std::cell::RefCell;
 use std::error::Error;
@@ -11,6 +12,41 @@ use std::time::Instant;
 use tracing::{Instrument, Span};
 
 pub(crate) const TARGET: &str = "primerouter.worker.observation";
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum ActivityOutcome {
+    Outcome(ObservationOutcome),
+    Retry,
+    Closed,
+    Hit,
+    Miss,
+    Acquired,
+    Unavailable,
+}
+
+impl ActivityOutcome {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Outcome(outcome) => outcome.as_str(),
+            Self::Retry => "retry",
+            Self::Closed => "closed",
+            Self::Hit => "hit",
+            Self::Miss => "miss",
+            Self::Acquired => "acquired",
+            Self::Unavailable => "unavailable",
+        }
+    }
+
+    pub(crate) const fn is_failure(self) -> bool {
+        matches!(self, Self::Outcome(outcome) if outcome.is_failure())
+    }
+}
+
+impl From<ObservationOutcome> for ActivityOutcome {
+    fn from(outcome: ObservationOutcome) -> Self {
+        Self::Outcome(outcome)
+    }
+}
 
 /// A finite activity, including cancelled futures and early returns. The owner must explicitly
 /// complete it; dropping unfinished work is an interruption, never a successful observation.
@@ -62,13 +98,15 @@ impl Activity {
         self.span.clone()
     }
 
-    pub(crate) fn finish(&mut self, result: &'static str) {
+    pub(crate) fn finish(&mut self, outcome: impl Into<ActivityOutcome>) {
         if self.finished {
             return;
         }
         self.finished = true;
+        let outcome = outcome.into();
+        let result = outcome.as_str();
         self.span.in_scope(|| {
-            if matches!(result, "error" | "interrupted" | "cancelled" | "canceled") {
+            if outcome.is_failure() {
                 tracing::warn!(name: "worker.observation", target: TARGET, observation = "activity", stage = self.stage,
                     state = "finished", result, duration_seconds = self.started.elapsed().as_secs_f64());
             } else {
@@ -82,13 +120,17 @@ impl Activity {
         if let Err(error) = result {
             self.span.in_scope(|| failure(self.stage, error));
         }
-        self.finish(if result.is_ok() { "success" } else { "error" });
+        self.finish(if result.is_ok() {
+            ObservationOutcome::Success
+        } else {
+            ObservationOutcome::Error
+        });
     }
 }
 
 impl Drop for Activity {
     fn drop(&mut self) {
-        self.finish("interrupted");
+        self.finish(ObservationOutcome::Interrupted);
     }
 }
 
@@ -235,7 +277,7 @@ pub(crate) struct StreamObservation {
     received: u64,
     sent: u64,
     committed: bool,
-    result: &'static str,
+    result: ActivityOutcome,
 }
 impl StreamObservation {
     pub(crate) fn new(stage: &'static str) -> Self {
@@ -247,7 +289,7 @@ impl StreamObservation {
             received: 0,
             sent: 0,
             committed: false,
-            result: "interrupted",
+            result: ActivityOutcome::Outcome(ObservationOutcome::Interrupted),
         }
     }
     pub(crate) fn event(&mut self, class: &'static str) {
@@ -273,9 +315,10 @@ impl StreamObservation {
         self.committed = true;
         bytes("downstream", count);
     }
-    pub(crate) fn finish(&mut self, result: &'static str) {
-        self.result = result;
-        self.activity.finish(result);
+    pub(crate) fn finish(&mut self, outcome: impl Into<ActivityOutcome>) {
+        let outcome = outcome.into();
+        self.result = outcome;
+        self.activity.finish(outcome);
     }
 }
 impl Drop for StreamObservation {
@@ -284,7 +327,7 @@ impl Drop for StreamObservation {
             tracing::info!(name: "worker.observation", target: TARGET, observation = "stream_summary", stage = self.activity.stage,
                 upstream_bytes = self.received, downstream_bytes = self.sent,
                 downstream_committed = self.committed, last_event = self.last_event,
-                result = self.result,
+                result = self.result.as_str(),
                 idle_seconds = self.last_read.elapsed().as_secs_f64(),
                 duration_seconds = self.started.elapsed().as_secs_f64());
         });
@@ -302,7 +345,7 @@ struct RequestContext {
     attempt: u64,
     configuration: Vec<(&'static str, String)>,
     revisions: Vec<(&'static str, u64)>,
-    outcome: Option<&'static str>,
+    outcome: Option<ObservationOutcome>,
     route: Option<RouteContext>,
 }
 
@@ -313,7 +356,7 @@ struct RouteContext {
     channel: String,
     account_key: String,
     fence: PartnerCredentialFence,
-    mode: String,
+    mode: &'static str,
 }
 
 impl RouteContext {
@@ -332,7 +375,7 @@ impl RouteContext {
             self.fence.runtime_config_revision,
         );
         span.record("worker_generation", self.fence.attested_worker_generation);
-        span.record("route_mode", self.mode.as_str());
+        span.record("route_mode", self.mode);
     }
 }
 
@@ -350,7 +393,7 @@ pub(crate) fn route(
         channel: channel.to_owned(),
         account_key: account_key.to_owned(),
         fence: fence.clone(),
-        mode: format!("{:?}", upstream_route.mode),
+        mode: upstream_route.mode.as_str(),
     };
     route.record(&Span::current());
     let _ = REQUEST_CONTEXT.try_with(|context| context.borrow_mut().route = Some(route));
@@ -389,10 +432,14 @@ pub(crate) async fn in_request<T, E: Error + ErrorContract + 'static>(
                 let result = future.instrument(lifecycle.span()).await;
                 let outcome = if result.is_err() {
                     lifecycle.result(&result);
-                    "error"
+                    ObservationOutcome::Error
                 } else {
-                    let outcome = REQUEST_CONTEXT
-                        .with(|context| context.borrow().outcome.unwrap_or("success"));
+                    let outcome = REQUEST_CONTEXT.with(|context| {
+                        context
+                            .borrow()
+                            .outcome
+                            .unwrap_or(ObservationOutcome::Success)
+                    });
                     lifecycle.finish(outcome);
                     outcome
                 };
@@ -403,7 +450,7 @@ pub(crate) async fn in_request<T, E: Error + ErrorContract + 'static>(
                         tracing::info!(name: "worker.observation", target: TARGET,
                             observation = "request_summary", stage = "request.execution",
                             request.id = id, last_request_id = context.request_id.as_str(),
-                            last_attempt = context.attempt, result = outcome,
+                            last_attempt = context.attempt, result = outcome.as_str(),
                             duration_seconds = lifecycle.started.elapsed().as_secs_f64());
                     });
                 });
@@ -412,7 +459,7 @@ pub(crate) async fn in_request<T, E: Error + ErrorContract + 'static>(
         )
         .await
 }
-pub(crate) fn outcome(result: &'static str) {
+pub(crate) fn outcome(result: ObservationOutcome) {
     let _ = REQUEST_CONTEXT.try_with(|context| context.borrow_mut().outcome = Some(result));
 }
 pub(crate) fn begin_attempt(ordinal: u64) -> Activity {
@@ -462,7 +509,7 @@ pub(crate) fn retry_attempt(kind: &'static str) -> Activity {
     begin_attempt(ordinal)
 }
 
-pub(crate) fn current_outcome() -> Option<&'static str> {
+pub(crate) fn current_outcome() -> Option<ObservationOutcome> {
     REQUEST_CONTEXT
         .try_with(|context| context.borrow().outcome)
         .ok()

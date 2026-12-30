@@ -6,8 +6,94 @@
 
 use serde_json::Value;
 
+use crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint;
 use crate::domain::error_classifier::decision::is_valid_upstream_error_code;
 use crate::domain::upstream_error_rules::UpstreamErrorObservation;
+use crate::domain::usage_receipt::UsageFormat;
+use primerouter_compat_contract::WireProtocol;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum ObservationProtocol {
+    Responses,
+    Messages,
+    Chat,
+    Antigravity,
+    Google,
+    GoogleInteractions,
+    OpenAiAudio,
+    OpenAiFiles,
+    Other,
+}
+
+impl ObservationProtocol {
+    pub(crate) const fn from_endpoint(endpoint: AttestedWorkerProviderEndpoint) -> Self {
+        use AttestedWorkerProviderEndpoint as Endpoint;
+        match endpoint {
+            Endpoint::OpenAiResponses
+            | Endpoint::OpenAiAlphaSearch
+            | Endpoint::OpenAiImagesGenerations
+            | Endpoint::OpenAiImagesEdits
+            | Endpoint::ChatGptCodexResponses => Self::Responses,
+            Endpoint::ClaudeMessages => Self::Messages,
+            Endpoint::OpenAiChatCompletions | Endpoint::OpenAiCompletions => Self::Chat,
+            Endpoint::AntigravityStreamGenerateContent | Endpoint::AntigravityGenerateContent => {
+                Self::Antigravity
+            }
+            Endpoint::GoogleGenerateContent | Endpoint::GoogleStreamGenerateContent => Self::Google,
+            Endpoint::GoogleInteractions => Self::GoogleInteractions,
+            Endpoint::OpenAiAudioSpeech
+            | Endpoint::OpenAiAudioTranscriptions
+            | Endpoint::OpenAiAudioTranslations => Self::OpenAiAudio,
+            Endpoint::OpenAiFiles => Self::OpenAiFiles,
+            Endpoint::OpenAiModels
+            | Endpoint::GoogleModels
+            | Endpoint::ChatGptWhamUsage
+            | Endpoint::ClaudeModels
+            | Endpoint::ClaudeOrganizations
+            | Endpoint::ClaudeOauthUsage
+            | Endpoint::AntigravityLoadCodeAssist
+            | Endpoint::AntigravityFetchAvailableModels
+            | Endpoint::AntigravityRetrieveUserQuotaSummary
+            | Endpoint::AntigravityFetchUserInfo
+            | Endpoint::AntigravityUserInfo => Self::Other,
+        }
+    }
+
+    pub(crate) const fn from_wire_protocol(protocol: WireProtocol) -> Self {
+        match protocol {
+            WireProtocol::OpenAiResponses => Self::Responses,
+            WireProtocol::AnthropicMessages => Self::Messages,
+            WireProtocol::OpenAiChatCompletions => Self::Chat,
+            WireProtocol::GeminiCcpa => Self::Antigravity,
+        }
+    }
+
+    pub(crate) const fn into_upstream_protocol(self) -> UpstreamProtocol {
+        match self {
+            Self::Messages => UpstreamProtocol::Messages,
+            Self::Chat => UpstreamProtocol::Chat,
+            Self::Antigravity | Self::Google | Self::GoogleInteractions => {
+                UpstreamProtocol::Antigravity
+            }
+            Self::Responses | Self::OpenAiAudio | Self::OpenAiFiles | Self::Other => {
+                UpstreamProtocol::Responses
+            }
+        }
+    }
+
+    pub(crate) const fn usage_format(self) -> UsageFormat {
+        match self {
+            Self::Messages => UsageFormat::AnthropicMessages,
+            Self::Responses => UsageFormat::OpenAiResponses,
+            Self::Antigravity => UsageFormat::GoogleAntigravity,
+            Self::OpenAiAudio => UsageFormat::OpenAiAudio,
+            Self::OpenAiFiles => UsageFormat::OpenAiFiles,
+            Self::Google => UsageFormat::Google,
+            Self::GoogleInteractions => UsageFormat::GoogleInteractions,
+            Self::Chat | Self::Other => UsageFormat::OpenAiChatCompletion,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum UpstreamProtocol {
@@ -18,16 +104,11 @@ pub(crate) enum UpstreamProtocol {
 }
 
 impl UpstreamProtocol {
-    pub(crate) fn from_wire_str(value: &str) -> Self {
-        match value {
-            "messages" => Self::Messages,
-            "chat" => Self::Chat,
-            "antigravity" | "google" | "google_interactions" => Self::Antigravity,
-            _ => Self::Responses,
-        }
+    pub(crate) const fn from_observation(protocol: ObservationProtocol) -> Self {
+        protocol.into_upstream_protocol()
     }
 
-    pub(crate) fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Responses => "responses",
             Self::Messages => "messages",

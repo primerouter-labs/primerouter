@@ -145,12 +145,19 @@ pub(crate) fn validate_local_fingerprint(
     if context.client_surface().as_str() != snapshot.client_surface.as_str() {
         return Err(invalid());
     }
+    let provider = primerouter_compat_contract::ProviderId::parse(&context.provider);
     let provider_matches = match credential.auth_mode {
-        PartnerCredentialAuthMode::Codex => context.provider == "openai",
-        PartnerCredentialAuthMode::ClaudeOAuth => context.provider == "anthropic",
-        PartnerCredentialAuthMode::AntigravityOAuth => {
-            matches!(context.provider.as_str(), "antigravity" | "google")
+        PartnerCredentialAuthMode::Codex => provider == Some(primerouter_compat_contract::ProviderId::OpenAi),
+        PartnerCredentialAuthMode::ClaudeOAuth => {
+            provider == Some(primerouter_compat_contract::ProviderId::Anthropic)
         }
+        PartnerCredentialAuthMode::AntigravityOAuth => matches!(
+            provider,
+            Some(
+                primerouter_compat_contract::ProviderId::Antigravity
+                    | primerouter_compat_contract::ProviderId::Google
+            )
+        ),
         _ => false,
     };
     if !provider_matches {
@@ -173,8 +180,8 @@ pub(crate) fn validate_local_fingerprint(
         return Err(invalid());
     }
     let cwd = context.virtual_cwd.as_deref().ok_or_else(invalid)?;
-    let cwd_valid = match snapshot.platform.as_str() {
-        "macos" => {
+    let cwd_valid = match snapshot.parsed_platform() {
+        Some(primerouter_trust::LocalInstallationPlatform::Macos) => {
             let prefix = format!("/Users/{}/", snapshot.username);
             cwd.strip_prefix(&prefix).is_some_and(|rel| {
                 !rel.is_empty()
@@ -185,7 +192,7 @@ pub(crate) fn validate_local_fingerprint(
                         .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
             })
         }
-        "windows" => {
+        Some(primerouter_trust::LocalInstallationPlatform::Windows) => {
             let prefix = format!("C:\\Users\\{}\\", snapshot.username);
             cwd.strip_prefix(&prefix).is_some_and(|rel| {
                 !rel.is_empty()
@@ -1260,7 +1267,9 @@ pub(crate) fn partner_llm_account_identity(
                 .filter(|value| !value.is_empty())
                 .map(str::to_string)
                 .or_else(|| {
-                    if llm_provider_code.eq_ignore_ascii_case("openai") {
+                    if primerouter_compat_contract::ProviderId::parse(llm_provider_code)
+                        == Some(primerouter_compat_contract::ProviderId::OpenAi)
+                    {
                         credential
                             .id_token
                             .as_deref()

@@ -15,7 +15,7 @@ use crate::infrastructure::provider::{
 use crate::ports::completion::{UpstreamCompletion, UpstreamCompletionStream};
 use primerouter_compat_contract::{
     AntigravitySearchApiProvider, ChannelKind, ReasoningEffort, RequestEvent, SessionAnchor,
-    TargetTransportKind, ThinkingMode, WireProtocol,
+    ProviderId, TargetTransportKind, WireProtocol,
     auxiliary::{AuxSearch, AuxiliaryOperation, EndpointParams, SearchMode, SearchOpInput, SearchOpOutput},
     request::{
         CompileRequest, CompileRequestInput, CompiledRequestOutput, InboundWireRequest,
@@ -303,45 +303,18 @@ fn resolve_target_url(
 fn resolve_reasoning_controls(
     request: &CompletionRequest,
 ) -> AttestedWorkerResult<(Option<ReasoningEffort>, Option<ReasoningOverride>)> {
-    let effort = (!request.reasoning_effort.eq_ignore_ascii_case("UNSPECIFIED"))
-        .then(|| ReasoningEffort::parse(&request.reasoning_effort))
-        .flatten();
+    let effort = crate::domain::reasoning_policy::BoundReasoningEffort::canonical_from_wire(
+        &request.reasoning_effort,
+    );
     if request.bound_reasoning_disabled()? == Some(true) {
         return Ok((effort, Some(ReasoningOverride::BoundDisabled)));
     }
     if let Some(thinking_val) = request.bound_thinking()? {
-        let thinking = parse_thinking_mode(&thinking_val)?;
+        let thinking =
+            crate::domain::reasoning_policy::parse_bound_thinking_mode(&thinking_val)?;
         return Ok((effort, Some(ReasoningOverride::BoundThinking { thinking })));
     }
     Ok((effort, None))
-}
-
-fn parse_thinking_mode(value: &Value) -> AttestedWorkerResult<ThinkingMode> {
-    let kind = value
-        .get("type")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_lowercase();
-    let display = value
-        .get("display")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let budget_tokens = value.get("budget_tokens").and_then(Value::as_u64);
-    match kind.as_str() {
-        "disabled" => Ok(ThinkingMode::Disabled),
-        "adaptive" => Ok(ThinkingMode::Adaptive { display }),
-        "enabled" => Ok(ThinkingMode::Enabled {
-            budget_tokens,
-            display,
-        }),
-        "between_tools" => Ok(ThinkingMode::BetweenTools { display }),
-        _ => Err(AttestedWorkerError::runtime_message(
-            AttestedWorkerRuntimeStatus::CompletionReasoningEffortMismatch,
-            "parse bound thinking mode",
-            format!("unsupported bound thinking mode {kind:?}"),
-        )),
-    }
 }
 
 fn ordinary_completion(op: AttestedWorkerProviderEndpoint) -> bool {
@@ -466,10 +439,8 @@ async fn send_completion(
             .bytes("client-response", completion.content.as_bytes());
         return Ok(completion);
     }
-    if upstream_request
-        .llm_provider_code()
-        .eq_ignore_ascii_case("openai")
-    {
+    let provider_id = endpoints::provider_id_for_code(upstream_request.llm_provider_code()).ok();
+    if provider_id == Some(ProviderId::OpenAi) {
         let credential_context =
             SessionCredentialContext::for_request(worker_config, relay_channel, upstream_request);
         let completion = openai::service::complete_chat_completions(
@@ -499,13 +470,7 @@ async fn send_completion(
         completion.executed_operation = upstream_request.upstream_operation();
         return Ok(completion);
     }
-    if upstream_request
-        .llm_provider_code()
-        .eq_ignore_ascii_case("anthropic")
-        || upstream_request
-            .llm_provider_code()
-            .eq_ignore_ascii_case("claude")
-    {
+    if provider_id == Some(ProviderId::Anthropic) {
         let credential_context =
             SessionCredentialContext::for_request(worker_config, relay_channel, upstream_request);
         let stream = upstream_stream_mode(
@@ -693,10 +658,8 @@ async fn send_completion_stream(
             .stream("client-response", completion.chunks);
         return Ok(completion);
     }
-    if upstream_request
-        .llm_provider_code()
-        .eq_ignore_ascii_case("openai")
-    {
+    let provider_id = endpoints::provider_id_for_code(upstream_request.llm_provider_code()).ok();
+    if provider_id == Some(ProviderId::OpenAi) {
         let credential_context =
             SessionCredentialContext::for_request(worker_config, relay_channel, upstream_request);
         let completion = openai::service::complete_chat_completions_stream(
@@ -723,13 +686,7 @@ async fn send_completion_stream(
         completion.executed_operation = upstream_request.upstream_operation();
         return Ok(completion);
     }
-    if upstream_request
-        .llm_provider_code()
-        .eq_ignore_ascii_case("anthropic")
-        || upstream_request
-            .llm_provider_code()
-            .eq_ignore_ascii_case("claude")
-    {
+    if provider_id == Some(ProviderId::Anthropic) {
         let credential_context =
             SessionCredentialContext::for_request(worker_config, relay_channel, upstream_request);
         compile_upstream_request(
@@ -873,19 +830,18 @@ pub(crate) fn resolve_upstream_operation(
         })?;
         super::api_key::validate_config(config)?;
         if request.inbound_operation() == Operation::OpenAiAlphaSearch {
-            if credential.llm_provider_code.eq_ignore_ascii_case("openai") {
-                return config
-                    .select_protocol(crate::domain::api_key_execution::ApiKeyProtocol::Responses)?
-                    .operation();
-            }
-            if credential
-                .llm_provider_code
-                .eq_ignore_ascii_case("anthropic")
-                || credential.llm_provider_code.eq_ignore_ascii_case("claude")
-            {
-                return config
-                    .select_protocol(crate::domain::api_key_execution::ApiKeyProtocol::Messages)?
-                    .operation();
+            match endpoints::provider_id_for_code(&credential.llm_provider_code).ok() {
+                Some(ProviderId::OpenAi) => {
+                    return config
+                        .select_protocol(crate::domain::api_key_execution::ApiKeyProtocol::Responses)?
+                        .operation();
+                }
+                Some(ProviderId::Anthropic) => {
+                    return config
+                        .select_protocol(crate::domain::api_key_execution::ApiKeyProtocol::Messages)?
+                        .operation();
+                }
+                _ => {}
             }
         }
         return config.select(request.inbound_operation())?.operation();
@@ -896,35 +852,37 @@ pub(crate) fn resolve_upstream_operation(
         request.inbound_operation(),
         Operation::OpenAiChatCompletions | Operation::OpenAiResponses | Operation::ClaudeMessages
     );
-    let upstream_operation = if credential.llm_provider_code.eq_ignore_ascii_case("openai") {
-        if text_ingress && credential.auth_mode.is_codex_subscription_token() {
-            Operation::ChatGptCodexResponses
-        } else {
-            request.inbound_operation()
-        }
-    } else if credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("anthropic")
-        || credential.llm_provider_code.eq_ignore_ascii_case("claude")
+    let upstream_operation = match endpoints::provider_id_for_code(&credential.llm_provider_code).ok()
     {
-        if text_ingress || is_alpha_search {
-            Operation::ClaudeMessages
-        } else {
-            request.inbound_operation()
+        Some(ProviderId::OpenAi) => {
+            if text_ingress && credential.auth_mode.is_codex_subscription_token() {
+                Operation::ChatGptCodexResponses
+            } else {
+                request.inbound_operation()
+            }
         }
-    } else if is_google_provider(&credential.llm_provider_code) {
-        if is_alpha_search {
-            Operation::AntigravityGenerateContent
-        } else if text_ingress {
-            Operation::AntigravityStreamGenerateContent
-        } else {
-            request.inbound_operation()
+        Some(ProviderId::Anthropic) => {
+            if text_ingress || is_alpha_search {
+                Operation::ClaudeMessages
+            } else {
+                request.inbound_operation()
+            }
         }
-    } else {
-        return Err(AttestedWorkerError::UnsupportedLlmProvider {
-            llm_provider_code: credential.llm_provider_code.clone(),
-            realtime: false,
-        });
+        Some(ProviderId::Google | ProviderId::Antigravity) => {
+            if is_alpha_search {
+                Operation::AntigravityGenerateContent
+            } else if text_ingress {
+                Operation::AntigravityStreamGenerateContent
+            } else {
+                request.inbound_operation()
+            }
+        }
+        _ => {
+            return Err(AttestedWorkerError::UnsupportedLlmProvider {
+                llm_provider_code: credential.llm_provider_code.clone(),
+                realtime: false,
+            });
+        }
     };
     Ok(upstream_operation)
 }
@@ -962,37 +920,36 @@ pub(crate) async fn probe_account(
     if let Err(error) = crate::domain::protocol_schema::ensure_active_bundle_set_consistency() {
         return Some(UpstreamAccountProbe::network_failure(error));
     }
-    if credential.llm_provider_code.eq_ignore_ascii_case("openai") {
-        return Some(
-            openai::service::probe_account(http_client, credential, request_fingerprint, progress)
+    match endpoints::provider_id_for_code(&credential.llm_provider_code).ok() {
+        Some(ProviderId::OpenAi) => {
+            return Some(
+                openai::service::probe_account(http_client, credential, request_fingerprint, progress)
+                    .await,
+            );
+        }
+        Some(ProviderId::Anthropic) => {
+            return Some(
+                claude::service::chat::probe_account(
+                    http_client,
+                    credential,
+                    request_fingerprint,
+                    progress,
+                )
                 .await,
-        );
-    }
-    if credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("anthropic")
-        || credential.llm_provider_code.eq_ignore_ascii_case("claude")
-    {
-        return Some(
-            claude::service::chat::probe_account(
-                http_client,
-                credential,
-                request_fingerprint,
-                progress,
-            )
-            .await,
-        );
-    }
-    if is_google_provider(&credential.llm_provider_code) {
-        return Some(
-            antigravity::service::probe_account(
-                http_client,
-                credential,
-                request_fingerprint,
-                progress,
-            )
-            .await,
-        );
+            );
+        }
+        Some(ProviderId::Google | ProviderId::Antigravity) => {
+            return Some(
+                antigravity::service::probe_account(
+                    http_client,
+                    credential,
+                    request_fingerprint,
+                    progress,
+                )
+                .await,
+            );
+        }
+        _ => {}
     }
     None
 }
@@ -1013,32 +970,34 @@ pub(crate) async fn probe_account_usage(
     if let Err(error) = crate::domain::protocol_schema::ensure_active_bundle_set_consistency() {
         return Some(UpstreamAccountProbe::network_failure(error));
     }
-    let probe = if credential.llm_provider_code.eq_ignore_ascii_case("openai") {
-        openai::service::probe_account_usage(http_client, credential, request_fingerprint).await
-    } else if credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("anthropic")
-        || credential.llm_provider_code.eq_ignore_ascii_case("claude")
-    {
-        claude::service::chat::probe_account_usage(http_client, credential, request_fingerprint)
-            .await
-    } else if is_google_provider(&credential.llm_provider_code) {
-        antigravity::service::probe_account_usage(http_client, credential, request_fingerprint)
-            .await
-    } else {
-        return None;
+    let probe = match endpoints::provider_id_for_code(&credential.llm_provider_code).ok() {
+        Some(ProviderId::OpenAi) => {
+            openai::service::probe_account_usage(http_client, credential, request_fingerprint).await
+        }
+        Some(ProviderId::Anthropic) => {
+            claude::service::chat::probe_account_usage(http_client, credential, request_fingerprint)
+                .await
+        }
+        Some(ProviderId::Google | ProviderId::Antigravity) => {
+            antigravity::service::probe_account_usage(http_client, credential, request_fingerprint)
+                .await
+        }
+        _ => return None,
     };
     Some(probe)
 }
 
 fn is_api_key_credential(credential: &StoredPartnerCredential) -> bool {
     credential.auth_mode == PartnerCredentialAuthMode::ApiKey
-        || credential.channel_code.eq_ignore_ascii_case("api_key")
+        || endpoints::channel_kind_for_code(&credential.channel_code).ok()
+            == Some(ChannelKind::ApiKey)
 }
 
 fn is_google_provider(provider_code: &str) -> bool {
-    provider_code.eq_ignore_ascii_case("google")
-        || provider_code.eq_ignore_ascii_case("antigravity")
+    matches!(
+        endpoints::provider_id_for_code(provider_code).ok(),
+        Some(ProviderId::Google | ProviderId::Antigravity)
+    )
 }
 
 async fn complete_alpha_search_request(
@@ -1049,6 +1008,7 @@ async fn complete_alpha_search_request(
     request: &CompletionRequest,
 ) -> AttestedWorkerResult<UpstreamCompletion> {
     let provider = request.llm_provider_code();
+    let provider_id = endpoints::provider_id_for_code(provider).ok();
     let session_for = |search_api_provider: Option<AntigravitySearchApiProvider>| {
         request
             .request_fingerprint
@@ -1057,7 +1017,7 @@ async fn complete_alpha_search_request(
             .unwrap_or_default()
     };
 
-    if provider.eq_ignore_ascii_case("openai") {
+    if provider_id == Some(ProviderId::OpenAi) {
         if credential.auth_mode == PartnerCredentialAuthMode::ApiKey
             && super::api_key::config(request).is_some()
         {
@@ -1182,7 +1142,7 @@ async fn complete_alpha_search_request(
         );
     }
 
-    if provider.eq_ignore_ascii_case("anthropic") || provider.eq_ignore_ascii_case("claude") {
+    if provider_id == Some(ProviderId::Anthropic) {
         let source = alpha_search_body(request)?;
         let prepared = prepare_search_body(
             request,

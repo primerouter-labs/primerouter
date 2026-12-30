@@ -179,15 +179,13 @@ pub(crate) fn reasoning_effort_adjustment(request: &CompletionRequest) -> Option
 }
 
 pub(crate) fn validate_bound_reasoning_effort(effort: &str) -> AttestedWorkerResult<()> {
-    if effort.eq_ignore_ascii_case("UNSPECIFIED") {
-        return Ok(());
-    }
-    CanonicalReasoningEffort::parse(effort).ok_or_else(|| {
-        invalid(format!(
+    use crate::domain::reasoning_policy::BoundReasoningEffort;
+    match BoundReasoningEffort::parse(effort) {
+        Some(BoundReasoningEffort::Unspecified | BoundReasoningEffort::Canonical(_)) => Ok(()),
+        _ => Err(invalid(format!(
             "prepared route has unsupported reasoning effort {effort:?}"
-        ))
-    })?;
-    Ok(())
+        ))),
+    }
 }
 
 fn invalid(message: impl Into<String>) -> AttestedWorkerError {

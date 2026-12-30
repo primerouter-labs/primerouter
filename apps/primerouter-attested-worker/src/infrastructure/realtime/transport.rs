@@ -81,7 +81,7 @@ pub(super) async fn connect_openai_realtime(
     .with_turn_source(context.transport_turn_id.clone())
     .with_observation_configuration(
         context.start.compatibility_bundle.get().cloned(),
-        "responses",
+        crate::domain::error_classifier::ObservationProtocol::Responses,
     );
     if network.subscription_http(url).await? {
         context
@@ -284,7 +284,7 @@ async fn connect_openai_realtime_once(
         )?
         .with_observation_configuration(
             context.start.compatibility_bundle.get().cloned(),
-            "responses",
+            crate::domain::error_classifier::ObservationProtocol::Responses,
         )
         .with_turn_source(context.transport_turn_id.clone());
         let network = network_context
@@ -293,7 +293,10 @@ async fn connect_openai_realtime_once(
         network.register(&context.observed_upstream);
         let (_, stream, diagnostics) =
             http_client.open_route_stream(url).await.map_err(|error| {
-                network.failure("CONNECT", &error);
+                network.failure(
+                    crate::infrastructure::network_route::NetworkAttemptPhase::Connect,
+                    &error,
+                );
                 error
             })?;
         let WebSocketConnection {
@@ -324,7 +327,10 @@ async fn connect_openai_realtime_once(
                             ),
                         ),
                     );
-                    network.failure("CONNECT", &redirect_error);
+                    network.failure(
+                        crate::infrastructure::network_route::NetworkAttemptPhase::Connect,
+                        &redirect_error,
+                    );
                     return Err(redirect_error);
                 }
                 let business_status = error.status().is_some();
@@ -334,11 +340,14 @@ async fn connect_openai_realtime_once(
                     network.finish(
                         primerouter_core::relay::NetworkTransportOutcome::Neutral,
                         true,
-                        "HEADERS",
+                        crate::infrastructure::network_route::NetworkAttemptPhase::Headers,
                         None,
                     );
                 } else {
-                    network.failure("CONNECT", &error);
+                    network.failure(
+                        crate::infrastructure::network_route::NetworkAttemptPhase::Connect,
+                        &error,
+                    );
                 }
                 return Err(error);
             }

@@ -446,6 +446,12 @@ export const TRUST_RELEASE_STATUS = {
   ACTIVE: "ACTIVE",
   DRAINING: "DRAINING",
   RETIRED: "RETIRED",
+  OBSERVED: "OBSERVED",
+  DEPRECATED: "DEPRECATED",
+  PUBLISHED: "PUBLISHED",
+  REVOKED: "REVOKED",
+  DRAFT: "DRAFT",
+  CANDIDATE: "CANDIDATE",
 } as const;
 export type TrustReleaseStatus = (typeof TRUST_RELEASE_STATUS)[keyof typeof TRUST_RELEASE_STATUS];
 
@@ -526,3 +532,331 @@ export const API_KEY_ENDPOINT_AUTH = {
   CPA_SIDECAR: "cpa_sidecar",
 } as const;
 export type ApiKeyEndpointAuth = (typeof API_KEY_ENDPOINT_AUTH)[keyof typeof API_KEY_ENDPOINT_AUTH];
+
+export const CLIENT_UPDATE_PHASE = {
+  IDLE: "IDLE",
+  CHECKING: "CHECKING",
+  AVAILABLE: "AVAILABLE",
+  DOWNLOADING: "DOWNLOADING",
+  VERIFYING: "VERIFYING",
+  READY_TO_INSTALL: "READY_TO_INSTALL",
+  INSTALLING: "INSTALLING",
+  PENDING_CONFIRMATION: "PENDING_CONFIRMATION",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED",
+} as const;
+export type ClientUpdatePhase = (typeof CLIENT_UPDATE_PHASE)[keyof typeof CLIENT_UPDATE_PHASE];
+
+export const DISTRIBUTION_KIND = {
+  SOURCE_BUILD: "SOURCE_BUILD",
+  STANDALONE: "STANDALONE",
+  DESKTOP: "DESKTOP",
+  DOCKER_COMPOSE: "DOCKER_COMPOSE",
+} as const;
+export type DistributionKind = (typeof DISTRIBUTION_KIND)[keyof typeof DISTRIBUTION_KIND];
+
+export const ACCOUNT_ERROR_OPERATION_TYPE = {
+  REQUEST: "REQUEST",
+  PROBE: "PROBE",
+  PROFILE_REFRESH: "PROFILE_REFRESH",
+  USAGE_REFRESH: "USAGE_REFRESH",
+  OAUTH_REFRESH: "OAUTH_REFRESH",
+  CREDENTIAL_PROVISION: "CREDENTIAL_PROVISION",
+  CONNECTION_TEST: "CONNECTION_TEST",
+  STATUS_REPORT: "STATUS_REPORT",
+} as const;
+export type AccountErrorOperationType =
+  (typeof ACCOUNT_ERROR_OPERATION_TYPE)[keyof typeof ACCOUNT_ERROR_OPERATION_TYPE];
+
+export const OPERATION_CONTEXT_NAME = {
+  CREDENTIAL_PROVISION: "credential_provision",
+} as const;
+export type OperationContextName =
+  (typeof OPERATION_CONTEXT_NAME)[keyof typeof OPERATION_CONTEXT_NAME];
+
+export const PROVIDER_CODE = {
+  OPENAI: "openai",
+  ANTHROPIC: "anthropic",
+  GOOGLE: "google",
+  DEEPSEEK: "deepseek",
+  ANTIGRAVITY: "antigravity",
+  KIRO: "kiro",
+} as const;
+export type ProviderCode = (typeof PROVIDER_CODE)[keyof typeof PROVIDER_CODE];
+
+export const SUBSCRIPTION_CHANNEL_CODE = {
+  CODEX: "codex",
+  CLAUDE_OAUTH: "claude_oauth",
+  ANTIGRAVITY_OAUTH: "antigravity_oauth",
+  KIRO_CPA: "kiro_cpa",
+} as const;
+export type SubscriptionChannelCode =
+  (typeof SUBSCRIPTION_CHANNEL_CODE)[keyof typeof SUBSCRIPTION_CHANNEL_CODE];
+
+export const EFFORT_VARIANT_LEVEL = {
+  LOW: "low",
+  MEDIUM: "medium",
+  HIGH: "high",
+  XHIGH: "xhigh",
+} as const;
+export type EffortVariantLevel = (typeof EFFORT_VARIANT_LEVEL)[keyof typeof EFFORT_VARIANT_LEVEL];
+
+export const ACCOUNT_BENEFITS_RESET_OUTCOME = {
+  RESET: "RESET",
+  ALREADY_USED: "ALREADY_USED",
+  NOT_LIMITED: "NOT_LIMITED",
+  COOLDOWN: "COOLDOWN",
+  INELIGIBLE: "INELIGIBLE",
+  NOT_AVAILABLE: "NOT_AVAILABLE",
+  UNCONFIRMED: "UNCONFIRMED",
+} as const;
+export type AccountBenefitsResetOutcome =
+  (typeof ACCOUNT_BENEFITS_RESET_OUTCOME)[keyof typeof ACCOUNT_BENEFITS_RESET_OUTCOME];
+
+export const ACCOUNT_TIER = {
+  FREE: "free",
+  PLUS: "plus",
+  PRO: "pro",
+  MAX: "max",
+  TEAM: "team",
+  BUSINESS: "business",
+  ENTERPRISE: "enterprise",
+  EDU: "edu",
+  GO: "go",
+  API: "api",
+} as const;
+export type AccountTier = (typeof ACCOUNT_TIER)[keyof typeof ACCOUNT_TIER];
+
+export const QUOTA_DETAIL_UNIT = {
+  CREDITS: "credits",
+} as const;
+export type QuotaDetailUnit = (typeof QUOTA_DETAIL_UNIT)[keyof typeof QUOTA_DETAIL_UNIT];
+
+export const LOCAL_LOGIN_PROVIDER = {
+  CODEX: "codex",
+  CLAUDE: "claude",
+  CLAUDE_DESKTOP: "claudeDesktop",
+  ANTIGRAVITY: "antigravity",
+  KIRO: "kiro",
+} as const;
+export type LocalLoginProvider = (typeof LOCAL_LOGIN_PROVIDER)[keyof typeof LOCAL_LOGIN_PROVIDER];
+
+export const LOCAL_LOGIN_STATUS = {
+  AVAILABLE: "available",
+  EXPIRED: "expired",
+  MISSING: "missing",
+  API_KEY: "apiKey",
+  TOKEN_MISSING: "tokenMissing",
+  LOGIN_DETECTED: "loginDetected",
+  NON_OFFICIAL_PROVIDER: "nonOfficialProvider",
+  UNAVAILABLE: "unavailable",
+  AUTHORIZATION_REQUIRED: "authorizationRequired",
+  UNSUPPORTED: "unsupported",
+  INVALID: "invalid",
+  FINGERPRINT_UNAVAILABLE: "fingerprintUnavailable",
+  PENDING: "pending",
+  SYNCED: "synced",
+  PAUSED: "paused",
+  TAKEN_OVER: "takenOver",
+  ACCOUNT_CHANGED: "accountChanged",
+  UPLOAD_FAILED: "uploadFailed",
+} as const;
+export type LocalLoginStatus = (typeof LOCAL_LOGIN_STATUS)[keyof typeof LOCAL_LOGIN_STATUS];
+
+export const LOCAL_LOGIN_RENEWAL_STATUS = {
+  IDLE: "idle",
+  RUNNING: "running",
+  RENEWED: "renewed",
+  WAITING: "waiting",
+  FAILED: "failed",
+} as const;
+export type LocalLoginRenewalStatus =
+  (typeof LOCAL_LOGIN_RENEWAL_STATUS)[keyof typeof LOCAL_LOGIN_RENEWAL_STATUS];
+
+export const LOCAL_LOGIN_BINDING_STATUS = {
+  PENDING: "pending",
+  SYNCED: "synced",
+  PAUSED: "paused",
+  TAKEN_OVER: "takenOver",
+  ACCOUNT_CHANGED: "accountChanged",
+  UPLOAD_FAILED: "uploadFailed",
+  AUTHORIZATION_REQUIRED: "authorizationRequired",
+  INVALID: "invalid",
+  UNAVAILABLE: "unavailable",
+} as const;
+export type LocalLoginBindingStatus =
+  (typeof LOCAL_LOGIN_BINDING_STATUS)[keyof typeof LOCAL_LOGIN_BINDING_STATUS];
+
+export const CONNECTION_TEST_SSE_EVENT = {
+  MESSAGE: "message",
+  STAGE: "stage",
+  DELTA: "delta",
+  RESULT: "result",
+  ERROR: "error",
+} as const;
+export type ConnectionTestSseEvent =
+  (typeof CONNECTION_TEST_SSE_EVENT)[keyof typeof CONNECTION_TEST_SSE_EVENT];
+
+export const CONNECTION_TEST_STREAM_STAGE = {
+  QUEUED: "queued",
+  CONNECTING: "connecting",
+  CONNECTED: "connected",
+  THINKING: "thinking",
+  STREAMING: "streaming",
+} as const;
+export type ConnectionTestStreamStage =
+  (typeof CONNECTION_TEST_STREAM_STAGE)[keyof typeof CONNECTION_TEST_STREAM_STAGE];
+
+export const PROXY_QUALITY_CHECK_STATUS = {
+  PASSED: "passed",
+  WARNING: "warning",
+  FAILED: "failed",
+  CHALLENGE: "challenge",
+} as const;
+export type ProxyQualityCheckStatus =
+  (typeof PROXY_QUALITY_CHECK_STATUS)[keyof typeof PROXY_QUALITY_CHECK_STATUS];
+
+export const PROXY_QUALITY_TARGET = {
+  BASE_CONNECTIVITY: "baseConnectivity",
+  OPENAI: "openai",
+  ANTHROPIC: "anthropic",
+} as const;
+export type ProxyQualityTarget = (typeof PROXY_QUALITY_TARGET)[keyof typeof PROXY_QUALITY_TARGET];
+
+export const PROXY_IMPORT_ITEM_STATUS = {
+  ADDED: "added",
+  UPDATED: "updated",
+  DUPLICATE: "duplicate",
+  INVALID: "invalid",
+  FAILED: "failed",
+} as const;
+export type ProxyImportItemStatus =
+  (typeof PROXY_IMPORT_ITEM_STATUS)[keyof typeof PROXY_IMPORT_ITEM_STATUS];
+
+export const PROXY_LIST_STATUS = {
+  ACTIVE: "active",
+  INACTIVE: "inactive",
+  EXPIRED: "expired",
+} as const;
+export type ProxyListStatus = (typeof PROXY_LIST_STATUS)[keyof typeof PROXY_LIST_STATUS];
+
+export const PROXY_LIST_SORT_BY = {
+  NAME: "name",
+  LATENCY: "latency",
+  CREATED: "created",
+  EXPIRES: "expires",
+} as const;
+export type ProxyListSortBy = (typeof PROXY_LIST_SORT_BY)[keyof typeof PROXY_LIST_SORT_BY];
+
+export const PROXY_LIST_SORT_ORDER = {
+  ASC: "asc",
+  DESC: "desc",
+} as const;
+export type ProxyListSortOrder = (typeof PROXY_LIST_SORT_ORDER)[keyof typeof PROXY_LIST_SORT_ORDER];
+
+export const MIHOMO_NODE_PROBE_STATUS = {
+  SUCCESS: "success",
+  TIMEOUT: "timeout",
+  FAILED: "failed",
+  DNS_FAILED: "dnsFailed",
+  UNAVAILABLE: "unavailable",
+  UNSUPPORTED: "unsupported",
+} as const;
+export type MihomoNodeProbeStatus =
+  (typeof MIHOMO_NODE_PROBE_STATUS)[keyof typeof MIHOMO_NODE_PROBE_STATUS];
+
+export const TEE_PROFILE_KIND = {
+  SEV_SNP: "sev_snp",
+} as const;
+export type TeeProfileKind = (typeof TEE_PROFILE_KIND)[keyof typeof TEE_PROFILE_KIND];
+
+export const TEE_REGISTRY_ERROR_CODE = {
+  RELAY_UNAVAILABLE: "relayUnavailable",
+  REGISTRY_UNAVAILABLE: "registryUnavailable",
+  REGISTRY_RESPONSE_INVALID: "registryResponseInvalid",
+  REGISTRY_SIGNATURE_INVALID: "registrySignatureInvalid",
+} as const;
+export type TeeRegistryErrorCode =
+  (typeof TEE_REGISTRY_ERROR_CODE)[keyof typeof TEE_REGISTRY_ERROR_CODE];
+
+export const CATALOG_RECORD_STATUS = {
+  ACTIVE: "ACTIVE",
+  DISABLED: "DISABLED",
+} as const;
+export type CatalogRecordStatus =
+  (typeof CATALOG_RECORD_STATUS)[keyof typeof CATALOG_RECORD_STATUS];
+
+export const PRIVATE_SPACE_STATUS = {
+  ACTIVE: "ACTIVE",
+  DISABLED: "DISABLED",
+} as const;
+export type PrivateSpaceStatus = (typeof PRIVATE_SPACE_STATUS)[keyof typeof PRIVATE_SPACE_STATUS];
+
+export const NETWORK_ROUTE_SUBJECT_TYPE = {
+  PARTNER: "PARTNER",
+  PROXY: "PROXY",
+} as const;
+export type NetworkRouteSubjectType =
+  (typeof NETWORK_ROUTE_SUBJECT_TYPE)[keyof typeof NETWORK_ROUTE_SUBJECT_TYPE];
+
+export const OAUTH_LOGIN_SESSION_STATUS = {
+  PENDING: "pending",
+  CALLBACK_RECEIVED: "callbackReceived",
+  COMPLETED: "completed",
+  FAILED: "failed",
+} as const;
+export type OAuthLoginSessionStatus =
+  (typeof OAUTH_LOGIN_SESSION_STATUS)[keyof typeof OAUTH_LOGIN_SESSION_STATUS];
+
+export const CREDENTIAL_SOURCE_TYPE = {
+  API_KEY: "apiKey",
+  CODEX_AUTH: "codexAuth",
+  CLAUDE_AUTH: "claudeAuth",
+  ANTIGRAVITY_AUTH: "antigravityAuth",
+  KIRO_AUTH: "kiroAuth",
+} as const;
+export type CredentialSourceType =
+  (typeof CREDENTIAL_SOURCE_TYPE)[keyof typeof CREDENTIAL_SOURCE_TYPE];
+
+export const CREDENTIAL_IMPORT_FORMAT = {
+  TOKEN: "token",
+  REFRESH_TOKEN: "refreshToken",
+  AUTH_JSON: "authJson",
+} as const;
+export type CredentialImportFormat =
+  (typeof CREDENTIAL_IMPORT_FORMAT)[keyof typeof CREDENTIAL_IMPORT_FORMAT];
+
+export const CREDENTIAL_SETUP_METHOD = {
+  OAUTH: "oauth",
+  SETUP_TOKEN: "setupToken",
+  DEVICE_AUTH: "deviceAuth",
+  TOKEN: CREDENTIAL_IMPORT_FORMAT.TOKEN,
+  REFRESH_TOKEN: CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN,
+} as const;
+export type CredentialSetupMethod =
+  (typeof CREDENTIAL_SETUP_METHOD)[keyof typeof CREDENTIAL_SETUP_METHOD];
+
+export const PARTNER_ACCOUNT_DATA_FORMAT = "primerouter-accounts" as const;
+
+export const RECHECK_DIALOG_STATUS = {
+  RUNNING: "running",
+  READY: "ready",
+  BLOCKED: "blocked",
+  PENDING: "pending",
+  FAILED: "failed",
+} as const;
+export type RecheckDialogStatus =
+  (typeof RECHECK_DIALOG_STATUS)[keyof typeof RECHECK_DIALOG_STATUS];
+
+export const ACCOUNT_PROBLEM_CAPABILITY_KEY = {
+  IMAGES_GENERATIONS: "images.generations",
+} as const;
+export type AccountProblemCapabilityKey =
+  (typeof ACCOUNT_PROBLEM_CAPABILITY_KEY)[keyof typeof ACCOUNT_PROBLEM_CAPABILITY_KEY];
+
+export const PARTNER_SSE_EVENT = {
+  PARTNER_LLM_ACCOUNT_CHANGED: "partnerLlmAccountChanged",
+  ACCOUNT_COMMAND_CHANGED: "accountCommandChanged",
+  ACCOUNT_SYNC_REQUIRED: "accountSyncRequired",
+} as const;
+export type PartnerSseEvent = (typeof PARTNER_SSE_EVENT)[keyof typeof PARTNER_SSE_EVENT];

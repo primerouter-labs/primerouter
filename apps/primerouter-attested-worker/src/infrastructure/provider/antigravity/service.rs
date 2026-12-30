@@ -351,13 +351,17 @@ async fn probe_available_models(
         Some(credential.access_token.as_str()),
         response,
         |body| {
+            use crate::domain::api_key_execution::ModelCapabilityEndpoint;
             let normalized = normalize_available_models_manifest(body, windows)?;
             model_capability_snapshot_json(
                 &pinned,
                 &normalized,
-                "google",
+                ProviderId::Google.as_str(),
                 "antigravity_models",
-                &["stream_generate_content", "generate_content"],
+                &[
+                    ModelCapabilityEndpoint::AntigravityStreamGenerateContent,
+                    ModelCapabilityEndpoint::AntigravityGenerateContent,
+                ],
             )
         },
     )
@@ -637,7 +641,7 @@ fn completion_from_parts(
         request.observed_upstream.set_response_headers(headers.clone());
         crate::infrastructure::provider::error_identity::observe_body(
             request,
-            "antigravity",
+            crate::domain::error_classifier::ObservationProtocol::Antigravity,
             &body,
         )?;
     }
@@ -727,16 +731,7 @@ async fn streaming_completion_from_response(
 }
 
 fn antigravity_http_transport() -> UsageReceiptTransport {
-    UsageReceiptTransport {
-        family: "antigravity_http".to_string(),
-        policy_mode: "http_only".to_string(),
-        attempted: "http".to_string(),
-        final_transport: "http".to_string(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: Some("skipped".to_string()),
-        websocket_failure_reason: None,
-    }
+    UsageReceiptTransport::http_only(primerouter_trust::ReceiptTransportFamily::AntigravityHttp)
 }
 
 fn observe_antigravity_http_error(error: AttestedWorkerError) -> AttestedWorkerError {

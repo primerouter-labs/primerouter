@@ -395,7 +395,7 @@ pub(super) fn handle_connection(
                         started_at_ms,
                         request.method.clone(),
                         route.clone(),
-                        request_protocol(&route, &request).into(),
+                        request_protocol(&route, &request),
                         context.config.provider.clone(),
                         requested_model.clone(),
                         context.local_key_id,
@@ -454,7 +454,7 @@ pub(super) fn handle_connection(
             started_at_ms,
             request.method.clone(),
             route.clone(),
-            request_protocol(route.as_str(), &request).to_string(),
+            request_protocol(route.as_str(), &request),
             routed_config.provider.clone(),
             effective_model,
             local_key_id,
@@ -575,18 +575,22 @@ pub(super) fn handle_connection(
     })
 }
 
-fn request_protocol(route: &str, request: &HttpRequest) -> &'static str {
+fn request_protocol(
+    route: &str,
+    request: &HttpRequest,
+) -> crate::domain::request_diagnostic::ClientRequestProtocol {
+    use crate::domain::request_diagnostic::ClientRequestProtocol;
     if is_websocket_upgrade(request) {
-        "websocket"
+        ClientRequestProtocol::WebSocket
     } else if route == "/v1/messages" || route.starts_with("/v1/messages/") {
-        "anthropic"
+        ClientRequestProtocol::Anthropic
     } else if route == "/v1beta/interactions"
         || route == "/v1beta/models"
         || route.starts_with("/v1beta/models/")
     {
-        "google"
+        ClientRequestProtocol::Google
     } else {
-        "openai"
+        ClientRequestProtocol::OpenAi
     }
 }
 
@@ -614,14 +618,7 @@ pub(super) fn handle_routed_connection(
     mut request_record: Option<&mut ClientRequestRecord>,
 ) -> UserClientResult<RoutedConnectionOutcome> {
     let is_model_catalog_route = request.method == "GET"
-        && (route == "/v1/models"
-            || route.starts_with("/v1/models/")
-            || route == "/v1beta/openai/models"
-            || route.starts_with("/v1beta/openai/models/")
-            || route == "/v1beta/models"
-            || (route.starts_with("/v1beta/models/")
-                && !route.ends_with(":generateContent")
-                && !route.ends_with(":streamGenerateContent")));
+        && crate::domain::request_diagnostic::ClientRequestProtocol::is_model_catalog_path(route);
     if route.starts_with("/v1/")
         || route.starts_with("/v1beta/")
         || route == "/alpha/search"
@@ -2075,7 +2072,11 @@ fn request_is_json(request: &HttpRequest) -> bool {
         .unwrap_or(false)
 }
 
-fn request_api_key(request: &HttpRequest, provider_hint: Option<&str>) -> Option<String> {
+fn request_api_key(
+    request: &HttpRequest,
+    protocol_hint: Option<crate::domain::request_diagnostic::ClientRequestProtocol>,
+) -> Option<String> {
+    use crate::domain::request_diagnostic::ClientRequestProtocol;
     let bearer = || {
         request
             .headers
@@ -2111,9 +2112,9 @@ fn request_api_key(request: &HttpRequest, provider_hint: Option<&str>) -> Option
             .filter(|value| !value.is_empty())
     };
 
-    if provider_hint.is_some_and(|provider| provider.eq_ignore_ascii_case("anthropic")) {
+    if protocol_hint == Some(ClientRequestProtocol::Anthropic) {
         x_api_key().or_else(bearer)
-    } else if provider_hint.is_some_and(|provider| provider.eq_ignore_ascii_case("google")) {
+    } else if protocol_hint == Some(ClientRequestProtocol::Google) {
         x_goog_api_key()
             .or_else(query_key)
             .or_else(bearer)

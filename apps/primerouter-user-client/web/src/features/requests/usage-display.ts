@@ -1,12 +1,22 @@
 import type { UsageChargeBreakdown, UsageRecord } from "../../shared/api/types";
-import { MODERATION_FEE_STATUS, RELAY_REQUEST_STATUS } from "../../shared/constants/domain";
+import {
+  BILLING_TRANSACTION_STATUS,
+  CHARGE_LINE_ITEM_TYPE,
+  CHARGE_UNIT,
+  CLIENT_REQUEST_SOURCE,
+  MODERATION_FEE_STATUS,
+  REASONING_EFFORT_DEFAULT,
+  RELAY_REQUEST_STATUS,
+  UPSTREAM_TRANSPORT_FAMILY,
+  USAGE_EVENT_TYPE,
+} from "../../shared/constants/domain";
 
 export function usageUpstreamCredits(
   breakdown?: UsageChargeBreakdown | null,
   usageJson?: unknown,
 ): number | null {
   const fromBreakdown = breakdown?.lineItems.reduce((sum, item) => {
-    if (item.type !== "UPSTREAM_CREDITS" && item.unit !== "credit") return sum;
+    if (item.type !== CHARGE_LINE_ITEM_TYPE.UPSTREAM_CREDITS && item.unit !== CHARGE_UNIT.CREDIT) return sum;
     const value = Number(item.quantity);
     return Number.isFinite(value) && value > 0 ? sum + value : sum;
   }, 0);
@@ -21,7 +31,7 @@ export function usageUpstreamCredits(
     : null;
   if (!events) return null;
   const fromUsage = events.reduce((sum, event) => {
-    if (event?.type !== "upstream_credits") return sum;
+    if (event?.type !== USAGE_EVENT_TYPE.UPSTREAM_CREDITS) return sum;
     const value = Number(event.quantity);
     return Number.isFinite(value) && value > 0 ? sum + value : sum;
   }, 0);
@@ -33,7 +43,7 @@ export function observedUpstreamEndpoint(record: UsageRecord) {
 }
 
 export function observedUpstreamTransport(record: UsageRecord) {
-  return record.upstreamTransport?.family === "cpa_sidecar_uds" ? null : record.upstreamTransport;
+  return record.upstreamTransport?.family === UPSTREAM_TRANSPORT_FAMILY.CPA_SIDECAR_UDS ? null : record.upstreamTransport;
 }
 
 export function upstreamResponseFormatName(contentType: string) {
@@ -44,13 +54,18 @@ export function upstreamResponseFormatName(contentType: string) {
 
 export function isDefaultReasoningEffort(value: string | null | undefined) {
   const effort = value?.trim().toUpperCase();
-  return effort === "UNSPECIFIED" || effort === "DEFAULT";
+  return effort === REASONING_EFFORT_DEFAULT.UNSPECIFIED || effort === REASONING_EFFORT_DEFAULT.DEFAULT;
+}
+
+export function isUnknownReasoningEffort(value: string | null | undefined) {
+  const effort = value?.trim().toUpperCase();
+  return !effort || effort === REASONING_EFFORT_DEFAULT.UNKNOWN;
 }
 
 export function reasoningEffortLabel(value: string | null | undefined, defaultLabel: string, unknownLabel: string) {
   if (isDefaultReasoningEffort(value)) return defaultLabel;
-  const effort = value?.trim().toLowerCase();
-  return !effort || effort === "unknown" ? unknownLabel : effort;
+  if (isUnknownReasoningEffort(value)) return unknownLabel;
+  return value!.trim().toLowerCase();
 }
 
 export const USAGE_STATUSES: readonly string[] = [
@@ -82,19 +97,19 @@ export function usageTone(
 }
 export function agentLabel(source: string | null | undefined, unknown: string, version?: string | null) {
   const names: Record<string, string> = {
-    CODEX: "Codex CLI",
-    CODEX_DESKTOP: "Codex Desktop",
-    CODEX_IDE: "Codex IDE",
-    CLAUDE_CODE: "Claude Code CLI",
-    CLAUDE_DESKTOP: "Claude Desktop",
-    CLAUDE_CODE_IDE: "Claude Code IDE",
-    CLAUDE_AGENT_SDK: "Claude Agent SDK",
-    PI: "Pi",
-    WORKBUDDY: "WorkBuddy",
-    OPENCODE: "OpenCode",
+    [CLIENT_REQUEST_SOURCE.CODEX]: "Codex CLI",
+    [CLIENT_REQUEST_SOURCE.CODEX_DESKTOP]: "Codex Desktop",
+    [CLIENT_REQUEST_SOURCE.CODEX_IDE]: "Codex IDE",
+    [CLIENT_REQUEST_SOURCE.CLAUDE_CODE]: "Claude Code CLI",
+    [CLIENT_REQUEST_SOURCE.CLAUDE_DESKTOP]: "Claude Desktop",
+    [CLIENT_REQUEST_SOURCE.CLAUDE_CODE_IDE]: "Claude Code IDE",
+    [CLIENT_REQUEST_SOURCE.CLAUDE_AGENT_SDK]: "Claude Agent SDK",
+    [CLIENT_REQUEST_SOURCE.PI]: "Pi",
+    [CLIENT_REQUEST_SOURCE.WORKBUDDY]: "WorkBuddy",
+    [CLIENT_REQUEST_SOURCE.OPENCODE]: "OpenCode",
   };
-  const name = names[source ?? ""] ?? (source && source !== "UNKNOWN" ? source : unknown);
-  return version && source && source !== "UNKNOWN" ? `${name} ${version}` : name;
+  const name = names[source ?? ""] ?? (source && source !== CLIENT_REQUEST_SOURCE.UNKNOWN ? source : unknown);
+  return version && source && source !== CLIENT_REQUEST_SOURCE.UNKNOWN ? `${name} ${version}` : name;
 }
 export function usageNumber(value: number | null | undefined, locale: string) {
   return value == null ? "-" : value.toLocaleString(locale);
@@ -176,7 +191,7 @@ export function usagePercent(value: number | string | null | undefined) {
   return value == null ? "-" : `${usageDecimal(value, 2)}%`;
 }
 export function freeUsage(record: UsageRecord) {
-  return record.transactionStatus === "SUCCEEDED" &&
+  return record.transactionStatus === BILLING_TRANSACTION_STATUS.SUCCEEDED &&
     usageDecimal(record.totalChargedAmount ?? record.amount) === "0" &&
     (!record.moderation || record.moderation.feeStatus === MODERATION_FEE_STATUS.NOT_CHARGED || record.moderation.feeStatus === MODERATION_FEE_STATUS.WAIVED);
 }

@@ -3,12 +3,21 @@ import browserStatuses from "./browser-statuses.json";
 import type { ErrorParameters } from "./i18n/generated/resolve-error";
 import {
   ACCOUNT_COMMAND_PHASE,
+  ACCOUNT_PURPOSE,
+  CONNECTION_TEST_SSE_EVENT,
+  CREDENTIAL_IMPORT_FORMAT,
+  OAUTH_LOGIN_SESSION_STATUS,
+  PARTNER_ACCOUNT_DATA_FORMAT,
+  PARTNER_SSE_EVENT,
   TRUST_RELEASE_HISTORY_KIND,
+  TRUST_RELEASE_STATUS,
+  type AccountBenefitsResetOutcome,
   type AccountCommandPhase,
   type AccountCommandType,
   type AccountConnectionTestMode,
   type AccountConnectionTestStatus,
   type AccountEgressSource,
+  type AccountErrorOperationType,
   type AccountMaintenanceProbeStatus,
   type AccountProblemImpact,
   type AccountProblemKind,
@@ -21,17 +30,27 @@ import {
   type ChannelTypeCode,
   type ClientCleanupStatus,
   type ClientProduct,
+  type ClientUpdatePhase,
   type ConcurrencyState,
+  type ConnectionTestStreamStage,
+  type CredentialImportFormat,
   type CredentialKind,
   type CredentialState,
   type DeploymentState,
+  type DistributionKind,
+  type EffortVariantLevel,
   type KiroAuthMethod,
   type LifecycleRowIntent,
   type LifecycleSummaryPhase,
   type LocalAccountIntent,
+  type LocalLoginBindingStatus,
+  type LocalLoginProvider,
+  type LocalLoginRenewalStatus,
+  type LocalLoginStatus,
   type MaintenanceOwner,
   type ModelCapabilityStatus,
   type NetworkRouteCircuitState,
+  type NetworkRouteSubjectType,
   type NetworkRouteTransport,
   type PartnerAccountCircuitState,
   type PartnerAccountEventStatus,
@@ -44,6 +63,11 @@ import {
   type PartnerProxyProbeStatus,
   type PartnerProxyProtocol,
   type PartnerProxyQualityStatus,
+  type ProxyImportItemStatus,
+  type ProxyListSortBy,
+  type ProxyListSortOrder,
+  type ProxyListStatus,
+  type ProxyQualityCheckStatus,
   type QuotaState,
   type QuotaWindowObservationStatus,
   type QuotaWindowScopeType,
@@ -53,6 +77,7 @@ import {
   type ServingReasonEffect,
   type ServingReasonSource,
   type ServingState,
+  type TeeRegistryErrorCode,
   type TeeTrustMode,
   type TeeTrustProfileState,
   type TrustReleaseHistoryKind,
@@ -61,13 +86,16 @@ import {
   type WorkerRuntimeState,
   type WorkerRuntimeStatus,
 } from "./constants/domain";
+import { PartnerWebErrorCode } from "./constants/error-codes";
 
 export type {
+  AccountBenefitsResetOutcome,
   AccountCommandPhase,
   AccountCommandType,
   AccountConnectionTestMode,
   AccountConnectionTestStatus,
   AccountEgressSource,
+  AccountErrorOperationType,
   AccountMaintenanceProbeStatus,
   AccountProblemImpact,
   AccountProblemKind,
@@ -78,13 +106,22 @@ export type {
   ChannelTypeCode,
   ClientCleanupStatus,
   ClientProduct,
+  ClientUpdatePhase,
+  ConnectionTestStreamStage,
+  CredentialImportFormat,
   CredentialKind,
+  DistributionKind,
   KiroAuthMethod,
   LifecycleRowIntent,
   LifecycleSummaryPhase,
   LocalAccountIntent,
+  LocalLoginBindingStatus,
+  LocalLoginProvider,
+  LocalLoginRenewalStatus,
+  LocalLoginStatus,
   ModelCapabilityStatus,
   NetworkRouteCircuitState,
+  NetworkRouteSubjectType,
   NetworkRouteTransport,
   PartnerAccountCircuitState,
   PartnerAccountEventStatus,
@@ -97,12 +134,18 @@ export type {
   PartnerProxyProbeStatus,
   PartnerProxyProtocol,
   PartnerProxyQualityStatus,
+  ProxyImportItemStatus,
+  ProxyListSortBy,
+  ProxyListSortOrder,
+  ProxyListStatus,
+  ProxyQualityCheckStatus,
   QuotaWindowObservationStatus,
   QuotaWindowScopeType,
   ServingReasonDimension,
   ServingReasonEffect,
   ServingReasonSource,
   ServingState,
+  TeeRegistryErrorCode,
   TeeTrustMode,
   TeeTrustProfileState,
   TrustReleaseHistoryKind,
@@ -124,7 +167,7 @@ export class PartnerWebApiError extends Error {
   get errorCode() { return this.failure.identity.errorCode; }
 }
 
-export function browserError(errorCode: string, params: ErrorParameters = {}, options?: ErrorOptions) {
+export function browserError(errorCode: PartnerWebErrorCode, params: ErrorParameters = {}, options?: ErrorOptions) {
   const status = browserStatuses.find(value => value.errorCode === errorCode);
   if (!status) throw new Error("Unregistered browser error: " + errorCode);
   return new PartnerWebApiError({
@@ -147,14 +190,14 @@ export type ClientUpdateSnapshot = {
   autoUpdateEnabled: boolean;
   build: {
     product: ClientProduct;
-    distributionKind: "SOURCE_BUILD" | "STANDALONE" | "DESKTOP" | "DOCKER_COMPOSE";
+    distributionKind: DistributionKind;
     version: string;
     targetOs: string;
     targetArch: string;
     instanceId: string;
     installSupported: boolean;
   };
-  phase: "IDLE" | "CHECKING" | "AVAILABLE" | "DOWNLOADING" | "VERIFYING" | "READY_TO_INSTALL" | "INSTALLING" | "PENDING_CONFIRMATION" | "COMPLETED" | "FAILED";
+  phase: ClientUpdatePhase;
   resolution: {
     latestVersion?: string | null;
     updateAvailable: boolean;
@@ -253,7 +296,10 @@ export type CpaReleaseHistoryEntry = {
   state: TeeTrustProfileState | null;
 };
 
-export type TrustReleaseHistoryStatusFilter = "" | "ACTIVE" | "RETIRED";
+export type TrustReleaseHistoryStatusFilter =
+  | ""
+  | typeof TRUST_RELEASE_STATUS.ACTIVE
+  | typeof TRUST_RELEASE_STATUS.RETIRED;
 
 export type TrustReleaseHistoryPageItem = {
   kind: TrustReleaseHistoryKind;
@@ -293,7 +339,7 @@ export type TeeTrustStatus = {
     version: string | null;
     publishedAt: string | null;
     profileCount: number;
-    errorCode: "relayUnavailable" | "registryUnavailable" | "registryResponseInvalid" | "registrySignatureInvalid" | null;
+    errorCode: TeeRegistryErrorCode | null;
   };
   profiles: TeeTrustProfile[];
   cpaRuntime: CpaRuntimeStatus;
@@ -333,7 +379,7 @@ export type PartnerCredentialRequest = AccountEgress & {
 };
 
 export type PartnerAccountDataFile = {
-  format: "primerouter-accounts";
+  format: typeof PARTNER_ACCOUNT_DATA_FORMAT;
   version: 1;
   accounts: PartnerCredentialRequest[];
 };
@@ -368,7 +414,7 @@ export type LlmProviderOAuthExchangeCodeRequest = AccountEgress & {
 };
 
 export type OpenAiCodexCredentialImportRequest = AccountEgress & {
-  format: "token" | "refreshToken" | "authJson";
+  format: CredentialImportFormat;
   content: string;
   label?: string;
   replacesAccountKey?: string;
@@ -413,7 +459,7 @@ export type LlmProviderChannelTreeView = {
 
 export type OAuthAccountView = {
   egressSource: AccountEgressSource | null;
-  localLogin: { provider: LocalLoginProvider; enabled: boolean; status: string } | null;
+  localLogin: { provider: LocalLoginProvider; enabled: boolean; status: LocalLoginBindingStatus | (string & {}) } | null;
   takeoverPending: boolean;
   refreshOwner: PartnerCredentialRefreshOwner;
   localAccountId: string;
@@ -501,7 +547,7 @@ export type PartnerProxyProbeResult = {
   probedAtUnix: number;
 };
 
-export type PartnerProxyQualityTargetStatus = "passed" | "warning" | "failed" | "challenge";
+export type PartnerProxyQualityTargetStatus = ProxyQualityCheckStatus;
 
 export type PartnerProxyQualityItem = {
   target: string;
@@ -573,12 +619,12 @@ export type PartnerProxyListQuery = {
   pageSize: number;
   search?: string;
   protocol?: PartnerProxyProtocol;
-  status?: "active" | "inactive" | "expired";
-  sortBy: "name" | "latency" | "created" | "expires";
-  sortOrder: "asc" | "desc";
+  status?: ProxyListStatus;
+  sortBy: ProxyListSortBy;
+  sortOrder: ProxyListSortOrder;
 };
 
-export type PartnerProxyBatchImportStatus = "added" | "updated" | "duplicate" | "invalid" | "failed";
+export type PartnerProxyBatchImportStatus = ProxyImportItemStatus;
 export type PartnerProxyBatchImportResult = {
   added: number; updated: number; duplicate: number; invalid: number; failed: number;
   items: Array<{ line: number; display: string; status: PartnerProxyBatchImportStatus; proxyId: string | null; reason: string | null }>;
@@ -718,7 +764,7 @@ export type PartnerLlmAccountUsageMetricView = {
   partnerNetRevenueUsd: string | number | null;
 };
 
-export type ModelEffortLevel = "low" | "medium" | "high" | "xhigh";
+export type ModelEffortLevel = EffortVariantLevel;
 
 export type ModelEffortVariant = {
   baseModel: string;
@@ -1013,15 +1059,7 @@ export type PartnerLlmAccountConnectionTestResult = {
   upstreamBody: string | null;
 };
 
-export type PartnerLlmAccountErrorOperation =
-  | "REQUEST"
-  | "PROBE"
-  | "PROFILE_REFRESH"
-  | "USAGE_REFRESH"
-  | "OAUTH_REFRESH"
-  | "CREDENTIAL_PROVISION"
-  | "CONNECTION_TEST"
-  | "STATUS_REPORT";
+export type PartnerLlmAccountErrorOperation = AccountErrorOperationType;
 
 export type PartnerLlmAccountErrorEvent = {
   scopeType: PartnerLlmAccountProblem["scopeType"];
@@ -1287,7 +1325,7 @@ export function exchangeClaudeCode(request: LlmProviderOAuthExchangeCodeRequest)
 }
 
 export type ClaudeCredentialImportRequest = AccountEgress & {
-  format: "refreshToken";
+  format: typeof CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN;
   content: string;
   label?: string;
   replacesAccountKey?: string;
@@ -1302,7 +1340,10 @@ export function importClaudeCredential(request: ClaudeCredentialImportRequest) {
 }
 
 export type AntigravityOAuthSessionView = {
-  status: "pending" | "callbackReceived" | "failed";
+  status:
+    | typeof OAUTH_LOGIN_SESSION_STATUS.PENDING
+    | typeof OAUTH_LOGIN_SESSION_STATUS.CALLBACK_RECEIVED
+    | typeof OAUTH_LOGIN_SESSION_STATUS.FAILED;
   code: string | null;
   state: string | null;
   email: string | null;
@@ -1324,7 +1365,7 @@ export function exchangeAntigravityCode(request: LlmProviderOAuthExchangeCodeReq
 }
 
 export type AntigravityCredentialImportRequest = AccountEgress & {
-  format: "refreshToken";
+  format: typeof CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN;
   content: string;
   label?: string;
   replacesAccountKey?: string;
@@ -1360,12 +1401,16 @@ export type KiroDeviceAuthPollRequest = AccountEgress & {
 };
 
 export type KiroDeviceAuthPollView = {
-  status: "pending" | "completed";
+  status:
+    | typeof OAUTH_LOGIN_SESSION_STATUS.PENDING
+    | typeof OAUTH_LOGIN_SESSION_STATUS.COMPLETED;
   account: OAuthAccountView | null;
 };
 
 export type KiroCredentialImportRequest = AccountEgress & {
-  format: "refreshToken" | "authJson";
+  format:
+    | typeof CREDENTIAL_IMPORT_FORMAT.REFRESH_TOKEN
+    | typeof CREDENTIAL_IMPORT_FORMAT.AUTH_JSON;
   content: string;
   region?: string;
   startUrl?: string;
@@ -1423,7 +1468,7 @@ export async function updateRemotePartnerLlmAccountRouting(
     `/partner-llm-accounts/${encodeURIComponent(credentialRegistrationId)}/routing`, update
   );
   const completed = await waitForAccountConfiguration(command.commandId);
-  if (!completed.routingResult) throw browserError("PARTNER_WEB_API_REQUEST_FAILED");
+  if (!completed.routingResult) throw browserError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED);
   return { ...completed, routingResult: completed.routingResult };
 }
 
@@ -1437,7 +1482,7 @@ function waitForAccountConfiguration(commandId: string): Promise<AccountCommandV
     const cleanup = () => {
       window.clearTimeout(timeout);
       source.removeEventListener("open", read);
-      source.removeEventListener("accountCommandChanged", read);
+      source.removeEventListener(PARTNER_SSE_EVENT.ACCOUNT_COMMAND_CHANGED, read);
       source.removeEventListener("error", onError);
       source.close();
     };
@@ -1454,7 +1499,7 @@ function waitForAccountConfiguration(commandId: string): Promise<AccountCommandV
       reject(error);
     };
     const timeout = window.setTimeout(
-      () => fail(browserError("PARTNER_WEB_API_REQUEST_TIMEOUT")),
+      () => fail(browserError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_TIMEOUT)),
       ACCOUNT_CONFIGURATION_WAIT_TIMEOUT_MS
     );
     const read = () => {
@@ -1473,18 +1518,18 @@ function waitForAccountConfiguration(commandId: string): Promise<AccountCommandV
           const history = command.operationHistory;
           const failure = history.attempts.find(attempt => attempt.attemptId === history.currentFailureAttemptId)?.failure;
           fail(failure ? new PartnerWebApiError(failure, failure.identity.httpCode)
-            : browserError("PARTNER_WEB_API_REQUEST_FAILED"));
+            : browserError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED));
         }
       }).catch(fail);
     };
     const onError = () => {
       if (finished) return;
       if (source.readyState === EventSource.CLOSED) {
-        fail(browserError("PARTNER_WEB_API_REQUEST_FAILED"));
+        fail(browserError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED));
       }
     };
     source.addEventListener("open", read);
-    source.addEventListener("accountCommandChanged", read);
+    source.addEventListener(PARTNER_SSE_EVENT.ACCOUNT_COMMAND_CHANGED, read);
     source.addEventListener("error", onError);
   });
 }
@@ -1514,7 +1559,7 @@ export function updateRemotePartnerLlmAccountSettings(
   accountDisplayName: string,
   routingEnabled: boolean,
   publicRouteEnabled: boolean,
-  accountPurpose: "STANDARD" | "MODERATION" | null,
+  accountPurpose: typeof ACCOUNT_PURPOSE.STANDARD | typeof ACCOUNT_PURPOSE.MODERATION | null,
   targetWorkerName: string | null
 ) {
   return apiPost<PartnerLlmAccountLifecycleView[]>(
@@ -1564,7 +1609,7 @@ export function testPartnerLlmAccountConnection(
 }
 
 export type PartnerLlmAccountConnectionTestStreamStageEvent = {
-  stage: string;
+  stage: ConnectionTestStreamStage | (string & {});
   elapsedMillis?: number;
   pingLatencyMillis?: number;
 };
@@ -1601,7 +1646,7 @@ export async function streamPartnerLlmAccountConnectionTest(
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
-    throw localWebApiError("PARTNER_WEB_API_REQUEST_FAILED", 503, "transport", cause);
+    throw localWebApiError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED, 503, "transport", cause);
   }
   if (!response.ok) {
     const payload = await readApiResponse<PartnerLlmAccountConnectionTestResult>(response);
@@ -1627,12 +1672,12 @@ export async function streamPartnerLlmAccountConnectionTest(
   let streamError: PartnerWebApiError | null = null;
 
   const dispatchBlock = (block: string) => {
-    let eventName = "message";
+    let eventName: string = CONNECTION_TEST_SSE_EVENT.MESSAGE;
     const dataLines: string[] = [];
     for (const rawLine of block.split(/\r?\n/)) {
       if (!rawLine || rawLine.startsWith(":")) continue;
       if (rawLine.startsWith("event:")) {
-        eventName = rawLine.slice(6).trim() || "message";
+        eventName = rawLine.slice(6).trim() || CONNECTION_TEST_SSE_EVENT.MESSAGE;
       } else if (rawLine.startsWith("data:")) {
         dataLines.push(rawLine.slice(5).trimStart());
       }
@@ -1645,7 +1690,7 @@ export async function streamPartnerLlmAccountConnectionTest(
     } catch {
       return;
     }
-    if (eventName === "stage") {
+    if (eventName === CONNECTION_TEST_SSE_EVENT.STAGE) {
       const obj = asPlainObject(parsed);
       if (obj && typeof obj.stage === "string") {
         handlers.onStage?.({
@@ -1654,7 +1699,7 @@ export async function streamPartnerLlmAccountConnectionTest(
           pingLatencyMillis: typeof obj.pingLatencyMillis === "number" ? obj.pingLatencyMillis : undefined,
         });
       }
-    } else if (eventName === "delta") {
+    } else if (eventName === CONNECTION_TEST_SSE_EVENT.DELTA) {
       const obj = asPlainObject(parsed);
       if (obj && typeof obj.text === "string" && obj.text.length > 0) {
         handlers.onDelta?.({
@@ -1662,10 +1707,10 @@ export async function streamPartnerLlmAccountConnectionTest(
           elapsedMillis: typeof obj.elapsedMillis === "number" ? obj.elapsedMillis : undefined,
         });
       }
-    } else if (eventName === "result") {
+    } else if (eventName === CONNECTION_TEST_SSE_EVENT.RESULT) {
       finalResult = parsed as PartnerLlmAccountConnectionTestResult;
       handlers.onResult?.(finalResult);
-    } else if (eventName === "error") {
+    } else if (eventName === CONNECTION_TEST_SSE_EVENT.ERROR) {
       const obj = asPlainObject(parsed);
       const httpCode = typeof obj?.httpCode === "number" ? obj.httpCode : 500;
       const failure = coerceFailureRecord(null, obj, httpCode, "Connection test failed");
@@ -1700,7 +1745,7 @@ export async function streamPartnerLlmAccountConnectionTest(
 
   if (streamError) throw streamError;
   if (finalResult) return finalResult;
-  throw localWebApiError("PARTNER_WEB_API_REQUEST_FAILED", 502, "transport");
+  throw localWebApiError(PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED, 502, "transport");
 }
 
 export type AccountBenefits = {
@@ -1717,7 +1762,7 @@ export type AccountBenefits = {
 
 export type AccountResetResult = {
   operationId: string;
-  outcome: string;
+  outcome: AccountBenefitsResetOutcome | (string & {});
   benefits: AccountBenefits | null;
   quotaRefreshed: boolean;
   replayed: boolean;
@@ -1842,8 +1887,7 @@ function apiGet<T>(path: string) {
   return request<T>(path, { method: "GET" });
 }
 
-export type LocalLoginProvider = "codex" | "claude" | "claudeDesktop" | "antigravity" | "kiro";
-export type LocalLoginRenewalView = { status: "idle" | "running" | "renewed" | "waiting" | "failed"; attemptedAt: number | null; nextAttemptAt: number | null; errorBizCode: number | null };
+export type LocalLoginRenewalView = { status: LocalLoginRenewalStatus; attemptedAt: number | null; nextAttemptAt: number | null; errorBizCode: number | null };
 export type LocalLoginView = {
   provider: LocalLoginProvider;
   sourceId: string | null;
@@ -1851,9 +1895,9 @@ export type LocalLoginView = {
   label?: string | null;
   email: string | null;
   expiresAt: number | null;
-  status: string;
+  status: LocalLoginStatus | (string & {});
   renewal: LocalLoginRenewalView;
-  binding: { provider: LocalLoginProvider; sourceId: string; identity: string; accountKey: string; enabled: boolean; status: string; lastCheckedAt: number; uploadPending: boolean; pendingStops: Array<{ accountKey: string; credentialRegistrationId: string; runtimeConfigRevision: number; tokenRevision: number }>; email?: string | null } | null;
+  binding: { provider: LocalLoginProvider; sourceId: string; identity: string; accountKey: string; enabled: boolean; status: LocalLoginBindingStatus | (string & {}); lastCheckedAt: number; uploadPending: boolean; pendingStops: Array<{ accountKey: string; credentialRegistrationId: string; runtimeConfigRevision: number; tokenRevision: number }>; email?: string | null } | null;
 };
 
 export function desktopLoginCapability(): string | undefined {
@@ -1915,7 +1959,12 @@ async function requestEnvelope<T>(path: string, init: RequestInit, timeoutMs = 3
     });
   } catch (cause) {
     const timeoutError = cause instanceof DOMException && cause.name === "AbortError";
-    throw localWebApiError(timeoutError ? "PARTNER_WEB_API_REQUEST_TIMEOUT" : "PARTNER_WEB_API_REQUEST_FAILED", timeoutError ? 504 : 503, "transport", cause);
+    throw localWebApiError(
+      timeoutError ? PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_TIMEOUT : PartnerWebErrorCode.PARTNER_WEB_API_REQUEST_FAILED,
+      timeoutError ? 504 : 503,
+      "transport",
+      cause
+    );
   } finally { clearTimeout(timeout); }
   const payload = await readApiResponse<T>(response);
   if (!payload.success) throw new PartnerWebApiError(payload.failure, response.status, payload.remoteError);
@@ -2025,7 +2074,7 @@ function coerceFailureRecord(
   };
 }
 
-function localWebApiError(errorCode: string, httpCode: number, phase: string, cause?: unknown) {
+function localWebApiError(errorCode: PartnerWebErrorCode, httpCode: number, phase: string, cause?: unknown) {
   const status = webErrorStatus(errorCode);
   return new PartnerWebApiError({
     identity: { bizCode: status.bizCode, errorCode: status.errorCode, httpCode, message: status.message },
@@ -2041,7 +2090,7 @@ export type ClientNotice={id:string;title:string;content:string;updatedAt:string
 export type NetworkRouteView = {
   routeKey: string;
   partnerInstanceId: string;
-  subjectType: "PARTNER" | "PROXY";
+  subjectType: NetworkRouteSubjectType;
   target: string;
   transport: NetworkRouteTransport;
   state: NetworkRouteCircuitState;

@@ -1,3 +1,4 @@
+use primerouter_compat_contract::operation;
 use serde_json::Value;
 
 use crate::{PublicProtocolContract, baseline_public_contract};
@@ -66,10 +67,10 @@ pub fn admit_owned_public_request_with_contract(
     contract: Arc<PublicProtocolContract>,
 ) -> Result<AdmittedPublicRequest, crate::PublicRequestValidationError> {
     let operation = match endpoint {
-        PublicCompletionEndpoint::Responses => "openai.responses",
-        PublicCompletionEndpoint::ChatCompletions => "openai.chat_completions",
-        PublicCompletionEndpoint::ClaudeMessages => "claude.messages",
-        PublicCompletionEndpoint::Completions => "openai.completions",
+        PublicCompletionEndpoint::Responses => operation::OPENAI_RESPONSES,
+        PublicCompletionEndpoint::ChatCompletions => operation::OPENAI_CHAT_COMPLETIONS,
+        PublicCompletionEndpoint::ClaudeMessages => operation::CLAUDE_MESSAGES,
+        PublicCompletionEndpoint::Completions => operation::OPENAI_COMPLETIONS,
     };
     contract.validate_envelope(operation, &body)?;
     let model = body["model"]

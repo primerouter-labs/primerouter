@@ -714,7 +714,14 @@ impl PartnerDatabase {
                      last_probed_at = ?, updated_at = ?
                  WHERE user_id = ? AND proxy_id = ?",
             )
-            .bind(if result.success { "SUCCESS" } else { "FAILED" })
+            .bind(
+                if result.success {
+                    PartnerProxyProbeStatus::Success
+                } else {
+                    PartnerProxyProbeStatus::Failed
+                }
+                .as_str(),
+            )
             .bind(result.observed_exit_ip)
             .bind(result.country)
             .bind(result.country_code)
@@ -748,7 +755,7 @@ impl PartnerDatabase {
         let database = self.clone();
         let user_id = user_id.to_string();
         let proxy_id = proxy_id.to_string();
-        let status = quality_status_name(report.status);
+        let status = report.status.as_str();
         let summary = report.summary.clone();
         let items = serde_json::to_string(&report.items).map_err(db_error)?;
         let checked_at = report.checked_at_unix;
@@ -1046,58 +1053,33 @@ fn fallback_mode_name(value: PartnerProxyFallbackMode) -> &'static str {
     }
 }
 fn parse_fallback_mode(value: &str) -> io::Result<PartnerProxyFallbackMode> {
-    match value {
-        "NONE" => Ok(PartnerProxyFallbackMode::None),
-        "DIRECT" => Ok(PartnerProxyFallbackMode::Direct),
-        "PROXY" => Ok(PartnerProxyFallbackMode::Proxy),
-        _ => Err(io::Error::new(
+    PartnerProxyFallbackMode::parse(value).ok_or_else(|| {
+        io::Error::new(
             io::ErrorKind::InvalidData,
             "unsupported proxy fallback mode",
-        )),
-    }
-}
-fn quality_status_name(value: PartnerProxyQualityStatus) -> &'static str {
-    match value {
-        PartnerProxyQualityStatus::Healthy => "HEALTHY",
-        PartnerProxyQualityStatus::Warning => "WARNING",
-        PartnerProxyQualityStatus::Failed => "FAILED",
-        PartnerProxyQualityStatus::Challenge => "CHALLENGE",
-    }
+        )
+    })
 }
 fn parse_quality_status(value: &str) -> io::Result<PartnerProxyQualityStatus> {
-    match value {
-        "HEALTHY" => Ok(PartnerProxyQualityStatus::Healthy),
-        "WARNING" => Ok(PartnerProxyQualityStatus::Warning),
-        "FAILED" => Ok(PartnerProxyQualityStatus::Failed),
-        "CHALLENGE" => Ok(PartnerProxyQualityStatus::Challenge),
-        _ => Err(io::Error::new(
+    PartnerProxyQualityStatus::parse(value).ok_or_else(|| {
+        io::Error::new(
             io::ErrorKind::InvalidData,
             "unsupported proxy quality status",
-        )),
-    }
+        )
+    })
 }
 fn parse_protocol(value: &str) -> io::Result<PartnerProxyProtocol> {
-    match value {
-        "HTTP" => Ok(PartnerProxyProtocol::Http),
-        "HTTPS" => Ok(PartnerProxyProtocol::Https),
-        "SOCKS5" => Ok(PartnerProxyProtocol::Socks5),
-        "SOCKS5H" => Ok(PartnerProxyProtocol::Socks5h),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "unsupported proxy protocol",
-        )),
-    }
+    PartnerProxyProtocol::parse(value).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, "unsupported proxy protocol")
+    })
 }
 fn parse_probe_status(value: &str) -> io::Result<PartnerProxyProbeStatus> {
-    match value {
-        "UNTESTED" => Ok(PartnerProxyProbeStatus::Untested),
-        "SUCCESS" => Ok(PartnerProxyProbeStatus::Success),
-        "FAILED" => Ok(PartnerProxyProbeStatus::Failed),
-        _ => Err(io::Error::new(
+    PartnerProxyProbeStatus::parse(value).ok_or_else(|| {
+        io::Error::new(
             io::ErrorKind::InvalidData,
             "unsupported proxy probe status",
-        )),
-    }
+        )
+    })
 }
 fn partner_proxy_view_from_row(row: sqlx::any::AnyRow) -> io::Result<PartnerProxyView> {
     Ok(PartnerProxyView {

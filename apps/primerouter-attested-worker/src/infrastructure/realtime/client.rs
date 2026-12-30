@@ -29,8 +29,10 @@ pub(super) async fn handle(
         )
     })?;
     let Some(frame) = frame else {
-        stream_observation.finish("canceled");
-        crate::application::observation::outcome("canceled");
+        stream_observation.finish(primerouter_core::observation::ObservationOutcome::Cancelled);
+        crate::application::observation::outcome(
+            primerouter_core::observation::ObservationOutcome::Cancelled,
+        );
         tap.websocket_message("outbound", &Message::Close(None));
         super::preparation::cancel(context);
         let _ = upstream_write.send(Message::Close(None)).await;
@@ -412,7 +414,7 @@ pub(super) async fn handle(
                     let retry_text = if super::preparation::send_transport_failure(&error) {
                         openai_responses_realtime_transport_retry_message(
                             context,
-                            "write_upstream",
+                            RealtimeIoStage::WriteUpstream,
                             progress.current_turn_semantic_output_sent,
                             progress.current_turn_transport_retry_tried,
                             transport_retry_message.as_ref(),

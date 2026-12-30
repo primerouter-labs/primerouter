@@ -64,8 +64,8 @@ pub(super) async fn send_upstream_completion_stream(
                     &latency.metrics,
                     latency.upstream_started_at,
                 );
-                stream_observation.finish("canceled");
-                observation::outcome("canceled");
+                stream_observation.finish(primerouter_core::observation::ObservationOutcome::Cancelled);
+                observation::outcome(primerouter_core::observation::ObservationOutcome::Cancelled);
                 return Ok(CompletionStreamResult::Completed);
             }
             chunk = timeout(idle_timeout, chunks.next()) => chunk,
@@ -75,7 +75,7 @@ pub(super) async fn send_upstream_completion_stream(
             Ok(Some(Err(error))) if !sent_metadata => {
                 observation::failure("upstream.read_stream", &error);
                 stream_observation.event("error");
-                stream_observation.finish("error");
+                stream_observation.finish(primerouter_core::observation::ObservationOutcome::Error);
                 return Ok(CompletionStreamResult::PreOutputFailure {
                     error: with_observed_transport(error, transport.as_ref()),
                     latency: latency.metrics,
@@ -106,7 +106,7 @@ pub(super) async fn send_upstream_completion_stream(
                 completion.observed_upstream.transport_failure(&error);
                 stream_observation.event("timeout");
                 if !sent_metadata {
-                    stream_observation.finish("error");
+                    stream_observation.finish(primerouter_core::observation::ObservationOutcome::Error);
                     return Ok(CompletionStreamResult::PreOutputFailure {
                         error: with_observed_transport(error, transport.as_ref()),
                         latency: latency.metrics,
@@ -163,8 +163,9 @@ pub(super) async fn send_upstream_completion_stream(
                 &latency.metrics,
                 latency.upstream_started_at,
             );
-            stream_observation.finish("canceled");
-            observation::outcome("canceled");
+            stream_observation
+                .finish(primerouter_core::observation::ObservationOutcome::Cancelled);
+            observation::outcome(primerouter_core::observation::ObservationOutcome::Cancelled);
             return Ok(CompletionStreamResult::Completed);
         };
         stream_observation.sent(chunk.len());
@@ -204,8 +205,9 @@ pub(super) async fn send_upstream_completion_stream(
                 &latency.metrics,
                 latency.upstream_started_at,
             );
-            stream_observation.finish("canceled");
-            observation::outcome("canceled");
+            stream_observation
+                .finish(primerouter_core::observation::ObservationOutcome::Cancelled);
+            observation::outcome(primerouter_core::observation::ObservationOutcome::Cancelled);
             return Ok(CompletionStreamResult::Completed);
         };
         stream_observation.sent(0);
@@ -226,7 +228,11 @@ pub(super) async fn send_upstream_completion_stream(
         latency.upstream_started_at,
     );
     let outcome = completion_outcome(facts.receipt_outcome());
-    let stream_result = if outcome.status == UsageReceiptOutcomeStatus::Completed { "success" } else { "error" };
+    let stream_result = if outcome.status == UsageReceiptOutcomeStatus::Completed {
+        primerouter_core::observation::ObservationOutcome::Success
+    } else {
+        primerouter_core::observation::ObservationOutcome::Error
+    };
     if outcome.status != UsageReceiptOutcomeStatus::Completed
         && let Some(failure) = facts.terminal_failure()
     {
@@ -251,7 +257,11 @@ pub(super) async fn send_upstream_completion_stream(
         "encrypt streaming completion receipt",
     )
     .await?;
-    let result = if sender.is_closed() { "canceled" } else { stream_result };
+    let result = if sender.is_closed() {
+        primerouter_core::observation::ObservationOutcome::Cancelled
+    } else {
+        stream_result
+    };
     stream_observation.finish(result);
     observation::outcome(result);
     Ok(CompletionStreamResult::Completed)

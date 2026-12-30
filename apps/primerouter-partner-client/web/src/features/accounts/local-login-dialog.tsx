@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CircleCheck, Clock3, Info, Laptop, LoaderCircle, RefreshCw, Unplug } from "lucide-react";
-import { ACCOUNT_EGRESS_SOURCE } from "../../constants/domain";
+import {
+  ACCOUNT_EGRESS_SOURCE,
+  LOCAL_LOGIN_BINDING_STATUS,
+  LOCAL_LOGIN_PROVIDER,
+  LOCAL_LOGIN_RENEWAL_STATUS,
+  LOCAL_LOGIN_STATUS,
+} from "../../constants/domain";
 import { AccountEgressFields, needsProxy } from "./account-egress-fields";
 import { OutboundDomainNotice } from "./outbound-domain-notice";
 import { ConfirmOutboundDomainsDialog } from "./confirm-outbound-domains-dialog";
@@ -17,29 +23,29 @@ import kiroMark from "../../assets/providers/kiro.svg";
 
 function localLoginProviderLabel(provider: LocalLoginView["provider"]) {
   switch (provider) {
-    case "codex":
+    case LOCAL_LOGIN_PROVIDER.CODEX:
       return "Codex";
-    case "claude":
+    case LOCAL_LOGIN_PROVIDER.CLAUDE:
       return "Claude Code";
-    case "claudeDesktop":
+    case LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP:
       return "Claude Code Desktop";
-    case "antigravity":
+    case LOCAL_LOGIN_PROVIDER.ANTIGRAVITY:
       return "Antigravity";
-    case "kiro":
+    case LOCAL_LOGIN_PROVIDER.KIRO:
       return "Kiro";
   }
 }
 
 function localLoginProviderMark(provider: LocalLoginView["provider"]) {
   switch (provider) {
-    case "codex":
+    case LOCAL_LOGIN_PROVIDER.CODEX:
       return openaiMark;
-    case "claude":
-    case "claudeDesktop":
+    case LOCAL_LOGIN_PROVIDER.CLAUDE:
+    case LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP:
       return claudeMark;
-    case "antigravity":
+    case LOCAL_LOGIN_PROVIDER.ANTIGRAVITY:
       return antigravityMark;
-    case "kiro":
+    case LOCAL_LOGIN_PROVIDER.KIRO:
       return kiroMark;
   }
 }
@@ -50,11 +56,32 @@ function ClientMark({ provider }: { provider: LocalLoginView["provider"] }) {
   </span>;
 }
 
+const INACTIVE_LOCAL_LOGIN_BINDING_STATUSES: readonly string[] = [
+  LOCAL_LOGIN_BINDING_STATUS.PAUSED,
+  LOCAL_LOGIN_BINDING_STATUS.TAKEN_OVER,
+  LOCAL_LOGIN_BINDING_STATUS.ACCOUNT_CHANGED,
+];
+
+const RETRYABLE_LOCAL_LOGIN_STATUSES: readonly string[] = [
+  LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED,
+  LOCAL_LOGIN_STATUS.UPLOAD_FAILED,
+  LOCAL_LOGIN_STATUS.INVALID,
+  LOCAL_LOGIN_STATUS.UNAVAILABLE,
+  LOCAL_LOGIN_STATUS.MISSING,
+  LOCAL_LOGIN_STATUS.TOKEN_MISSING,
+  LOCAL_LOGIN_STATUS.FINGERPRINT_UNAVAILABLE,
+  LOCAL_LOGIN_STATUS.UNSUPPORTED,
+  LOCAL_LOGIN_STATUS.NON_OFFICIAL_PROVIDER,
+  LOCAL_LOGIN_STATUS.API_KEY,
+];
+
 function loginStatus(row: LocalLoginView) {
-  if (row.status !== "available") return row.status;
-  if (row.binding && (row.binding.identity !== row.identity || row.binding.sourceId !== row.sourceId)) return "accountChanged";
-  if (row.binding && !row.binding.enabled && !["paused", "takenOver", "accountChanged"].includes(row.binding.status)) {
-    return "available";
+  if (row.status !== LOCAL_LOGIN_STATUS.AVAILABLE) return row.status;
+  if (row.binding && (row.binding.identity !== row.identity || row.binding.sourceId !== row.sourceId)) {
+    return LOCAL_LOGIN_STATUS.ACCOUNT_CHANGED;
+  }
+  if (row.binding && !row.binding.enabled && !INACTIVE_LOCAL_LOGIN_BINDING_STATUSES.includes(row.binding.status)) {
+    return LOCAL_LOGIN_STATUS.AVAILABLE;
   }
   return row.binding?.status ?? row.status;
 }
@@ -69,25 +96,27 @@ function localLoginAccountDisplay(
     || account?.local?.email?.trim()
     || null;
   if (email) return email;
-  if (row.provider === "claude" || row.provider === "claudeDesktop") return null;
+  if (row.provider === LOCAL_LOGIN_PROVIDER.CLAUDE || row.provider === LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP) return null;
   return row.label?.trim() || row.identity?.trim() || null;
 }
 
 function supportsCliRenewal(provider: LocalLoginView["provider"]) {
-  return provider === "codex" || provider === "claude" || provider === "antigravity";
+  return provider === LOCAL_LOGIN_PROVIDER.CODEX
+    || provider === LOCAL_LOGIN_PROVIDER.CLAUDE
+    || provider === LOCAL_LOGIN_PROVIDER.ANTIGRAVITY;
 }
 
 function localLoginProviderNoticeKey(provider: LocalLoginView["provider"]) {
   switch (provider) {
-    case "claude":
+    case LOCAL_LOGIN_PROVIDER.CLAUDE:
       return "accounts:localLogin.claudeCliNotice";
-    case "claudeDesktop":
+    case LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP:
       return "accounts:localLogin.claudeDesktopNotice";
-    case "antigravity":
+    case LOCAL_LOGIN_PROVIDER.ANTIGRAVITY:
       return "accounts:localLogin.antigravityAutoRenewalNotice";
-    case "kiro":
+    case LOCAL_LOGIN_PROVIDER.KIRO:
       return "accounts:localLogin.kiroNotice";
-    case "codex":
+    case LOCAL_LOGIN_PROVIDER.CODEX:
       return null;
   }
 }
@@ -151,13 +180,13 @@ export function LocalLoginDialog({
     return () => window.clearInterval(timer);
   }, [open, available, busy, selected, load]);
   if (!available) return null;
-  const count = rows.filter(r => r.status === "available" && !r.binding?.enabled).length;
+  const count = rows.filter(r => r.status === LOCAL_LOGIN_STATUS.AVAILABLE && !r.binding?.enabled).length;
   async function beginSync(row: LocalLoginView) {
     setBusy(true); setError(null);
     try {
       const inspected = await inspectLocalLogin(row.provider);
       setRows(current => current.map(value => value.provider === row.provider ? inspected : value));
-      if (inspected.status === "available") {
+      if (inspected.status === LOCAL_LOGIN_STATUS.AVAILABLE) {
         setEgress({egressSource:ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT});
         setSelected(inspected);
       }
@@ -253,10 +282,10 @@ export function LocalLoginDialog({
             </div> : null}
             {rows.map(row => {
               const status = loginStatus(row);
-              const ready = status === "available" || status === "synced";
-              const waiting = status === "pending" || status === "expired";
-              const antigravityCredentialsMissing = row.provider === "antigravity" && status === "missing";
-              const unboundAuthorizationRequired = !row.binding && status === "authorizationRequired";
+              const ready = status === LOCAL_LOGIN_STATUS.AVAILABLE || status === LOCAL_LOGIN_STATUS.SYNCED;
+              const waiting = status === LOCAL_LOGIN_STATUS.PENDING || status === LOCAL_LOGIN_STATUS.EXPIRED;
+              const antigravityCredentialsMissing = row.provider === LOCAL_LOGIN_PROVIDER.ANTIGRAVITY && status === LOCAL_LOGIN_STATUS.MISSING;
+              const unboundAuthorizationRequired = !row.binding && status === LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED;
               const StatusIcon = ready ? CircleCheck : waiting ? Clock3 : Info;
               const bindingMatches = Boolean(row.binding && row.binding.identity === row.identity && row.binding.sourceId === row.sourceId);
               const account = bindingMatches
@@ -274,7 +303,7 @@ export function LocalLoginDialog({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <p className="text-sm font-semibold">{localLoginProviderLabel(row.provider)}</p>
-                    <span className={`inline-flex min-w-0 items-center gap-1.5 text-xs ${ready ? "text-emerald-700 dark:text-emerald-400" : status === "uploadFailed" ? "text-destructive" : "text-muted-foreground"}`}>
+                    <span className={`inline-flex min-w-0 items-center gap-1.5 text-xs ${ready ? "text-emerald-700 dark:text-emerald-400" : status === LOCAL_LOGIN_STATUS.UPLOAD_FAILED ? "text-destructive" : "text-muted-foreground"}`}>
                       <StatusIcon className="size-3.5 shrink-0" />{t(
                         antigravityCredentialsMissing
                           ? "accounts:localLogin.labels.credentialsNotFound"
@@ -300,26 +329,26 @@ export function LocalLoginDialog({
                   </dl> : null}
                   {row.binding && row.binding.pendingStops.length > 0 ? <p className="text-xs leading-5 text-muted-foreground">{t("accounts:localLogin.supplyPausePending")}</p> : null}
                   {row.expiresAt && (ready || waiting) ? <p className="text-xs leading-5 text-muted-foreground">{t("accounts:localLogin.expiry")}: <span className="tabular-nums">{new Date(row.expiresAt * 1000).toLocaleString()}</span></p> : null}
-                  {row.renewal.status !== "idle" ? <div className="space-y-1 text-xs leading-5 text-muted-foreground" role="status">
-                    <p className="flex items-center gap-1.5"><RefreshCw className={`size-3.5 shrink-0 ${row.renewal.status === "running" ? "animate-spin" : ""}`} />{t(`accounts:localLogin.renewal.${row.renewal.status}`)}</p>
+                  {row.renewal.status !== LOCAL_LOGIN_RENEWAL_STATUS.IDLE ? <div className="space-y-1 text-xs leading-5 text-muted-foreground" role="status">
+                    <p className="flex items-center gap-1.5"><RefreshCw className={`size-3.5 shrink-0 ${row.renewal.status === LOCAL_LOGIN_RENEWAL_STATUS.RUNNING ? "animate-spin" : ""}`} />{t(`accounts:localLogin.renewal.${row.renewal.status}`)}</p>
                     {row.renewal.errorBizCode ? <p>{t(`apiErrors:${row.renewal.errorBizCode}`)}</p> : null}
                     {row.renewal.nextAttemptAt ? <p>{t("accounts:localLogin.renewal.nextAttempt", { time: new Date(row.renewal.nextAttemptAt * 1000).toLocaleTimeString() })}</p> : null}
                   </div> : null}
                   {row.binding?.enabled ? <div className="-ml-2 flex flex-wrap gap-1">
-                    {supportsCliRenewal(row.provider) && status !== "authorizationRequired" ? <Button variant="ghost" size="sm" className="h-8 px-2" title={t("accounts:localLogin.renewal.tooltip")} disabled={busy || checking || row.renewal.status === "running"} onClick={() => void mutate(async () => { await renewLocalLogin(row.provider); })}><RefreshCw className="size-3.5" />{t("accounts:localLogin.renewal.action")}</Button> : null}
-                    {["authorizationRequired", "uploadFailed", "invalid", "unavailable", "missing", "tokenMissing", "fingerprintUnavailable", "unsupported", "nonOfficialProvider", "apiKey"].includes(status) ? <Button size="sm" className="h-8" disabled={busy || checking} onClick={() => void beginSync(row)}>{t(status === "authorizationRequired" ? "accounts:localLogin.authorizeSync" : "accounts:localLogin.retrySync")}<RefreshCw className="size-3.5" /></Button> : null}
+                    {supportsCliRenewal(row.provider) && status !== LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED ? <Button variant="ghost" size="sm" className="h-8 px-2" title={t("accounts:localLogin.renewal.tooltip")} disabled={busy || checking || row.renewal.status === LOCAL_LOGIN_RENEWAL_STATUS.RUNNING} onClick={() => void mutate(async () => { await renewLocalLogin(row.provider); })}><RefreshCw className="size-3.5" />{t("accounts:localLogin.renewal.action")}</Button> : null}
+                    {RETRYABLE_LOCAL_LOGIN_STATUSES.includes(status) ? <Button size="sm" className="h-8" disabled={busy || checking} onClick={() => void beginSync(row)}>{t(status === LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED ? "accounts:localLogin.authorizeSync" : "accounts:localLogin.retrySync")}<RefreshCw className="size-3.5" /></Button> : null}
                     <Button variant="ghost" size="sm" className="h-auto min-h-8 whitespace-normal px-2 text-muted-foreground" disabled={busy || checking} title={t("accounts:localLogin.disconnect")} onClick={() => void mutate(() => disconnectLocalLogin(row.provider))}><Unplug className="size-3.5 shrink-0" />{t("accounts:localLogin.disconnectShort")}</Button>
                   </div>
-                    : ["available", "authorizationRequired"].includes(row.status) ? <Button size="sm" className="h-8" disabled={busy || checking} onClick={() => {
-                      if (row.status === "authorizationRequired") void beginSync(row);
+                    : row.status === LOCAL_LOGIN_STATUS.AVAILABLE || row.status === LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED ? <Button size="sm" className="h-8" disabled={busy || checking} onClick={() => {
+                      if (row.status === LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED) void beginSync(row);
                       else setSelected(row);
                     }}>{t(
-                      row.status === "authorizationRequired"
+                      row.status === LOCAL_LOGIN_STATUS.AUTHORIZATION_REQUIRED
                         ? (row.binding ? "accounts:localLogin.authorizeSync" : "accounts:localLogin.authorizeInspect")
                         : "accounts:localLogin.connect"
                     )}<ArrowUpRight className="size-3.5" /></Button>
-                    : row.status === "expired" && supportsCliRenewal(row.provider) ? <Button variant="outline" size="sm" className="h-8" title={t("accounts:localLogin.renewal.tooltip")} disabled={busy || checking || row.renewal.status === "running"} onClick={() => void mutate(async () => { await renewLocalLogin(row.provider); })}><RefreshCw className={`size-3.5 ${row.renewal.status === "running" ? "animate-spin" : ""}`} />{t("accounts:localLogin.renewal.action")}</Button> : null}
-                  {(antigravityCredentialsMissing || status === "loginDetected") && !row.binding?.enabled && onAddAntigravity ? <Button variant="outline" size="sm" className="h-8" disabled={busy || checking} onClick={() => {
+                    : row.status === LOCAL_LOGIN_STATUS.EXPIRED && supportsCliRenewal(row.provider) ? <Button variant="outline" size="sm" className="h-8" title={t("accounts:localLogin.renewal.tooltip")} disabled={busy || checking || row.renewal.status === LOCAL_LOGIN_RENEWAL_STATUS.RUNNING} onClick={() => void mutate(async () => { await renewLocalLogin(row.provider); })}><RefreshCw className={`size-3.5 ${row.renewal.status === LOCAL_LOGIN_RENEWAL_STATUS.RUNNING ? "animate-spin" : ""}`} />{t("accounts:localLogin.renewal.action")}</Button> : null}
+                  {(antigravityCredentialsMissing || status === LOCAL_LOGIN_STATUS.LOGIN_DETECTED) && !row.binding?.enabled && onAddAntigravity ? <Button variant="outline" size="sm" className="h-8" disabled={busy || checking} onClick={() => {
                     setOpen(false);
                     onAddAntigravity();
                   }}>{t("accounts:localLogin.addAntigravity")}<ArrowUpRight className="size-3.5" /></Button> : null}

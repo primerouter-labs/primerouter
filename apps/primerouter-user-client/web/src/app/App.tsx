@@ -30,6 +30,8 @@ import {
 } from "../shared/api/client";
 import { ClientApiError, clientErrorPresentation, type ClientErrorPresentation } from "../shared/api/errors";
 import { BizCodes } from "../i18n/generated/biz-codes";
+import { CLIENT_UPDATE_PHASE } from "../shared/constants/domain";
+import { UserClientWebErrorCode } from "../shared/constants/error-codes";
 import { desktopToolConfigAvailable } from "../shared/api/desktop-tool-config";
 import { AppShell, type ClientSection } from "../shared/ui/AppShell";
 import { PlatformRoutingSkeleton } from "../features/platform-routing/PlatformRoutingSkeleton";
@@ -51,6 +53,20 @@ import { EnterpriseWorkspacePanel } from "../features/enterprise/EnterpriseWorks
 import { EnterpriseOrgConfirmDialog } from "../features/enterprise/EnterpriseOrgConfirmDialog";
 
 const USER_SESSION_SNAPSHOT_KEY = "user_client_session_snapshot_v1";
+const ACTIVE_UPDATE_PHASES: readonly string[] = [
+  CLIENT_UPDATE_PHASE.CHECKING,
+  CLIENT_UPDATE_PHASE.DOWNLOADING,
+  CLIENT_UPDATE_PHASE.VERIFYING,
+  CLIENT_UPDATE_PHASE.READY_TO_INSTALL,
+  CLIENT_UPDATE_PHASE.INSTALLING,
+];
+const INSTALL_IN_PROGRESS_PHASES: readonly string[] = [
+  CLIENT_UPDATE_PHASE.DOWNLOADING,
+  CLIENT_UPDATE_PHASE.VERIFYING,
+  CLIENT_UPDATE_PHASE.READY_TO_INSTALL,
+  CLIENT_UPDATE_PHASE.INSTALLING,
+  CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION,
+];
 
 function readSessionSnapshot(): ClientSession | null {
   try {
@@ -196,7 +212,7 @@ export function App() {
             }) : null;
             const [sync] = await Promise.all([syncRequest, preview]);
             if (sync.syncing || sync.failed || sync.lastSuccessAt === null) {
-              syncError = browserFailure("USER_CLIENT_WEB_POLICY_SYNC_INCOMPLETE");
+              syncError = browserFailure(UserClientWebErrorCode.USER_CLIENT_WEB_POLICY_SYNC_INCOMPLETE);
             }
           } catch (cause) {
             if (generation !== catalogGeneration.current || endRejectedSession(cause)) return;
@@ -240,9 +256,9 @@ export function App() {
     }
   }, [session, routingSessionKey, enterpriseOrgId, teeTrustStatus, busy, enterpriseOrgConfirmed]);
 
-  const updatePollIntervalMs = updateStatus?.phase === "PENDING_CONFIRMATION"
+  const updatePollIntervalMs = updateStatus?.phase === CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION
     ? 2_000
-    : installingUpdate || ["CHECKING", "DOWNLOADING", "VERIFYING", "READY_TO_INSTALL", "INSTALLING"].includes(updateStatus?.phase ?? "")
+    : installingUpdate || ACTIVE_UPDATE_PHASES.includes(updateStatus?.phase ?? "")
       ? 500
       : 30_000;
 
@@ -430,7 +446,7 @@ export function App() {
 
   async function checkUpdate() {
     if (updateInstallInFlight.current ||
-      ["CHECKING", "DOWNLOADING", "VERIFYING", "READY_TO_INSTALL", "INSTALLING"].includes(updateStatus?.phase ?? "")) return;
+      ACTIVE_UPDATE_PHASES.includes(updateStatus?.phase ?? "")) return;
     await run(async () => {
       setUpdateStatus(await checkClientUpdate());
     });
@@ -444,15 +460,15 @@ export function App() {
 
   async function installUpdate() {
     if (busy || updateInstallInFlight.current ||
-      ["DOWNLOADING", "VERIFYING", "READY_TO_INSTALL", "INSTALLING", "PENDING_CONFIRMATION"].includes(updateStatus?.phase ?? "")) return;
+      INSTALL_IN_PROGRESS_PHASES.includes(updateStatus?.phase ?? "")) return;
     updateInstallInFlight.current = true;
     setInstallingUpdate(true);
     try {
       await run(async () => {
         const snapshot = await installClientUpdate();
         setUpdateStatus(snapshot);
-        setNotice(snapshot.phase === "FAILED" || snapshot.phase === "PENDING_CONFIRMATION" ? null
-          : t(snapshot.phase === "COMPLETED" ? "notices.updateCompleted" : "notices.updateInstalling"));
+        setNotice(snapshot.phase === CLIENT_UPDATE_PHASE.FAILED || snapshot.phase === CLIENT_UPDATE_PHASE.PENDING_CONFIRMATION ? null
+          : t(snapshot.phase === CLIENT_UPDATE_PHASE.COMPLETED ? "notices.updateCompleted" : "notices.updateInstalling"));
       });
     } finally {
       setInstallingUpdate(false);

@@ -88,7 +88,7 @@ pub struct RelayRouteScope {
     pub models: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum RelayRouteScopeType {
     Platform,
@@ -97,6 +97,31 @@ pub enum RelayRouteScopeType {
     Plan,
     PrivateSpace,
     OrgByokPool,
+}
+
+impl RelayRouteScopeType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Platform => "PLATFORM",
+            Self::LlmProvider => "LLM_PROVIDER",
+            Self::Channel => "CHANNEL",
+            Self::Plan => "PLAN",
+            Self::PrivateSpace => "PRIVATE_SPACE",
+            Self::OrgByokPool => "ORG_BYOK_POOL",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "PLATFORM" => Some(Self::Platform),
+            "LLM_PROVIDER" => Some(Self::LlmProvider),
+            "CHANNEL" => Some(Self::Channel),
+            "PLAN" => Some(Self::Plan),
+            "PRIVATE_SPACE" => Some(Self::PrivateSpace),
+            "ORG_BYOK_POOL" => Some(Self::OrgByokPool),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]

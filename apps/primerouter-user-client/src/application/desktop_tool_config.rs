@@ -173,11 +173,12 @@ pub(crate) fn agent_models(
         let Some(entries) = variant_efforts.get(&model.id) else {
             continue;
         };
-        let has_none_variant = entries.iter().any(|(effort, _)| effort == "none");
+        let none_effort = primerouter_core::CanonicalReasoningEffort::None.as_str();
+        let has_none_variant = entries.iter().any(|(effort, _)| effort == none_effort);
         let mut efforts: Vec<String> = entries
             .iter()
             .map(|(effort, _)| effort.clone())
-            .filter(|effort| effort != "none")
+            .filter(|effort| effort != none_effort)
             .collect();
         efforts.sort_by_key(|effort| {
             (
@@ -189,7 +190,7 @@ pub(crate) fn agent_models(
         let has_default = entries.iter().any(|(_, is_default)| *is_default);
         let default_effort = entries
             .iter()
-            .find(|(effort, is_default)| *is_default && effort != "none")
+            .find(|(effort, is_default)| *is_default && effort != none_effort)
             .map(|(effort, _)| effort.clone())
             .or_else(|| efforts.first().cloned());
         let supports_reasoning = !efforts.is_empty();
@@ -235,7 +236,7 @@ fn configured_efforts(
         .filter(|value| value.supports_reasoning != Some(false))
         .flat_map(|value| &value.supported_efforts)
         .map(|effort| effort.to_ascii_lowercase())
-        .filter(|effort| effort != "none")
+        .filter(|effort| effort != primerouter_core::CanonicalReasoningEffort::None.as_str())
         .collect();
     efforts.sort();
     efforts.dedup();

@@ -1,4 +1,5 @@
 import { ClientApiError } from "./errors";
+import { UserClientWebErrorCode } from "../constants/error-codes";
 import { webErrorStatus, type ErrorParameters, type FailureRecord, type RemoteErrorIdentity } from "../../i18n/generated/resolve-error";
 
 type ApiSuccessResponse<T> = {
@@ -19,7 +20,7 @@ export async function requestJson<T>(path: string, init: RequestInit = {}): Prom
     ...init,
     credentials: "include",
     headers: { "content-type": "application/json", ...init.headers },
-  }).catch(cause => { throw localWebError("USER_CLIENT_WEB_API_REQUEST_FAILED", 503, path, "transport", cause); });
+  }).catch(cause => { throw localWebError(UserClientWebErrorCode.USER_CLIENT_WEB_API_REQUEST_FAILED, 503, path, "transport", cause); });
   const value = await readApiResponse<T>(response);
   if (!value.success) throw new ClientApiError(value.failure, response.status, value.remoteError, path);
   return value.data;
@@ -128,7 +129,7 @@ function coerceFailureRecord(
   };
 }
 
-function localWebError(errorCode: string, httpCode: number, requestPath: string, phase: string, cause?: unknown) {
+function localWebError(errorCode: UserClientWebErrorCode, httpCode: number, requestPath: string, phase: string, cause?: unknown) {
   const status = webErrorStatus(errorCode);
   return new ClientApiError({
     identity: { bizCode: status.bizCode, errorCode: status.errorCode, httpCode, message: status.message },

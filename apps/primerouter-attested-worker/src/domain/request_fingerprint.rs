@@ -327,8 +327,13 @@ impl RequestFingerprintContext {
         let valid = dto.schema_version == 1
             && (dto.execution.is_some() && !dto.provider.trim().is_empty()
                 || matches!(
-                    dto.provider.trim(),
-                    "anthropic" | "openai" | "google" | "antigravity"
+                    primerouter_compat_contract::ProviderId::parse(&dto.provider),
+                    Some(
+                        primerouter_compat_contract::ProviderId::Anthropic
+                            | primerouter_compat_contract::ProviderId::OpenAi
+                            | primerouter_compat_contract::ProviderId::Google
+                            | primerouter_compat_contract::ProviderId::Antigravity
+                    )
                 ) && !dto.values.is_empty());
         if !valid {
             return None;
@@ -371,7 +376,13 @@ impl RequestFingerprintContext {
                     .and_then(ClientSurface::parse)
             })
             .unwrap_or_else(|| {
-                if matches!(dto.provider.trim(), "antigravity" | "google") {
+                if matches!(
+                    primerouter_compat_contract::ProviderId::parse(&dto.provider),
+                    Some(
+                        primerouter_compat_contract::ProviderId::Antigravity
+                            | primerouter_compat_contract::ProviderId::Google
+                    )
+                ) {
                     ClientSurface::Desktop
                 } else {
                     ClientSurface::Cli
@@ -462,7 +473,8 @@ impl RequestFingerprintContext {
     }
 
     pub(crate) fn is_codex(&self) -> bool {
-        self.provider.eq_ignore_ascii_case("openai")
+        primerouter_compat_contract::ProviderId::parse(&self.provider)
+            == Some(primerouter_compat_contract::ProviderId::OpenAi)
     }
 
     pub(crate) fn client_surface(&self) -> ClientSurface {
@@ -526,7 +538,9 @@ impl RequestFingerprintContext {
 }
 
 fn fingerprint_error(provider: &str, error: ErrorCause) -> AttestedWorkerError {
-    let status = if provider.eq_ignore_ascii_case("anthropic") {
+    let status = if primerouter_compat_contract::ProviderId::parse(provider)
+        == Some(primerouter_compat_contract::ProviderId::Anthropic)
+    {
         AttestedWorkerRuntimeStatus::ClaudeFingerprintContextInvalid
     } else {
         AttestedWorkerRuntimeStatus::CodexFingerprintContextInvalid

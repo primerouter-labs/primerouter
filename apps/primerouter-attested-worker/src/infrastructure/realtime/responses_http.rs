@@ -321,9 +321,17 @@ pub(super) fn open(
                     let mut observed_events = Vec::with_capacity(events.len());
                     for value in events {
                         let observed = if raw_observed_at_transport {
-                            crate::infrastructure::provider::error_identity::observe_frame(&pinned, "responses", &value.to_string())?
+                            crate::infrastructure::provider::error_identity::observe_frame(
+                                &pinned,
+                                crate::domain::error_classifier::ObservationProtocol::Responses,
+                                &value.to_string(),
+                            )?
                         } else {
-                            crate::infrastructure::provider::error_identity::observe_frame(&request, "responses", &value.to_string())?
+                            crate::infrastructure::provider::error_identity::observe_frame(
+                                &request,
+                                crate::domain::error_classifier::ObservationProtocol::Responses,
+                                &value.to_string(),
+                            )?
                         };
                         observed_events.push((value, observed));
                     }

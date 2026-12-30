@@ -682,10 +682,11 @@ fn monitor_request(
     credential: &StoredPartnerCredential,
     command: &RouteMonitorCommand,
 ) -> CompletionRequest {
-    let is_anthropic = credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("anthropic")
-        || credential.llm_provider_code.eq_ignore_ascii_case("claude");
+    let is_anthropic = crate::infrastructure::provider::endpoints::provider_id_for_code(
+        &credential.llm_provider_code,
+    )
+    .ok()
+        == Some(primerouter_compat_contract::ProviderId::Anthropic);
     let inbound_operation = if command.api_mode == AccountConnectionTestMode::Messages
         || (is_anthropic
             && credential.auth_mode != primerouter_trust::PartnerCredentialAuthMode::ApiKey)

@@ -1,6 +1,6 @@
 use primerouter_core::account::ClientProduct;
 use primerouter_core::client_content::{
-    ClientContentDocument, ClientContentEnvelope, ClientNotice,
+    ClientContentDocument, ClientContentEnvelope, ClientNotice, ClientNoticeContentFormat, Locale,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -139,10 +139,7 @@ impl ClientContentRuntime {
         if self.snapshot().announcements.is_empty() {
             return vec![];
         }
-        let locale = match locale {
-            "zh" | "ru" => locale,
-            _ => "en",
-        };
+        let locale = Locale::parse(locale).unwrap_or(Locale::En).as_str();
         let key = serde_json::to_string(&(
             "notices",
             &self.relay,
@@ -190,7 +187,9 @@ impl ClientContentRuntime {
                         {
                             if next.len() <= 12
                                 && next.iter().all(|n| {
-                                    n.content_format == "PLAIN_TEXT" && n.content.len() <= 32768
+                                    n.parsed_content_format()
+                                        == Some(ClientNoticeContentFormat::PlainText)
+                                        && n.content.len() <= 32768
                                 })
                             {
                                 let cache = NoticeCache {

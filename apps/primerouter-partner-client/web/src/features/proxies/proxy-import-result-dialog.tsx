@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleAlert, CopyCheck, FileWarning, RefreshCw, X } from "lucide-react";
 import type { PartnerProxyBatchImportResult, PartnerProxyBatchImportStatus } from "../../api";
+import { PROXY_IMPORT_ITEM_STATUS } from "../../constants/domain";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
@@ -13,11 +14,11 @@ type Props = {
 };
 
 const STATUS_ICONS = {
-  added: CheckCircle2,
-  updated: RefreshCw,
-  duplicate: CopyCheck,
-  invalid: FileWarning,
-  failed: CircleAlert,
+  [PROXY_IMPORT_ITEM_STATUS.ADDED]: CheckCircle2,
+  [PROXY_IMPORT_ITEM_STATUS.UPDATED]: RefreshCw,
+  [PROXY_IMPORT_ITEM_STATUS.DUPLICATE]: CopyCheck,
+  [PROXY_IMPORT_ITEM_STATUS.INVALID]: FileWarning,
+  [PROXY_IMPORT_ITEM_STATUS.FAILED]: CircleAlert,
 } satisfies Record<PartnerProxyBatchImportStatus, typeof CheckCircle2>;
 
 export function ProxyImportResultDialog({ result, t, onClose }: Props) {
@@ -43,7 +44,13 @@ export function ProxyImportResultDialog({ result, t, onClose }: Props) {
           <TableHeader><TableRow><TableHead>{t("proxies:importLine")}</TableHead><TableHead>{t("proxies:importProxy")}</TableHead><TableHead>{t("proxies:importStatusLabel")}</TableHead><TableHead>{t("proxies:importReason")}</TableHead></TableRow></TableHeader>
           <TableBody>{result.items.map((item) => {
             const Icon = STATUS_ICONS[item.status];
-            const tone = item.status === "added" ? "success" : item.status === "updated" ? "neutral" : item.status === "duplicate" ? "warning" : "danger";
+            const tone = item.status === PROXY_IMPORT_ITEM_STATUS.ADDED
+              ? "success"
+              : item.status === PROXY_IMPORT_ITEM_STATUS.UPDATED
+                ? "neutral"
+                : item.status === PROXY_IMPORT_ITEM_STATUS.DUPLICATE
+                  ? "warning"
+                  : "danger";
             return <TableRow key={`${item.line}-${item.display}`}>
               <TableCell className="text-muted-foreground">{item.line}</TableCell>
               <TableCell className="max-w-72 break-all font-mono text-xs">{item.display}</TableCell>

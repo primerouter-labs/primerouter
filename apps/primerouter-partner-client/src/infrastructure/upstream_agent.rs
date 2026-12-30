@@ -118,7 +118,8 @@ impl PartnerUpstreamAgentRuntime for TonicPartnerUpstreamAgentRuntime {
                         }
                         pipe_observation::control("disconnected", &format!("{error:?}"));
                         set_last_error(&last_error, Some(format_control_stream_error(&error)));
-                        disabled = error.error_code() == "PARTNER_CLIENT_INSTANCE_DISABLED";
+                        disabled = error.error_code()
+                            == crate::domain::upstream_agent::remote_error_codes::PARTNER_CLIENT_INSTANCE_DISABLED;
                         if !disabled && is_terminal_agent_error(&error) {
                             update_instance_access(
                                 &access,

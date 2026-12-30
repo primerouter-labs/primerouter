@@ -20,8 +20,12 @@ import { UsageCopyValue as CopyValue, UsageField as Field, UsageProof as JsonSec
 import type { UsageDetailTab } from "./UsageTable";
 import type { UsageDetail, UsageRecord } from "../../shared/api/types";
 import {
+  BILLING_TRANSACTION_STATUS,
   MODERATION_FEE_STATUS,
+  REASONING_EFFORT_ADJUSTMENT,
   RELAY_REQUEST_STATUS,
+  REQUEST_MODERATION_STATUS,
+  SERVICE_TIER,
   USAGE_RECORD_SOURCE,
   USAGE_ROUTE_SOURCE_TYPE,
 } from "../../shared/constants/domain";
@@ -98,7 +102,7 @@ export function UsageDetailDialog({
   }, [request.requestId]);
   useEffect(() => {
     const record = detail?.request ?? request;
-    if (!active || (!detail?.platformDetailPending && !LIVE_STATUSES.has(record.status) && record.moderation?.status !== "PENDING" && ![MODERATION_FEE_STATUS.PENDING, MODERATION_FEE_STATUS.AWAITING_REQUEST_OUTCOME].includes(record.moderation?.feeStatus as typeof MODERATION_FEE_STATUS.PENDING | typeof MODERATION_FEE_STATUS.AWAITING_REQUEST_OUTCOME))) return;
+    if (!active || (!detail?.platformDetailPending && !LIVE_STATUSES.has(record.status) && record.moderation?.status !== REQUEST_MODERATION_STATUS.PENDING && ![MODERATION_FEE_STATUS.PENDING, MODERATION_FEE_STATUS.AWAITING_REQUEST_OUTCOME].includes(record.moderation?.feeStatus as typeof MODERATION_FEE_STATUS.PENDING | typeof MODERATION_FEE_STATUS.AWAITING_REQUEST_OUTCOME))) return;
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [detail?.platformDetailPending, detail?.request.status, detail?.request.moderation?.feeStatus, detail?.request.moderation?.status, request.moderation?.status, request.status, request.requestId, active]);
@@ -151,7 +155,7 @@ export function UsageDetailDialog({
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             {record.recordSource === USAGE_RECORD_SOURCE.LOCAL ? <Badge variant="outline">{t("localRecord")}</Badge> : null}
             {record.platformStatus ? <Badge variant="secondary">{t("platformStatus")}: {t(`status.${record.platformStatus}`, { defaultValue: record.platformStatus })}</Badge> : null}
-            {record.transactionStatus ? <Badge variant={record.transactionStatus === "SUCCEEDED" ? "success" : "secondary"}>{t("modelSettlementStatus")}: {t(`billingStatuses.${record.transactionStatus}`, { defaultValue: record.transactionStatus })}</Badge> : null}
+            {record.transactionStatus ? <Badge variant={record.transactionStatus === BILLING_TRANSACTION_STATUS.SUCCEEDED ? "success" : "secondary"}>{t("modelSettlementStatus")}: {t(`billingStatuses.${record.transactionStatus}`, { defaultValue: record.transactionStatus })}</Badge> : null}
             <Badge variant="outline">{agentLabel(record.clientRequestSource, t("unknownAgent"), record.clientRequestSourceVersion)}</Badge>
             {!managed && <><Badge variant="outline">{record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE ? record.routeSource.privateSpaceName ?? t("private") : record.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.PUBLIC_MARKET ? t("public") : t("routePending")}</Badge></>}
             {effectiveTier && (
@@ -277,7 +281,12 @@ export function UsageDetailDialog({
                       })}
                     </div>
                   ) : null}
-                  {record.reasoningEffortAdjustment && ["UNSUPPORTED_BY_MODEL", "CROSS_PROTOCOL_MAPPING", "NATIVE_PROTOCOL_MAPPING", "MODEL_HAS_NO_EFFORT"].includes(record.reasoningEffortAdjustment) ? (
+                  {record.reasoningEffortAdjustment && ([
+                    REASONING_EFFORT_ADJUSTMENT.UNSUPPORTED_BY_MODEL,
+                    REASONING_EFFORT_ADJUSTMENT.CROSS_PROTOCOL_MAPPING,
+                    REASONING_EFFORT_ADJUSTMENT.NATIVE_PROTOCOL_MAPPING,
+                    REASONING_EFFORT_ADJUSTMENT.MODEL_HAS_NO_EFFORT,
+                  ] as readonly string[]).includes(record.reasoningEffortAdjustment) ? (
                     <div className="mt-1 text-xs text-muted-foreground">{t(`reasoningAdjustments.${record.reasoningEffortAdjustment}`)}</div>
                   ) : null}
                 </Field>
@@ -286,8 +295,8 @@ export function UsageDetailDialog({
                   {(() => {
                     const isCodexEchoMismatch = Boolean(
                       billedTier &&
-                      (billedTier === "fast" || billedTier === "ultrafast") &&
-                      (!upstreamEchoTier || ["default", "auto", "standard"].includes(upstreamEchoTier.toLowerCase())),
+                      (billedTier === SERVICE_TIER.FAST || billedTier === SERVICE_TIER.ULTRAFAST) &&
+                      (!upstreamEchoTier || ([SERVICE_TIER.DEFAULT, SERVICE_TIER.AUTO, SERVICE_TIER.STANDARD] as readonly string[]).includes(upstreamEchoTier.toLowerCase())),
                     );
                     const showRouteSummary = Boolean(
                       (record.requestedServiceTier?.trim() || record.routedServiceTier?.trim()) &&
@@ -365,7 +374,7 @@ export function UsageDetailDialog({
                   <Field label={t("modelCharge")}>{usageMoney(record.amount, locale)}</Field>
                   <Field label={t("moderationCharged")}>{usageMoney(record.moderation?.chargedAmount, locale)}</Field>
                   <Field label={t("billingStatus")}>
-                    <Badge variant={record.transactionStatus === "SUCCEEDED" ? "success" : record.transactionStatus === "FAILED" ? "destructive" : "secondary"}>
+                    <Badge variant={record.transactionStatus === BILLING_TRANSACTION_STATUS.SUCCEEDED ? "success" : record.transactionStatus === BILLING_TRANSACTION_STATUS.FAILED ? "destructive" : "secondary"}>
                       {freeUsage(record) ? t("pricing.free") : record.transactionStatus ? t(`billingStatuses.${record.transactionStatus}`, { defaultValue: record.transactionStatus }) : "-"}
                     </Badge>
                   </Field>

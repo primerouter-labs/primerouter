@@ -78,8 +78,12 @@ pub(crate) fn resolve_effective_service_tier(
     let request = body.map(|v| v.get("response").filter(|r| r.is_object()).unwrap_or(v));
     let field = |name: &str| request?.get(name)?.as_str();
     let preferences = config.speed_modes();
-    match config.model_authors.get(model).map(String::as_str) {
-        Some("anthropic") => match preferences
+    match config
+        .model_authors
+        .get(model)
+        .and_then(|author| primerouter_core::protocol::ProviderId::parse(author))
+    {
+        Some(primerouter_core::protocol::ProviderId::Anthropic) => match preferences
             .anthropic
             .as_deref()
             .or_else(|| field("speed"))
@@ -90,7 +94,7 @@ pub(crate) fn resolve_effective_service_tier(
             }
             _ => None,
         },
-        Some("openai") => normalize_service_tier(
+        Some(primerouter_core::protocol::ProviderId::OpenAi) => normalize_service_tier(
             preferences
                 .openai
                 .as_deref()

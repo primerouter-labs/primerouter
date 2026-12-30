@@ -122,6 +122,46 @@ impl AccountRecovery {
     }
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum AccountCommandAttemptOutcome {
+    Running,
+    Succeeded,
+    LeaseExpired,
+    Waiting,
+    Terminal,
+    Superseded,
+    Cancelled,
+}
+
+impl AccountCommandAttemptOutcome {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "RUNNING" => Some(Self::Running),
+            "SUCCEEDED" => Some(Self::Succeeded),
+            "LEASE_EXPIRED" => Some(Self::LeaseExpired),
+            "WAITING" => Some(Self::Waiting),
+            "TERMINAL" => Some(Self::Terminal),
+            "SUPERSEDED" => Some(Self::Superseded),
+            "CANCELLED" => Some(Self::Cancelled),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn is_failure(self) -> bool {
+        matches!(self, Self::Waiting | Self::Terminal | Self::LeaseExpired)
+    }
+
+    pub(crate) const fn into_operation_outcome(self) -> primerouter_operations::Outcome {
+        match self {
+            Self::Running => primerouter_operations::Outcome::Running,
+            Self::Succeeded => primerouter_operations::Outcome::Succeeded,
+            Self::LeaseExpired => primerouter_operations::Outcome::Interrupted,
+            Self::Waiting | Self::Terminal => primerouter_operations::Outcome::Failed,
+            Self::Superseded | Self::Cancelled => primerouter_operations::Outcome::Superseded,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub(crate) struct AccountConfigurationFields {
     pub routing: bool,

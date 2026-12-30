@@ -15,6 +15,7 @@ import {
   DialogTitle
 } from "../../components/ui/dialog";
 import { Label } from "../../components/ui/label";
+import { PRIVATE_SPACE_STATUS } from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
 
 type AccountPrivateSpacesDialogProps = {
@@ -62,7 +63,7 @@ function AccountPrivateSpacesDialogContent({
   const routingHeld = useRoutingHold(remote);
   const [selectedIds, setSelectedIds] = useState(() => new Set(remote.privateSpaceIds));
   const displayedPrivateSpaces = privateSpaces.filter(
-    (space) => space.status === "ACTIVE" || selectedIds.has(space.id)
+    (space) => space.status === PRIVATE_SPACE_STATUS.ACTIVE || selectedIds.has(space.id)
   );
 
   function toggle(privateSpaceId: string, checked: boolean) {
@@ -105,7 +106,7 @@ function AccountPrivateSpacesDialogContent({
             <div className="divide-y overflow-hidden rounded-md border border-border/70">
               {displayedPrivateSpaces.map((space) => {
                 const checkboxId = `private-space-${space.id}`;
-                const active = space.status === "ACTIVE";
+                const active = space.status === PRIVATE_SPACE_STATUS.ACTIVE;
                 return (
                   <div key={space.id} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/30">
                     <Checkbox

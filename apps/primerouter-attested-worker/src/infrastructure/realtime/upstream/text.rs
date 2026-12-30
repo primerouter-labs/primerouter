@@ -143,13 +143,13 @@ pub(super) async fn handle(
         {
             let compat_retry = retry_openai_responses_realtime_client_message_after_error_event(
                 context,
-                &error_event.reason,
+                error_event.reason,
                 progress.last_client_message_sent.as_ref(),
                 &progress.last_responses_turn_state,
             )?;
             if compat_retry.is_some() {
                 compat_retry
-            } else if error_event.reason == "ws_connection_limit_reached" {
+            } else if error_event.reason == RealtimeRecoveryReason::WsConnectionLimitReached {
                 recover_openai_responses_realtime_message_for_reconnect(
                     context,
                     progress.last_client_message_sent.as_ref(),
@@ -161,7 +161,8 @@ pub(super) async fn handle(
         } else {
             None
         };
-        if (error_event.reason != "ws_connection_limit_reached" || retry_text.is_none())
+        if (error_event.reason != RealtimeRecoveryReason::WsConnectionLimitReached
+            || retry_text.is_none())
             && let Some(signal) = realtime_upstream_status_signal(error_event)
         {
             report_realtime_upstream_status_signal(context, &start_frame.request_id, &signal).await;
@@ -474,7 +475,7 @@ pub(super) async fn handle(
                 let retry_text = if super::super::preparation::send_transport_failure(&error) {
                     openai_responses_realtime_transport_retry_message(
                         context,
-                        "write_upstream",
+                        RealtimeIoStage::WriteUpstream,
                         progress.current_turn_semantic_output_sent,
                         progress.current_turn_transport_retry_tried,
                         Some(&queued_transport_retry_message),

@@ -4,28 +4,35 @@ import {
   type LlmProviderChannelView,
   type LocalLoginProvider
 } from "../api";
+import {
+  CHANNEL_TYPE_CODE,
+  LOCAL_LOGIN_PROVIDER,
+  PROVIDER_CODE,
+  SUBSCRIPTION_CHANNEL_CODE,
+} from "../constants/domain";
+import { ApiErrorCode } from "../constants/error-codes";
 import { BizCodes } from "../i18n/generated/biz-codes";
 
 const PROVIDER_PRESET_DOMAINS: Record<string, readonly string[]> = {
-  anthropic: ["anthropic.com", "claude.ai", "claude.com"],
+  [PROVIDER_CODE.ANTHROPIC]: ["anthropic.com", "claude.ai", "claude.com"],
   claude: ["anthropic.com", "claude.ai", "claude.com"],
-  openai: ["openai.com", "chatgpt.com"],
+  [PROVIDER_CODE.OPENAI]: ["openai.com", "chatgpt.com"],
   chatgpt: ["openai.com", "chatgpt.com"],
-  google: ["googleapis.com", "google.com"],
-  antigravity: ["googleapis.com", "google.com"],
-  deepseek: ["deepseek.com"],
-  kiro: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
-  kiro_cpa: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"]
+  [PROVIDER_CODE.GOOGLE]: ["googleapis.com", "google.com"],
+  [PROVIDER_CODE.ANTIGRAVITY]: ["googleapis.com", "google.com"],
+  [PROVIDER_CODE.DEEPSEEK]: ["deepseek.com"],
+  [PROVIDER_CODE.KIRO]: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
+  [SUBSCRIPTION_CHANNEL_CODE.KIRO_CPA]: ["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"]
 };
 
 const OFFICIAL_API_KEY_EXACT_HOSTS: Record<string, readonly string[]> = {
-  anthropic: ["api.anthropic.com"],
+  [PROVIDER_CODE.ANTHROPIC]: ["api.anthropic.com"],
   claude: ["api.anthropic.com"],
-  openai: ["api.openai.com"],
+  [PROVIDER_CODE.OPENAI]: ["api.openai.com"],
   chatgpt: ["api.openai.com"],
-  google: ["generativelanguage.googleapis.com", "aiplatform.googleapis.com"],
-  antigravity: ["generativelanguage.googleapis.com", "aiplatform.googleapis.com"],
-  deepseek: ["api.deepseek.com"]
+  [PROVIDER_CODE.GOOGLE]: ["generativelanguage.googleapis.com", "aiplatform.googleapis.com"],
+  [PROVIDER_CODE.ANTIGRAVITY]: ["generativelanguage.googleapis.com", "aiplatform.googleapis.com"],
+  [PROVIDER_CODE.DEEPSEEK]: ["api.deepseek.com"]
 };
 
 const DOMAIN_TOKEN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -110,7 +117,7 @@ export function localLoginChannelForProvider(
   );
   const channel = entry?.channels.find(
     (item) => item.channelCode.trim().toLowerCase() === target.channelCode
-  ) ?? entry?.channels.find((item) => item.channelTypeCode === "SUBSCRIPTION") ?? null;
+  ) ?? entry?.channels.find((item) => item.channelTypeCode === CHANNEL_TYPE_CODE.SUBSCRIPTION) ?? null;
   return { ...target, channel };
 }
 
@@ -129,15 +136,15 @@ function localLoginProviderTarget(provider: LocalLoginProvider): {
   channelCode: string;
 } {
   switch (provider) {
-    case "codex":
-      return { providerCode: "openai", channelCode: "codex" };
-    case "claude":
-    case "claudeDesktop":
-      return { providerCode: "anthropic", channelCode: "claude_oauth" };
-    case "antigravity":
-      return { providerCode: "antigravity", channelCode: "antigravity_oauth" };
-    case "kiro":
-      return { providerCode: "kiro", channelCode: "kiro_cpa" };
+    case LOCAL_LOGIN_PROVIDER.CODEX:
+      return { providerCode: PROVIDER_CODE.OPENAI, channelCode: SUBSCRIPTION_CHANNEL_CODE.CODEX };
+    case LOCAL_LOGIN_PROVIDER.CLAUDE:
+    case LOCAL_LOGIN_PROVIDER.CLAUDE_DESKTOP:
+      return { providerCode: PROVIDER_CODE.ANTHROPIC, channelCode: SUBSCRIPTION_CHANNEL_CODE.CLAUDE_OAUTH };
+    case LOCAL_LOGIN_PROVIDER.ANTIGRAVITY:
+      return { providerCode: PROVIDER_CODE.ANTIGRAVITY, channelCode: SUBSCRIPTION_CHANNEL_CODE.ANTIGRAVITY_OAUTH };
+    case LOCAL_LOGIN_PROVIDER.KIRO:
+      return { providerCode: PROVIDER_CODE.KIRO, channelCode: SUBSCRIPTION_CHANNEL_CODE.KIRO_CPA };
   }
 }
 
@@ -161,7 +168,7 @@ export function hasNonPresetDomains(providerCode: string, domains: readonly stri
 export function isOutboundDomainPolicyError(error: unknown): boolean {
   return (
     error instanceof PartnerWebApiError &&
-    (error.errorCode === "PARTNER_CLIENT_TEE_TRUST_POLICY_DENIED" ||
+    (error.errorCode === ApiErrorCode.PARTNER_CLIENT_TEE_TRUST_POLICY_DENIED ||
       error.bizCode === BizCodes.PARTNER_CLIENT_TEE_TRUST_POLICY_DENIED)
   );
 }

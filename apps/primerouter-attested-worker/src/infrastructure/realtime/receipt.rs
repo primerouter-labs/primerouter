@@ -32,22 +32,19 @@ pub(super) fn realtime_usage_receipt_json(
         // only created/delta. Consume once at the currently delivered terminal.
         let delivered = serde_json::from_str::<serde_json::Value>(upstream_text).ok();
         let delivered_terminal = delivered.as_ref().is_some_and(|event| {
-            matches!(
-                event.get("type").and_then(serde_json::Value::as_str),
-                Some(
-                    "response.completed"
-                        | "response.done"
-                        | "response.failed"
-                        | "response.incomplete"
-                        | "response.cancelled"
-                        | "response.canceled"
-                        | "error"
+            event
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .and_then(primerouter_core::responses_websocket::ResponsesServerEventKind::parse)
+                .is_some_and(
+                    primerouter_core::responses_websocket::ResponsesServerEventKind::is_terminal_or_error,
                 )
-            ) || (event.get("type").is_none()
-                && matches!(
-                    event.get("status").and_then(serde_json::Value::as_str),
-                    Some("completed" | "failed" | "incomplete" | "cancelled" | "canceled")
-                ))
+                || (event.get("type").is_none()
+                    && event
+                        .get("status")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(primerouter_trust::UsageReceiptOutcomeStatus::from_wire_name)
+                        .is_some())
         });
         if !delivered_terminal {
             return Ok(None);
@@ -166,13 +163,13 @@ pub(super) fn observe_realtime_usage(
     {
         return crate::infrastructure::provider::error_identity::observe_frame(
             &request.pinned_configuration()?,
-            "responses",
+            crate::domain::error_classifier::ObservationProtocol::Responses,
             text,
         );
     }
     let observed = crate::infrastructure::provider::error_identity::observe_frame(
         &request,
-        "responses",
+        crate::domain::error_classifier::ObservationProtocol::Responses,
         text,
     )?;
     super::preparation::observe(context, &request, text)?;
@@ -411,29 +408,30 @@ fn realtime_transport(
     let http = context
         .http_fallback
         .load(std::sync::atomic::Ordering::Acquire);
-    UsageReceiptTransport {
-        family: "codex_responses".into(),
-        policy_mode: "auto_session_route".into(),
-        attempted: if http { "http" } else { "websocket" }.into(),
-        final_transport: if http { "http" } else { "websocket" }.into(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: Some(
-            if http {
-                "skipped"
-            } else if succeeded {
-                "success"
-            } else {
-                "failure"
-            }
-            .into(),
-        ),
-        websocket_failure_reason: if http {
+    let kind = if http {
+        primerouter_trust::ReceiptTransportKind::Http
+    } else {
+        primerouter_trust::ReceiptTransportKind::Websocket
+    };
+    let outcome = if http {
+        primerouter_trust::ReceiptWebSocketOutcome::Skipped
+    } else if succeeded {
+        primerouter_trust::ReceiptWebSocketOutcome::Success
+    } else {
+        primerouter_trust::ReceiptWebSocketOutcome::Failure
+    };
+    UsageReceiptTransport::new(
+        primerouter_trust::ReceiptTransportFamily::CodexResponses,
+        primerouter_trust::ReceiptTransportPolicyMode::AutoSessionRoute,
+        kind,
+        Some(kind),
+        Some(outcome),
+        if http {
             Some("route_health_http".into())
         } else {
             error
         },
-    }
+    )
 }
 
 pub(super) async fn send_inflight_transport_receipt(

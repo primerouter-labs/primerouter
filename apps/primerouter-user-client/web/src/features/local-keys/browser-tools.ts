@@ -9,6 +9,12 @@ import type {
   ProviderCatalog,
   ToolConfigPreview,
 } from "../../shared/api/desktop-tool-config";
+import {
+  DESKTOP_TOOL,
+  DESKTOP_TOOL_ACTION_KIND,
+  DESKTOP_TOOL_DOCUMENT,
+  DESKTOP_TOOL_OPERATION,
+} from "../../shared/constants/domain";
 import { agentModels, catalogFilename, codexCatalog, KeyChanged, render } from "./browser-config";
 import { applyFiles, FileChanged, type FileChange, type Locations, readAt, restoreChanges } from "./browser-files";
 
@@ -24,9 +30,9 @@ async function snapshot(roots: Locations, tool: DesktopTool) {
     const text = await readAt(roots, path);
     if (text !== null) files[path] = text;
   }
-  if (tool === "CODEX") await Promise.all(["config.toml", catalogFilename].map(load));
-  if (tool === "CLAUDE") await Promise.all(["settings.json", "primerouter-claude-connections.json"].map(load));
-  if (tool === "CLAUDE_DESKTOP") {
+  if (tool === DESKTOP_TOOL.CODEX) await Promise.all(["config.toml", catalogFilename].map(load));
+  if (tool === DESKTOP_TOOL.CLAUDE) await Promise.all(["settings.json", "primerouter-claude-connections.json"].map(load));
+  if (tool === DESKTOP_TOOL.CLAUDE_DESKTOP) {
     const paths = ["claude_desktop_config.json", "configLibrary/_meta.json"];
     if (roots.app) paths.push("Claude/claude_desktop_config.json");
     await Promise.all(paths.map(load));
@@ -65,12 +71,12 @@ export function browserTools(
     tool: DesktopTool,
     expectedRevision: string,
     action: ProviderAction,
-    document: ConfigDocument = "PRIMARY",
+    document: ConfigDocument = DESKTOP_TOOL_DOCUMENT.PRIMARY,
     files?: Files,
   ) {
     const contents = files ?? (await snapshot(currentRoots, tool));
     const models =
-      (action.kind === "CONNECT" || action.kind === "WRITE_MODEL_CATALOG") && tool !== "CODEX"
+      (action.kind === DESKTOP_TOOL_ACTION_KIND.CONNECT || action.kind === DESKTOP_TOOL_ACTION_KIND.WRITE_MODEL_CATALOG) && tool !== DESKTOP_TOOL.CODEX
         ? await agentModels(keyId)
         : [];
     const request = { credential, tool, document, expectedRevision, action };
@@ -91,7 +97,7 @@ export function browserTools(
     const catalog = await render<Catalog>({ ...input(tool, credential, files), command: { kind: "catalog" } });
     const backup = currentRoots.grant.last;
     catalog.backupAt = backup?.at ?? null;
-    if (tool === "CLAUDE_DESKTOP" && !currentRoots.app) {
+    if (tool === DESKTOP_TOOL.CLAUDE_DESKTOP && !currentRoots.app) {
       // The library alone cannot tell us whether the app uses the selected profile.
       catalog.modeUnknown = true;
       for (const provider of catalog.providers) provider.active = false;
@@ -108,8 +114,8 @@ export function browserTools(
         credential,
         tool,
         catalog.revision,
-        { kind: "WRITE_MODEL_CATALOG", enabled: true },
-        "PRIMARY",
+        { kind: DESKTOP_TOOL_ACTION_KIND.WRITE_MODEL_CATALOG, enabled: true },
+        DESKTOP_TOOL_DOCUMENT.PRIMARY,
         files,
       );
       catalog.outdated = sync.changes.some((c) => c.before !== c.after);
@@ -122,12 +128,12 @@ export function browserTools(
     return planned.preview;
   }
 
-  async function previewToolRestore(_credential: string, tool: DesktopTool, _document: ConfigDocument = "PRIMARY") {
+  async function previewToolRestore(_credential: string, tool: DesktopTool, _document: ConfigDocument = DESKTOP_TOOL_DOCUMENT.PRIMARY) {
     const changes = await restoreChanges(currentRoots);
     const preview: ToolConfigPreview = {
       token: crypto.randomUUID(),
       tool,
-      operation: "RESTORE",
+      operation: DESKTOP_TOOL_OPERATION.RESTORE,
       path: changes[0].filename,
       hasChanges: true,
       changes: [],
@@ -141,7 +147,7 @@ export function browserTools(
     if (planned?.preview.token !== token) throw new FileChanged();
     const { preview, changes } = planned;
     planned = undefined;
-    const restore = preview.operation === "RESTORE";
+    const restore = preview.operation === DESKTOP_TOOL_OPERATION.RESTORE;
     const ok = await new Promise<boolean>((resolve) =>
       confirm({
         files: changes.filter((c) => c.before !== c.after).map((c) => c.filename),

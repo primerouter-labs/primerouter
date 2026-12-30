@@ -18,8 +18,12 @@ import {
 import {
   ACCOUNT_PURPOSE,
   CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_KIND,
+  CREDENTIAL_SETUP_METHOD,
+  CREDENTIAL_SOURCE_TYPE,
   KIRO_AUTH_METHOD,
   PARTNER_ACCOUNT_KEY_TYPE,
+  PROVIDER_CODE,
 } from "../../constants/domain";
 import type {
   AccountPurpose,
@@ -27,13 +31,14 @@ import type {
   ClaudeCredentialMethod,
   CodexCredentialMethod,
   CredentialPreviewState,
-  KiroCredentialMethod
+  KiroCredentialMethod,
+  KiroImportAuthMethod
 } from "./account-composer";
 
 export function useAccountComposer(t: Translate, providerChannels: LlmProviderChannelTreeView[]) {
   const [llmProviderCode, setLlmProviderCode] = useState<LlmProviderCode>("");
   const [channelId, setChannelId] = useState("");
-  const [sourceType, setSourceType] = useState<SourceType>("apiKey");
+  const [sourceType, setSourceType] = useState<SourceType>(CREDENTIAL_SOURCE_TYPE.API_KEY);
   const [label, setLabel] = useState("");
   const [manualSecret, setManualSecret] = useState("");
   const [jsonText, setJsonText] = useState("");
@@ -41,15 +46,15 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
   const [oauthAuth, setOauthAuth] = useState<LlmProviderOAuthAuthUrl | null>(null);
   const [oauthCode, setOauthCode] = useState("");
   const [antigravitySession, setAntigravitySession] = useState<AntigravityOAuthSessionView | null>(null);
-  const [claudeCredentialMethod, setClaudeCredentialMethod] = useState<ClaudeCredentialMethod>("oauth");
+  const [claudeCredentialMethod, setClaudeCredentialMethod] = useState<ClaudeCredentialMethod>(CREDENTIAL_SETUP_METHOD.OAUTH);
   const [claudeImportContent, setClaudeImportContent] = useState("");
-  const [antigravityCredentialMethod, setAntigravityCredentialMethod] = useState<AntigravityCredentialMethod>("oauth");
+  const [antigravityCredentialMethod, setAntigravityCredentialMethod] = useState<AntigravityCredentialMethod>(CREDENTIAL_SETUP_METHOD.OAUTH);
   const [antigravityImportContent, setAntigravityImportContent] = useState("");
-  const [codexCredentialMethod, setCodexCredentialMethod] = useState<CodexCredentialMethod>("oauth");
+  const [codexCredentialMethod, setCodexCredentialMethod] = useState<CodexCredentialMethod>(CREDENTIAL_SETUP_METHOD.OAUTH);
   const [codexImportContent, setCodexImportContent] = useState("");
-  const [kiroCredentialMethod, setKiroCredentialMethod] = useState<KiroCredentialMethod>("deviceAuth");
+  const [kiroCredentialMethod, setKiroCredentialMethod] = useState<KiroCredentialMethod>(CREDENTIAL_SETUP_METHOD.DEVICE_AUTH);
   const [kiroDeviceAuth, setKiroDeviceAuth] = useState<KiroDeviceAuthStartView | null>(null);
-  const [kiroAuthMethod, setKiroAuthMethod] = useState<"idc" | "social">(KIRO_AUTH_METHOD.IDC);
+  const [kiroAuthMethod, setKiroAuthMethod] = useState<KiroImportAuthMethod>(KIRO_AUTH_METHOD.IDC);
   const [kiroRegion, setKiroRegion] = useState("us-east-1");
   const [kiroStartUrl, setKiroStartUrl] = useState("https://view.awsapps.com/start");
   const [kiroClientId, setKiroClientId] = useState("");
@@ -86,13 +91,21 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
 
   useEffect(() => {
     const modes = selectedChannel?.credentialAuthModes ?? [];
-    if (sourceType === "codexAuth" && sourceTypeOptions.includes(sourceType)) {
-      if (codexCredentialMethod === "token" && !modes.includes(CREDENTIAL_AUTH_MODE.CODEX_PAT)) setCodexCredentialMethod("oauth");
-      if (codexCredentialMethod !== "token" && !modes.includes(CREDENTIAL_AUTH_MODE.CODEX)) setCodexCredentialMethod("token");
+    if (sourceType === CREDENTIAL_SOURCE_TYPE.CODEX_AUTH && sourceTypeOptions.includes(sourceType)) {
+      if (codexCredentialMethod === CREDENTIAL_SETUP_METHOD.TOKEN && !modes.includes(CREDENTIAL_AUTH_MODE.CODEX_PAT)) {
+        setCodexCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
+      }
+      if (codexCredentialMethod !== CREDENTIAL_SETUP_METHOD.TOKEN && !modes.includes(CREDENTIAL_AUTH_MODE.CODEX)) {
+        setCodexCredentialMethod(CREDENTIAL_SETUP_METHOD.TOKEN);
+      }
     }
-    if (sourceType === "claudeAuth" && sourceTypeOptions.includes(sourceType)) {
-      if (claudeCredentialMethod !== "setupToken" && !modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH)) setClaudeCredentialMethod("setupToken");
-      if (claudeCredentialMethod === "setupToken" && !modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN)) setClaudeCredentialMethod("oauth");
+    if (sourceType === CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH && sourceTypeOptions.includes(sourceType)) {
+      if (claudeCredentialMethod !== CREDENTIAL_SETUP_METHOD.SETUP_TOKEN && !modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH)) {
+        setClaudeCredentialMethod(CREDENTIAL_SETUP_METHOD.SETUP_TOKEN);
+      }
+      if (claudeCredentialMethod === CREDENTIAL_SETUP_METHOD.SETUP_TOKEN && !modes.includes(CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN)) {
+        setClaudeCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
+      }
     }
   }, [selectedChannel, sourceTypeOptions, sourceType, codexCredentialMethod, claudeCredentialMethod]);
 
@@ -166,12 +179,12 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
     setOauthAuth(null);
     setOauthCode("");
     setAntigravitySession(null);
-    setClaudeCredentialMethod("oauth");
+    setClaudeCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
     setClaudeImportContent("");
-    setAntigravityCredentialMethod("oauth");
+    setAntigravityCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
     setAntigravityImportContent("");
     setKiroDeviceAuth(null);
-    setKiroCredentialMethod("deviceAuth");
+    setKiroCredentialMethod(CREDENTIAL_SETUP_METHOD.DEVICE_AUTH);
     setKiroAuthMethod(KIRO_AUTH_METHOD.IDC);
     setKiroRegion("us-east-1");
     setKiroStartUrl("https://view.awsapps.com/start");
@@ -182,7 +195,7 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
     setJsonText("");
     setFileName("");
     setPublicRouteEnabled(false);
-    setCodexCredentialMethod("oauth");
+    setCodexCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
     setCodexImportContent("");
     resetAccountPurpose();
   }
@@ -195,19 +208,21 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
       "";
     const credentialKind =
       row.local?.credentialKind?.toLowerCase() ??
-      (row.remote?.partnerLlmAccountKeyType === PARTNER_ACCOUNT_KEY_TYPE.API_KEY_SHA256 ? "apikey" : "oauthtokens");
+      (row.remote?.partnerLlmAccountKeyType === PARTNER_ACCOUNT_KEY_TYPE.API_KEY_SHA256
+        ? CREDENTIAL_KIND.API_KEY.toLowerCase()
+        : CREDENTIAL_KIND.OAUTH_TOKENS.toLowerCase());
     const nextSourceType: SourceType =
-      credentialKind === "apikey" || authMode.includes("apikey")
-        ? "apiKey"
-        : authMode.includes("antigravity") || provider === "antigravity"
-          ? "antigravityAuth"
-          : authMode.includes("kiro") || provider === "kiro"
-            ? "kiroAuth"
+      credentialKind === CREDENTIAL_KIND.API_KEY.toLowerCase() || authMode.includes(CREDENTIAL_AUTH_MODE.API_KEY.toLowerCase())
+        ? CREDENTIAL_SOURCE_TYPE.API_KEY
+        : authMode.includes(PROVIDER_CODE.ANTIGRAVITY) || provider === PROVIDER_CODE.ANTIGRAVITY
+          ? CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH
+          : authMode.includes(PROVIDER_CODE.KIRO) || provider === PROVIDER_CODE.KIRO
+            ? CREDENTIAL_SOURCE_TYPE.KIRO_AUTH
             : authMode.includes("claude")
-              ? "claudeAuth"
-              : authMode === "codex" || authMode === "codexpat"
-                ? "codexAuth"
-                : "apiKey";
+              ? CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH
+              : authMode === CREDENTIAL_AUTH_MODE.CODEX.toLowerCase() || authMode === CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase()
+                ? CREDENTIAL_SOURCE_TYPE.CODEX_AUTH
+                : CREDENTIAL_SOURCE_TYPE.API_KEY;
     setLlmProviderCode(provider);
     setChannelId(row.channelId || providerChannels.find((entry) => entry.llmProviderCode === provider)?.channels
       .find((channel) => channel.channelCode === row.local?.channelCode)?.channelId || "");
@@ -220,13 +235,13 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
     setOauthCode("");
     setAntigravitySession(null);
     setKiroDeviceAuth(null);
-    setKiroCredentialMethod("deviceAuth");
+    setKiroCredentialMethod(CREDENTIAL_SETUP_METHOD.DEVICE_AUTH);
     setKiroImportContent("");
-    setClaudeCredentialMethod(authMode.includes("setup") ? "setupToken" : "oauth");
+    setClaudeCredentialMethod(authMode.includes("setup") ? CREDENTIAL_SETUP_METHOD.SETUP_TOKEN : CREDENTIAL_SETUP_METHOD.OAUTH);
     setClaudeImportContent("");
-    setAntigravityCredentialMethod("oauth");
+    setAntigravityCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
     setAntigravityImportContent("");
-    setCodexCredentialMethod(authMode.includes("pat") ? "token" : "oauth");
+    setCodexCredentialMethod(authMode.includes("pat") ? CREDENTIAL_SETUP_METHOD.TOKEN : CREDENTIAL_SETUP_METHOD.OAUTH);
     setCodexImportContent("");
     setPublicRouteEnabled(Boolean(row.remote?.publicRouteEnabled));
     const purpose = row.local?.accountPurpose === ACCOUNT_PURPOSE.MODERATION || row.remote?.accountPurpose === ACCOUNT_PURPOSE.MODERATION

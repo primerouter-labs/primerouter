@@ -447,7 +447,11 @@ impl PartnerCredentialRepository for PartnerCredentialStore {
                 .filter(|credential| credential.matches_fence(fence) && credential.is_routable())
                 .cloned()
         })();
-        observation.finish(if value.is_some() { "hit" } else { "miss" });
+        observation.finish(if value.is_some() {
+            crate::application::observation::ActivityOutcome::Hit
+        } else {
+            crate::application::observation::ActivityOutcome::Miss
+        });
         value
     }
 
@@ -471,7 +475,11 @@ impl PartnerCredentialRepository for PartnerCredentialStore {
                 .cloned();
             credential
         })();
-        observation.finish(if value.is_some() { "hit" } else { "miss" });
+        observation.finish(if value.is_some() {
+            crate::application::observation::ActivityOutcome::Hit
+        } else {
+            crate::application::observation::ActivityOutcome::Miss
+        });
         value
     }
 
@@ -534,7 +542,9 @@ impl PartnerCredentialRepository for PartnerCredentialStore {
                         .read()
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     if !state.moderation_runtime_snapshot_active {
-                        observation.finish("unavailable");
+                        observation.finish(
+                            crate::application::observation::ActivityOutcome::Unavailable,
+                        );
                         return None;
                     }
                     let mut binding_ids = preferred_binding_ids.to_vec();
@@ -594,11 +604,13 @@ impl PartnerCredentialRepository for PartnerCredentialStore {
                     (loaded, acquired)
                 };
                 if let Some(permit) = candidate.1 {
-                    observation.finish("acquired");
+                    observation.finish(crate::application::observation::ActivityOutcome::Acquired);
                     return Some(permit);
                 }
                 if !candidate.0 {
-                    observation.finish("unavailable");
+                    observation.finish(
+                        crate::application::observation::ActivityOutcome::Unavailable,
+                    );
                     return None;
                 }
                 notified.as_mut().await;

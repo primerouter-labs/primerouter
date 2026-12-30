@@ -274,6 +274,20 @@ fn validate_refresh_result(
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum CredentialRefreshAckStatus {
+    Acked,
+}
+
+impl CredentialRefreshAckStatus {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "ACKED" => Some(Self::Acked),
+            _ => None,
+        }
+    }
+}
+
 fn acknowledge_refresh_result(
     config: &PartnerClientContext,
     result: &PartnerOAuthRefreshResultResponse,
@@ -299,7 +313,8 @@ fn acknowledge_refresh_result(
         decode_api_response(&body, "partner credential refresh acknowledgement")?;
     if response.operation_id != result.operation_id
         || response.token_revision != result.token_revision
-        || response.status != "ACKED"
+        || CredentialRefreshAckStatus::parse(&response.status)
+            != Some(CredentialRefreshAckStatus::Acked)
     {
         return Err(PartnerClientError::new(
             PartnerClientApiStatus::CredentialRefreshResultAckFailed,

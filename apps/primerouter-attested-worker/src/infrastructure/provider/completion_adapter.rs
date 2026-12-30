@@ -350,8 +350,14 @@ struct StreamBridgeState {
 
 fn is_subscription_oauth_channel(request: &CompletionRequest) -> bool {
     matches!(
-        request.channel_code(),
-        Some("claude_oauth" | "codex" | "antigravity_oauth")
+        request
+            .channel_code()
+            .and_then(primerouter_compat_contract::ChannelKind::parse),
+        Some(
+            primerouter_compat_contract::ChannelKind::ClaudeOauth
+                | primerouter_compat_contract::ChannelKind::Codex
+                | primerouter_compat_contract::ChannelKind::AntigravityOauth
+        )
     )
 }
 

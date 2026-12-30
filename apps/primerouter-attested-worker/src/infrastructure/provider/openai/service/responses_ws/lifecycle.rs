@@ -1,6 +1,6 @@
 use super::*;
 use primerouter_compat_contract::{
-    ConfiguredTransport, HttpMethod, ReasoningEffort, SessionAnchor,
+    ConfiguredTransport, HttpMethod, SessionAnchor,
     context::BindingContext,
     request::SealedWireRequest,
     ws::{
@@ -63,9 +63,9 @@ pub(super) fn handshake_headers(
         body: payload.clone(),
         body_encoding: None,
     };
-    let reasoning_effort = (!request.reasoning_effort.eq_ignore_ascii_case("UNSPECIFIED"))
-        .then(|| ReasoningEffort::parse(&request.reasoning_effort))
-        .flatten();
+    let reasoning_effort = crate::domain::reasoning_policy::BoundReasoningEffort::canonical_from_wire(
+        &request.reasoning_effort,
+    );
     let output = crate::infrastructure::compatibility::invoke_typed_owned::<WsHandshake>(
         request,
         WsHandshakeInput {
@@ -510,7 +510,9 @@ async fn run_prepared_turn_inner(
                     if observation
                         .terminal
                         .as_ref()
-                        .is_some_and(|terminal| terminal.status == "completed")
+                        .is_some_and(|terminal| {
+                            terminal.status == primerouter_trust::UsageReceiptOutcomeStatus::Completed
+                        })
                         && status == ResponsesWsStatus::Ready
                     {
                         return Ok(());

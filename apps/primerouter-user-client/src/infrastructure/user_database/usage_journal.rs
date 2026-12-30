@@ -6,10 +6,11 @@ use crate::domain::{
     client_config::{ClientServiceConfig, ClientStorageDriver},
     error::UserClientResult,
     provider_api::RelayRequestType,
-    request_diagnostic::{ClientRequestRecord, ClientRequestStatus},
+    request_diagnostic::{ClientRequestProtocol, ClientRequestRecord, ClientRequestStatus},
     trust::HistoricalTeeProof,
     usage::{
-        LocalEvidenceKind, ModerationFeeStatus, UsageRecordSource, UsageScope, merge_record,
+        LocalEvidenceKind, ModerationFeeStatus, ModerationStatus, UsageRecordSource, UsageScope,
+        merge_record,
     },
 };
 use crate::ports::usage::ClientRequestEvidenceStore;
@@ -125,7 +126,10 @@ pub(super) async fn write_index(
     let remote_status = relay.and_then(|v| v["status"].as_str()).unwrap_or_default();
     let pending = RelayRequestStatus::parse(remote_status).is_some_and(RelayRequestStatus::is_pending)
         || relay.is_some_and(|v| {
-            v["moderation"]["status"] == "PENDING"
+            v["moderation"]["status"]
+                .as_str()
+                .and_then(ModerationStatus::parse)
+                .is_some_and(ModerationStatus::is_pending)
                 || v["moderation"]["feeStatus"]
                     .as_str()
                     .and_then(ModerationFeeStatus::parse)
@@ -493,11 +497,10 @@ pub(super) async fn reconcile_orphaned_local_records(
 fn should_observe_request_in_usage(record: &ClientRequestRecord) -> bool {
     // Keep connection and catalog queries in diagnostic logs only.
     // Create usage records for requests or turns that actually execute.
-    !(record.protocol == "websocket"
-        || record.path == "/v1/models"
-        || record.path.starts_with("/v1/models/")
-        || record.path == "/v1beta/openai/models"
-        || record.path.starts_with("/v1beta/openai/models/")
+    !(record
+        .protocol_kind()
+        .is_some_and(ClientRequestProtocol::is_websocket)
+        || ClientRequestProtocol::is_model_catalog_path(&record.path)
         || record.path == "/v1/messages/count_tokens"
         || record.path == "/v1/responses/input_tokens")
 }
@@ -519,7 +522,10 @@ async fn observe_request_in_tx(
             &record.request_id,
             &record.provider,
             record.model.as_deref().unwrap_or_default(),
-            if record.protocol.contains("websocket") {
+            if record
+                .protocol_kind()
+                .is_some_and(ClientRequestProtocol::is_websocket)
+            {
                 RelayRequestType::Websocket
             } else {
                 RelayRequestType::Sync

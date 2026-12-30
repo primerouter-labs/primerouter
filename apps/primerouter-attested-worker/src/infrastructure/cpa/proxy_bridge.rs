@@ -440,7 +440,7 @@ async fn open_egress_tunnel(
             attempt.finish(
                 primerouter_core::relay::NetworkTransportOutcome::Success,
                 true,
-                "cpa.egress_bridge",
+                crate::infrastructure::network_route::NetworkAttemptPhase::CpaEgressBridge,
                 None,
             );
             attempt.flush().await;
@@ -449,7 +449,7 @@ async fn open_egress_tunnel(
             attempt.finish(
                 primerouter_core::relay::NetworkTransportOutcome::NetworkFailure,
                 false,
-                "cpa.egress_bridge",
+                crate::infrastructure::network_route::NetworkAttemptPhase::CpaEgressBridge,
                 Some(error),
             );
             attempt.flush().await;

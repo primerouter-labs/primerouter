@@ -1,4 +1,7 @@
-use super::{Document, Error, ErrorCode, Model, Result, Source, providers, render};
+use super::{
+    DesktopCapabilityOperation, DesktopReasoningEffort, Document, Error, ErrorCode, Model, Result,
+    Source, providers, render,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -56,8 +59,6 @@ const DESKTOP_BLOCKED_TOKENS: &[&str] = &[
     "kat-coder",
     "dpsk",
 ];
-
-const DESKTOP_EFFORT_ORDER: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Undo {
@@ -172,11 +173,13 @@ fn is_desktop_gateway_model(model_id: &str) -> bool {
 }
 
 fn max_effort_for(model: &Model) -> Option<&'static str> {
-    let capability = model.reasoning_capabilities.get("claude.messages")?;
+    let capability = model
+        .reasoning_capabilities
+        .get(DesktopCapabilityOperation::ClaudeMessages.as_str())?;
     if !capability.efforts_configured || capability.supports_reasoning == Some(false) {
         return None;
     }
-    DESKTOP_EFFORT_ORDER
+    DesktopReasoningEffort::ORDERED
         .iter()
         .rev()
         .copied()
@@ -184,8 +187,9 @@ fn max_effort_for(model: &Model) -> Option<&'static str> {
             capability
                 .supported_efforts
                 .iter()
-                .any(|effort| effort.eq_ignore_ascii_case(level))
+                .any(|effort| DesktopReasoningEffort::parse(effort) == Some(*level))
         })
+        .map(DesktopReasoningEffort::as_str)
 }
 
 pub(crate) fn inference_models(source: &Source) -> Result<Vec<Value>> {
@@ -193,7 +197,9 @@ pub(crate) fn inference_models(source: &Source) -> Result<Vec<Value>> {
         .models
         .iter()
         .filter(|model| {
-            model.reasoning_capabilities.contains_key("claude.messages")
+            model
+                .reasoning_capabilities
+                .contains_key(DesktopCapabilityOperation::ClaudeMessages.as_str())
                 && is_desktop_gateway_model(&model.id)
         })
         .collect();

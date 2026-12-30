@@ -102,17 +102,17 @@ fn monitor_connection(
 }
 
 fn is_claude(credential: &StoredPartnerCredential) -> bool {
-    credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("anthropic")
-        || credential.llm_provider_code.eq_ignore_ascii_case("claude")
+    crate::infrastructure::provider::endpoints::provider_id_for_code(&credential.llm_provider_code)
+        .ok()
+        == Some(ProviderId::Anthropic)
 }
 
 fn is_google(credential: &StoredPartnerCredential) -> bool {
-    credential
-        .llm_provider_code
-        .eq_ignore_ascii_case("google")
-        || credential
-            .llm_provider_code
-            .eq_ignore_ascii_case("antigravity")
+    matches!(
+        crate::infrastructure::provider::endpoints::provider_id_for_code(
+            &credential.llm_provider_code
+        )
+        .ok(),
+        Some(ProviderId::Google | ProviderId::Antigravity)
+    )
 }

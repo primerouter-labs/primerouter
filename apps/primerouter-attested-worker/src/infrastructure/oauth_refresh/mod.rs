@@ -48,9 +48,15 @@ impl PartnerOAuthRefreshPort for UpstreamPartnerOAuthRefreshAdapter {
                 None,
             )
             .with_allowed_upstream_domains(allowed_upstream_domains.to_vec(), false);
-            codex::exchange(&http, "", "openai", "codex", refresh_token, None, |request| {
-                request.fingerprint_pool_partition(format!("codex-import:{operation_id}"))
-            })
+            codex::exchange(
+                &http,
+                "",
+                primerouter_compat_contract::ProviderId::OpenAi.as_str(),
+                primerouter_compat_contract::ChannelKind::Codex.as_str(),
+                refresh_token,
+                None,
+                |request| request.fingerprint_pool_partition(format!("codex-import:{operation_id}")),
+            )
             .await
         })
     }
@@ -76,8 +82,8 @@ impl PartnerOAuthRefreshPort for UpstreamPartnerOAuthRefreshAdapter {
             )
             .with_proxy_fence(operation_id, 1)
             .with_allowed_upstream_domains(allowed_upstream_domains.to_vec(), false);
-            match llm_provider_code {
-                "openai" => {
+            match primerouter_compat_contract::ProviderId::parse(llm_provider_code) {
+                Some(primerouter_compat_contract::ProviderId::OpenAi) => {
                     let rt = refresh_token.ok_or_else(|| {
                         AttestedWorkerError::runtime_message(
                             AttestedWorkerRuntimeStatus::OAuthRefreshTokenMissing,
@@ -85,18 +91,28 @@ impl PartnerOAuthRefreshPort for UpstreamPartnerOAuthRefreshAdapter {
                             "refresh token is missing",
                         )
                     })?;
-                    let tokens =
-                        match codex::exchange(&http, "", "openai", "codex", rt, None, |request| {
+                    let tokens = match codex::exchange(
+                        &http,
+                        "",
+                        primerouter_compat_contract::ProviderId::OpenAi.as_str(),
+                        primerouter_compat_contract::ChannelKind::Codex.as_str(),
+                        rt,
+                        None,
+                        |request| {
                             request
                                 .fingerprint_pool_partition(format!("oauth-import:{operation_id}"))
-                        })
-                        .await?
-                        {
-                            OAuthRefreshOutcome::Refreshed(tokens) => tokens,
-                            OAuthRefreshOutcome::Rejected(rejection) => {
-                                return Err(rejection_to_error("openai", rejection));
-                            }
-                        };
+                        },
+                    )
+                    .await?
+                    {
+                        OAuthRefreshOutcome::Refreshed(tokens) => tokens,
+                        OAuthRefreshOutcome::Rejected(rejection) => {
+                            return Err(rejection_to_error(
+                                primerouter_compat_contract::ProviderId::OpenAi.as_str(),
+                                rejection,
+                            ));
+                        }
+                    };
                     let resolved_refresh = tokens
                         .refresh_token
                         .as_deref()
@@ -115,11 +131,11 @@ impl PartnerOAuthRefreshPort for UpstreamPartnerOAuthRefreshAdapter {
                         rate_limit_tier: None,
                     })
                 }
-                "anthropic" => {
+                Some(primerouter_compat_contract::ProviderId::Anthropic) => {
                     claude::import_credential(&http, operation_id, access_token, refresh_token)
                         .await
                 }
-                "antigravity" => {
+                Some(primerouter_compat_contract::ProviderId::Antigravity) => {
                     antigravity::import_credential(&http, operation_id, access_token, refresh_token)
                         .await
                 }

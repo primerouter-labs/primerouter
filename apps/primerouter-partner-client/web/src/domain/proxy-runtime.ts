@@ -1,4 +1,5 @@
 import type { PartnerProxyView } from "../api";
+import { PARTNER_PROXY_FALLBACK_MODE } from "../constants/domain";
 
 export type EffectiveProxy =
   | { kind: "proxy"; proxy: PartnerProxyView }
@@ -20,8 +21,8 @@ export function resolveEffectiveProxy(
     const proxy = byId.get(proxyId);
     if (!proxy || !proxy.enabled) return { kind: "unavailable" };
     if (!proxy.expiresAtUnix || nowUnix < proxy.expiresAtUnix) return { kind: "proxy", proxy };
-    if (proxy.fallbackMode === "direct") return { kind: "direct" };
-    if (proxy.fallbackMode !== "proxy") return { kind: "unavailable" };
+    if (proxy.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.DIRECT) return { kind: "direct" };
+    if (proxy.fallbackMode !== PARTNER_PROXY_FALLBACK_MODE.PROXY) return { kind: "unavailable" };
     proxyId = proxy.fallbackProxyId;
   }
   return { kind: "unavailable" };
@@ -40,8 +41,8 @@ export function isFailClosedProxy(proxyId: string, proxies: PartnerProxyView[]) 
     if (visited.has(currentId)) return false;
     visited.add(currentId);
     const proxy = byId.get(currentId);
-    if (!proxy?.enabled || proxy.fallbackMode === "direct") return false;
-    if (proxy.fallbackMode === "none") return true;
+    if (!proxy?.enabled || proxy.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.DIRECT) return false;
+    if (proxy.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.NONE) return true;
     if (!proxy.fallbackProxyId) return false;
     currentId = proxy.fallbackProxyId;
   }

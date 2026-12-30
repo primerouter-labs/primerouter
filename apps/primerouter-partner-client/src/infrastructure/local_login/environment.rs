@@ -1,5 +1,8 @@
 use crate::domain::local_login::LocalLoginReadError;
-use primerouter_trust::{LocalInstallationFingerprint, PartnerCredentialAuthMode};
+use primerouter_trust::{
+    LocalInstallationArchitecture, LocalInstallationFingerprint, LocalInstallationPlatform,
+    PartnerCredentialAuthMode,
+};
 
 pub(super) fn capture(
     source_id: &str,
@@ -9,19 +12,19 @@ pub(super) fn capture(
     configuration_directory: &std::path::Path,
 ) -> Result<LocalInstallationFingerprint, LocalLoginReadError> {
     let info = os_info::get();
-    let platform = match std::env::consts::OS {
-        "macos" => "macos",
-        "windows" => "windows",
-        _ => return Err(LocalLoginReadError::Unsupported),
-    };
-    let architecture = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "x64",
-        _ => return Err(LocalLoginReadError::Unsupported),
-    };
+    let platform = LocalInstallationPlatform::from_rust_os(std::env::consts::OS)
+        .ok_or(LocalLoginReadError::Unsupported)?;
+    let architecture = LocalInstallationArchitecture::from_rust_arch(std::env::consts::ARCH)
+        .ok_or(LocalLoginReadError::Unsupported)?;
     if !matches!(
         (platform, architecture),
-        ("macos", "arm64") | ("macos", "x64") | ("windows", "x64")
+        (
+            LocalInstallationPlatform::Macos,
+            LocalInstallationArchitecture::Arm64 | LocalInstallationArchitecture::X64
+        ) | (
+            LocalInstallationPlatform::Windows,
+            LocalInstallationArchitecture::X64
+        )
     ) {
         return Err(LocalLoginReadError::Unsupported);
     }
@@ -47,8 +50,8 @@ pub(super) fn capture(
         installation_id,
         client_surface: client_surface.to_string(),
         username: whoami::fallible::username().map_err(|_| LocalLoginReadError::Unavailable)?,
-        platform: platform.to_string(),
-        architecture: architecture.to_string(),
+        platform: platform.as_str().to_string(),
+        architecture: architecture.as_str().to_string(),
         os_name: info.os_type().to_string(),
         os_version: info.version().to_string(),
         kernel_version,
@@ -58,7 +61,8 @@ pub(super) fn capture(
                 .ok_or(LocalLoginReadError::Invalid)?
                 .to_string(),
         ),
-        os_edition: (platform == "windows" && auth_mode == PartnerCredentialAuthMode::ClaudeOAuth)
+        os_edition: (platform == LocalInstallationPlatform::Windows
+            && auth_mode == PartnerCredentialAuthMode::ClaudeOAuth)
             .then(|| info.edition().map(str::to_string))
             .flatten(),
     };

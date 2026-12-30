@@ -2,15 +2,16 @@ use crate::diagnostic::{
     PublicRequestDiagnostic, PublicRequestValidationError, RequestValidationLayer,
 };
 use crate::schema::SUPPORTED_OPERATIONS;
+use primerouter_compat_contract::operation;
 use serde_json::Value;
 
 fn operation_omits_body_model(operation: &str) -> bool {
     matches!(
         operation,
-        "openai.files"
-            | "google.generate_content"
-            | "google.stream_generate_content"
-            | "google.models"
+        operation::OPENAI_FILES
+            | operation::GOOGLE_GENERATE_CONTENT
+            | operation::GOOGLE_STREAM_GENERATE_CONTENT
+            | operation::GOOGLE_MODELS
     )
 }
 
@@ -35,7 +36,7 @@ pub(crate) fn validate_envelope(
         return Err(fail("", "operation"));
     }
     let object = body.as_object().ok_or_else(|| fail("", "type"))?;
-    let websocket = operation == "openai.responses.websocket";
+    let websocket = operation == operation::OPENAI_RESPONSES_WEBSOCKET;
     if websocket {
         let event = object
             .get("type")
@@ -57,7 +58,7 @@ pub(crate) fn validate_envelope(
         (object, "")
     };
     if !operation_omits_body_model(operation) {
-        if operation == "google.interactions" {
+        if operation == operation::GOOGLE_INTERACTIONS {
             let model_or_agent = object
                 .get("model")
                 .map(|value| ("/model", value))
@@ -86,7 +87,7 @@ pub(crate) fn validate_envelope(
     {
         return Err(fail(&format!("{prefix}/stream"), "type"));
     }
-    if operation == "openai.audio_speech"
+    if operation == operation::OPENAI_AUDIO_SPEECH
         && let Some(stream_format) = object.get("stream_format")
         && !stream_format.is_string()
         && !stream_format.is_null()
@@ -118,7 +119,7 @@ pub(crate) fn validate_envelope_projection(
     if !body.is_object() {
         return Err(fail("", "type"));
     }
-    let websocket = operation == "openai.responses.websocket";
+    let websocket = operation == operation::OPENAI_RESPONSES_WEBSOCKET;
     if websocket {
         let event = body.get("type").ok_or_else(|| fail("/type", "required"))?;
         let event = event.as_str().ok_or_else(|| fail("/type", "type"))?;
@@ -135,7 +136,7 @@ pub(crate) fn validate_envelope_projection(
         .map(|body| (body, "/response"))
         .unwrap_or((body, ""));
     if !operation_omits_body_model(operation) {
-        if operation == "google.interactions" {
+        if operation == operation::GOOGLE_INTERACTIONS {
             let model_or_agent = body
                 .get("model")
                 .map(|value| ("/model", value))
@@ -162,7 +163,7 @@ pub(crate) fn validate_envelope_projection(
     {
         return Err(fail(&format!("{prefix}/stream"), "type"));
     }
-    if operation == "openai.audio_speech"
+    if operation == operation::OPENAI_AUDIO_SPEECH
         && let Some(stream_format) = body.get("stream_format")
         && stream_format.as_str().is_none()
         && !stream_format.is_null()

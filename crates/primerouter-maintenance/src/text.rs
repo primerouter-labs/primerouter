@@ -9,20 +9,41 @@ pub struct Labels {
     pub scope: &'static str,
 }
 
-pub fn language(locale: &str) -> &'static str {
-    let locale = locale.to_lowercase();
-    if locale.starts_with("zh") {
-        "zh"
-    } else if locale.starts_with("ru") {
-        "ru"
-    } else {
-        "en"
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MaintenanceLocale {
+    Zh,
+    En,
+    Ru,
+}
+
+impl MaintenanceLocale {
+    fn from_locale(locale: &str) -> Self {
+        let locale = locale.to_lowercase();
+        if locale.starts_with("zh") {
+            Self::Zh
+        } else if locale.starts_with("ru") {
+            Self::Ru
+        } else {
+            Self::En
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Zh => "zh",
+            Self::En => "en",
+            Self::Ru => "ru",
+        }
     }
 }
 
+pub fn language(locale: &str) -> &'static str {
+    MaintenanceLocale::from_locale(locale).as_str()
+}
+
 pub fn labels(locale: &str) -> Labels {
-    match language(locale) {
-        "zh" => Labels {
+    match MaintenanceLocale::from_locale(locale) {
+        MaintenanceLocale::Zh => Labels {
             scheduled: "已安排数据重置；助手将在当前程序退出后清理固定数据目录。",
             reset: "重置数据并重新启动",
             cancel: "取消",
@@ -32,7 +53,7 @@ pub fn labels(locale: &str) -> Labels {
             complete: "本地数据已重置；请重新登录并配置。",
             scope: "仅重置下列当前产品与当前环境的固定数据目录：",
         },
-        "ru" => Labels {
+        MaintenanceLocale::Ru => Labels {
             scheduled: "Сброс запланирован. Помощник очистит каталог данных после выхода из программы.",
             reset: "Сбросить данные и перезапустить",
             cancel: "Отмена",
@@ -42,7 +63,7 @@ pub fn labels(locale: &str) -> Labels {
             complete: "Локальные данные сброшены. Войдите и настройте программу заново.",
             scope: "Сбрасывается только фиксированный каталог данных этого продукта и среды:",
         },
-        _ => Labels {
+        MaintenanceLocale::En => Labels {
             scheduled: "Data reset scheduled. The helper will clear the fixed data directory after this program exits.",
             reset: "Reset data and restart",
             cancel: "Cancel",

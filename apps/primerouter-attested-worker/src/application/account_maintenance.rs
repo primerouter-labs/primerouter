@@ -235,7 +235,7 @@ pub(crate) async fn account_benefits_job(
     if report
         .reset_result
         .as_ref()
-        .is_some_and(|result| matches!(result.outcome.as_str(), "RESET" | "ALREADY_USED"))
+        .is_some_and(|result| result.outcome.should_refresh_quota())
     {
         let refreshed = tokio::time::timeout(
             std::time::Duration::from_millis(

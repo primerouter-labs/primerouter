@@ -265,7 +265,9 @@ impl UpstreamSignalObserver {
                         evidence_sha256: None,
                         evidence_start_char: None,
                         evidence_end_char: None,
-                        moderation_stage: "UPSTREAM_SIGNAL".into(),
+                        moderation_stage: ModerationDecisionSource::UpstreamSignal
+                            .as_str()
+                            .into(),
                         cache_hit: false,
                         error_code: None,
                         latency_millis: 0,
@@ -274,7 +276,7 @@ impl UpstreamSignalObserver {
                         model_call_count: 0,
                         cache_hit_count: 0,
                         queue_wait_millis: 0,
-                        review_scope: "UPSTREAM_SIGNAL".into(),
+                        review_scope: ModerationDecisionSource::UpstreamSignal.as_str().into(),
                         fallback_reason: None,
                         full_input_token_count: 0,
                         target_token_count: 0,

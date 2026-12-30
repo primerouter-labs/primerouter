@@ -231,6 +231,12 @@ pub struct WorkerTeeReleaseMetadata {
     pub published_at_unix_millis: Option<u64>,
 }
 
+impl WorkerTeeReleaseMetadata {
+    pub fn parsed_status(&self) -> Option<TrustReleaseStatus> {
+        TrustReleaseStatus::from_wire_name(&self.status)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CpaReleaseMetadata {
@@ -242,6 +248,12 @@ pub struct CpaReleaseMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activated_at_unix_millis: Option<u64>,
     pub created_at_unix_millis: u64,
+}
+
+impl CpaReleaseMetadata {
+    pub fn parsed_status(&self) -> Option<TrustReleaseStatus> {
+        TrustReleaseStatus::from_wire_name(&self.status)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
@@ -562,6 +574,132 @@ pub struct UsageReceiptObserved {
     pub path_mapping_status: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptTransportFamily {
+    OpenAiResponses,
+    CodexResponses,
+    AntigravityHttp,
+    ApiKeyHttp,
+    ClaudeHttp,
+    CpaHttp,
+    CodexHttp,
+    OpenAiHttp,
+}
+
+impl ReceiptTransportFamily {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OpenAiResponses => "openai_responses",
+            Self::CodexResponses => "codex_responses",
+            Self::AntigravityHttp => "antigravity_http",
+            Self::ApiKeyHttp => "api_key_http",
+            Self::ClaudeHttp => "claude_http",
+            Self::CpaHttp => "cpa_http",
+            Self::CodexHttp => "codex_http",
+            Self::OpenAiHttp => "openai_http",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "openai_responses" => Some(Self::OpenAiResponses),
+            "codex_responses" => Some(Self::CodexResponses),
+            "antigravity_http" => Some(Self::AntigravityHttp),
+            "api_key_http" => Some(Self::ApiKeyHttp),
+            "claude_http" => Some(Self::ClaudeHttp),
+            "cpa_http" => Some(Self::CpaHttp),
+            "codex_http" => Some(Self::CodexHttp),
+            "openai_http" => Some(Self::OpenAiHttp),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptTransportPolicyMode {
+    HttpOnly,
+    WsThenHttp,
+    AutoSessionRoute,
+}
+
+impl ReceiptTransportPolicyMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::HttpOnly => "http_only",
+            Self::WsThenHttp => "ws_then_http",
+            Self::AutoSessionRoute => "auto_session_route",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "http_only" => Some(Self::HttpOnly),
+            "ws_then_http" => Some(Self::WsThenHttp),
+            "auto_session_route" => Some(Self::AutoSessionRoute),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptTransportKind {
+    Http,
+    Websocket,
+    None,
+}
+
+impl ReceiptTransportKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Websocket => "websocket",
+            Self::None => "none",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "http" => Some(Self::Http),
+            "websocket" => Some(Self::Websocket),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptWebSocketOutcome {
+    Success,
+    Fallback,
+    Failure,
+    Skipped,
+}
+
+impl ReceiptWebSocketOutcome {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Fallback => "fallback",
+            Self::Failure => "failure",
+            Self::Skipped => "skipped",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "success" => Some(Self::Success),
+            "fallback" => Some(Self::Fallback),
+            "failure" => Some(Self::Failure),
+            "skipped" => Some(Self::Skipped),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageReceiptTransport {
@@ -577,6 +715,73 @@ pub struct UsageReceiptTransport {
     pub websocket_outcome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub websocket_failure_reason: Option<String>,
+}
+
+impl UsageReceiptTransport {
+    pub fn new(
+        family: ReceiptTransportFamily,
+        policy_mode: ReceiptTransportPolicyMode,
+        attempted: ReceiptTransportKind,
+        final_transport: Option<ReceiptTransportKind>,
+        websocket_outcome: Option<ReceiptWebSocketOutcome>,
+        websocket_failure_reason: Option<String>,
+    ) -> Self {
+        Self {
+            family: family.as_str().to_string(),
+            policy_mode: policy_mode.as_str().to_string(),
+            attempted: attempted.as_str().to_string(),
+            final_transport: final_transport
+                .map(|kind| kind.as_str().to_string())
+                .unwrap_or_default(),
+            http_version: None,
+            response_content_type: None,
+            websocket_outcome: websocket_outcome.map(|outcome| outcome.as_str().to_string()),
+            websocket_failure_reason,
+        }
+    }
+
+    pub fn http_only(family: ReceiptTransportFamily) -> Self {
+        Self::new(
+            family,
+            ReceiptTransportPolicyMode::HttpOnly,
+            ReceiptTransportKind::Http,
+            Some(ReceiptTransportKind::Http),
+            Some(ReceiptWebSocketOutcome::Skipped),
+            None,
+        )
+    }
+
+    pub fn with_http_metadata(
+        mut self,
+        http_version: Option<String>,
+        response_content_type: Option<String>,
+    ) -> Self {
+        self.http_version = http_version;
+        self.response_content_type = response_content_type;
+        self
+    }
+
+    pub fn family_kind(&self) -> Option<ReceiptTransportFamily> {
+        ReceiptTransportFamily::parse(&self.family)
+    }
+
+    pub fn policy_mode_kind(&self) -> Option<ReceiptTransportPolicyMode> {
+        ReceiptTransportPolicyMode::parse(&self.policy_mode)
+    }
+
+    pub fn attempted_kind(&self) -> Option<ReceiptTransportKind> {
+        ReceiptTransportKind::parse(&self.attempted)
+    }
+
+    pub fn final_transport_kind(&self) -> Option<ReceiptTransportKind> {
+        ReceiptTransportKind::parse(&self.final_transport)
+    }
+
+    pub fn websocket_outcome_kind(&self) -> Option<ReceiptWebSocketOutcome> {
+        self.websocket_outcome
+            .as_deref()
+            .and_then(ReceiptWebSocketOutcome::parse)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Eq, PartialEq)]
@@ -1065,6 +1270,10 @@ impl PartnerProxyFallbackMode {
             _ => None,
         }
     }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::from_wire_name(value)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -1114,6 +1323,10 @@ impl PartnerProxyProtocol {
             "socks5h" => Some(Self::Socks5h),
             _ => None,
         }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::from_wire_name(value)
     }
 }
 

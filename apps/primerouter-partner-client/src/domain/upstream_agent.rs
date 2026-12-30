@@ -45,8 +45,24 @@ impl PartnerInstanceAccess {
     }
 }
 
+pub(crate) mod remote_error_codes {
+    pub(crate) const PARTNER_CLIENT_INSTANCE_DISABLED: &str = "PARTNER_CLIENT_INSTANCE_DISABLED";
+    pub(crate) const PARTNER_UPSTREAM_AGENT_DISCONNECTED: &str =
+        "PARTNER_UPSTREAM_AGENT_DISCONNECTED";
+    pub(crate) const PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED: &str =
+        "PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED";
+    pub(crate) const TERMINAL_PARTNER_AUTH: &[&str] = &[
+        "PARTNER_API_KEY_NOT_FOUND",
+        "PARTNER_API_KEY_REVOKED",
+        "API_KEY_NOT_FOUND",
+        "API_KEY_INACTIVE",
+        "API_KEY_EXPIRED",
+        "USER_ACCOUNT_DISABLED",
+    ];
+}
+
 pub(crate) fn is_terminal_partner_auth_error(error: &PartnerClientError) -> bool {
-    if error.error_code() == "PARTNER_CLIENT_INSTANCE_DISABLED" {
+    if error.error_code() == remote_error_codes::PARTNER_CLIENT_INSTANCE_DISABLED {
         return false;
     }
     matches!(
@@ -55,15 +71,7 @@ pub(crate) fn is_terminal_partner_auth_error(error: &PartnerClientError) -> bool
             | PartnerClientApiStatus::PartnerApiKeyUnauthorized
             | PartnerClientApiStatus::PartnerApiKeyNotFound
             | PartnerClientApiStatus::PartnerApiKeyDisabled
-    ) || matches!(
-        error.error_code(),
-        "PARTNER_API_KEY_NOT_FOUND"
-            | "PARTNER_API_KEY_REVOKED"
-            | "API_KEY_NOT_FOUND"
-            | "API_KEY_INACTIVE"
-            | "API_KEY_EXPIRED"
-            | "USER_ACCOUNT_DISABLED"
-    )
+    ) || remote_error_codes::TERMINAL_PARTNER_AUTH.contains(&error.error_code())
 }
 
 pub fn should_start_partner_upstream_agent(partner_api_key: &str) -> bool {

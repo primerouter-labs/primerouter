@@ -80,6 +80,35 @@ impl LocalEvidenceKind {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum ModerationStatus {
+    Pending,
+    Completed,
+    Allowed,
+    Blocked,
+    Error,
+    Skipped,
+}
+
+impl ModerationStatus {
+    pub(crate) const fn is_pending(self) -> bool {
+        matches!(self, Self::Pending)
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "PENDING" => Some(Self::Pending),
+            "COMPLETED" => Some(Self::Completed),
+            "ALLOWED" => Some(Self::Allowed),
+            "BLOCKED" => Some(Self::Blocked),
+            "ERROR" => Some(Self::Error),
+            "SKIPPED" => Some(Self::Skipped),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum ModerationFeeStatus {
     Invalid,
     AwaitingRequestOutcome,

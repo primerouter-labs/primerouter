@@ -1,13 +1,14 @@
 import type { PartnerLlmAccountLifecycleView } from "../../api";
+import { ACCOUNT_EGRESS_SOURCE } from "../../constants/domain";
 import { currentConnectionMetrics } from "../../domain/connection-metrics";
 import type { Translate } from "../../domain/llm-provider";
 import { formatLocaleDateTime } from "../../i18n/format";
 
 export function AccountConnectionMetrics({ row, t }: { row: PartnerLlmAccountLifecycleView; t: Translate }) {
   const source = row.local?.egressSource ?? row.remote?.configuredEgressSource;
-  if (!source || source === "ATTESTED_WORKER") return <span className="text-xs text-muted-foreground">-</span>;
+  if (!source || source === ACCOUNT_EGRESS_SOURCE.ATTESTED_WORKER) return <span className="text-xs text-muted-foreground">-</span>;
   const sample = currentConnectionMetrics(row);
-  const partner = source === "PARTNER_CLIENT" || source === "PARTNER_PROXY";
+  const partner = source === ACCOUNT_EGRESS_SOURCE.PARTNER_CLIENT || source === ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY;
   const rtt = sample?.partnerConnectionId && sample.partnerGeneration != null ? sample.partnerTunnelRttMillis : null;
   const tls = sample?.upstreamConnectMillis;
   const value = (millis: number | null | undefined) => millis == null ? t("proxies:untested") : `${millis} ms`;

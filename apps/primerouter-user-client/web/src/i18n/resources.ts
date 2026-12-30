@@ -1,4 +1,5 @@
 import { browserFailure } from "../shared/api/browser-status";
+import { UserClientWebErrorCode } from "../shared/constants/error-codes";
 import type { Resource } from "i18next";
 import { LOCALES, type Locale } from "../constants/locale";
 
@@ -20,7 +21,7 @@ export function loadI18nResources(): Resource {
   }
   for (const locale of LOCALES) {
     for (const namespace of I18N_NAMESPACES) {
-      if (!resources[locale][namespace]) throw browserFailure("USER_CLIENT_WEB_I18N_DICTIONARY_MISSING");
+      if (!resources[locale][namespace]) throw browserFailure(UserClientWebErrorCode.USER_CLIENT_WEB_I18N_DICTIONARY_MISSING);
     }
   }
   return resources;

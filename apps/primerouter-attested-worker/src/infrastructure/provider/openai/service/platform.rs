@@ -591,14 +591,5 @@ fn observe_openai_http_stream(
 }
 
 pub(super) fn openai_http_transport() -> UsageReceiptTransport {
-    UsageReceiptTransport {
-        family: "openai_http".to_string(),
-        policy_mode: "http_only".to_string(),
-        attempted: "http".to_string(),
-        final_transport: "http".to_string(),
-        http_version: None,
-        response_content_type: None,
-        websocket_outcome: Some("skipped".to_string()),
-        websocket_failure_reason: None,
-    }
+    UsageReceiptTransport::http_only(primerouter_trust::ReceiptTransportFamily::OpenAiHttp)
 }

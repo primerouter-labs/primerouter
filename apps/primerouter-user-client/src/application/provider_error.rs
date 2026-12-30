@@ -1,5 +1,8 @@
 use crate::domain::provider_error::ProviderError;
 use crate::domain::realtime::UpstreamErrorKind;
+use primerouter_core::responses_websocket::{
+    ResponsesItemStatus, ResponsesServerEventKind, ResponsesTerminalEvent,
+};
 use serde_json::{Value, json};
 
 pub(crate) fn message_with_request_id(message: &str, request_id: &str) -> String {
@@ -25,9 +28,20 @@ pub(crate) fn project_error_value(
     request_id: &str,
     anthropic_hint: Option<bool>,
 ) -> bool {
-    let response_failure = value.get("type").and_then(Value::as_str) == Some("response.failed")
-        || value.get("status").and_then(Value::as_str) == Some("failed");
-    let is_type_error = value.get("type").and_then(Value::as_str) == Some("error");
+    let event_kind = value
+        .get("type")
+        .and_then(Value::as_str)
+        .and_then(ResponsesServerEventKind::parse);
+    let response_failure = event_kind
+        == Some(ResponsesServerEventKind::Terminal(
+            ResponsesTerminalEvent::Failed,
+        ))
+        || value
+            .get("status")
+            .and_then(Value::as_str)
+            .map(ResponsesItemStatus::parse)
+            == Some(ResponsesItemStatus::Failed);
+    let is_type_error = event_kind == Some(ResponsesServerEventKind::Error);
     let source = if response_failure {
         value
             .pointer("/response/error")
@@ -170,21 +184,25 @@ impl ProviderErrorStream {
                 continue;
             };
             let event_type = value.get("type").and_then(Value::as_str);
+            let event_kind = event_type.and_then(ResponsesServerEventKind::parse);
             let is_failure_event = matches!(
-                event_type,
-                Some("response.failed" | "response.incomplete" | "error")
+                event_kind,
+                Some(
+                    ResponsesServerEventKind::Terminal(
+                        ResponsesTerminalEvent::Failed | ResponsesTerminalEvent::Incomplete
+                    ) | ResponsesServerEventKind::Error
+                )
             ) || value.get("error").is_some_and(|error| !error.is_null());
             let terminal = is_failure_event
                 || matches!(
-                    event_type,
-                    Some(
-                        "response.completed"
-                            | "response.done"
-                            | "response.cancelled"
-                            | "response.canceled"
-                            | "message_stop"
-                    )
-                );
+                    event_kind,
+                    Some(ResponsesServerEventKind::Terminal(
+                        ResponsesTerminalEvent::Completed
+                            | ResponsesTerminalEvent::Done
+                            | ResponsesTerminalEvent::Cancelled
+                    ))
+                )
+                || event_type == Some("message_stop");
             let withhold = !self.terminal.is_empty() || (self.wait_for_receipt && terminal);
             if withhold && is_failure_event {
                 self.withheld_failure_event = true;

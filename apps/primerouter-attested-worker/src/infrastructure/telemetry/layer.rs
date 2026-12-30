@@ -406,10 +406,9 @@ fn log_enabled<S: Subscriber + for<'a> LookupSpan<'a>>(
             data.text("observation"),
             "activity" | "first_event" | "stream_summary" | "request_summary"
         )
-        && !matches!(
-            data.text("result"),
-            "error" | "interrupted" | "cancelled" | "canceled" | "retry"
-        ))
+        && !(primerouter_core::observation::ObservationOutcome::parse(data.text("result"))
+            .is_some_and(primerouter_core::observation::ObservationOutcome::is_failure)
+            || data.text("result") == crate::application::observation::ActivityOutcome::Retry.as_str()))
 }
 
 pub(super) struct LogFilter;

@@ -648,7 +648,7 @@ impl UpstreamHttpStreamingResponse {
                                     network.attempt.finish(
                                         primerouter_core::relay::NetworkTransportOutcome::NetworkFailure,
                                         false,
-                                        "READ",
+                                        crate::infrastructure::network_route::NetworkAttemptPhase::Read,
                                         Some(&failure),
                                     );
                                 }
@@ -1127,7 +1127,10 @@ impl UpstreamHttpClient {
                     if let Some(observer) = &self.raw_observer {
                         observer.call_failure(&error);
                     }
-                    network.failure("CONNECT", &error);
+                    network.failure(
+                        crate::infrastructure::network_route::NetworkAttemptPhase::Connect,
+                        &error,
+                    );
                     network.flush().await;
                     return Err(error);
                 }
@@ -1233,16 +1236,11 @@ impl UpstreamHttpClient {
         tap.input(request);
         self.tap = Some(tap);
         self.outbound_observer = Some(request.observed_upstream.clone());
-        let protocol = match request.upstream_operation().unwrap_or(request.inbound_operation()) {
-            crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::OpenAiResponses
-            | crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::OpenAiImagesGenerations
-            | crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::OpenAiImagesEdits => "responses",
-            crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::ClaudeMessages => "messages",
-            crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::AntigravityStreamGenerateContent
-            | crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::AntigravityGenerateContent => "antigravity",
-            crate::domain::enclave_attested_worker::AttestedWorkerProviderEndpoint::OpenAiChatCompletions => "chat",
-            _ => "other",
-        };
+        let protocol = crate::domain::error_classifier::ObservationProtocol::from_endpoint(
+            request
+                .upstream_operation()
+                .unwrap_or(request.inbound_operation()),
+        );
         let pinned = request.pinned_configuration()?;
         self.network = self
             .network

@@ -220,11 +220,21 @@ impl ClientUserSessionService<'_> {
         config: &ClientServiceConfig,
         modes: crate::domain::user::ModelSpeedModes,
     ) -> UserClientResult<()> {
-        if !matches!(
-            modes.openai.as_deref(),
-            None | Some("standard" | "fast" | "ultrafast")
-        ) || !matches!(modes.anthropic.as_deref(), None | Some("standard" | "fast"))
-        {
+        use primerouter_core::protocol::ServiceTier;
+        let openai_valid = modes.openai.as_deref().is_none_or(|raw| {
+            matches!(
+                ServiceTier::parse(raw),
+                Some(tier @ (ServiceTier::Standard | ServiceTier::Fast | ServiceTier::Ultrafast))
+                    if raw == tier.as_str()
+            )
+        });
+        let anthropic_valid = modes.anthropic.as_deref().is_none_or(|raw| {
+            matches!(
+                ServiceTier::parse(raw),
+                Some(tier @ (ServiceTier::Standard | ServiceTier::Fast)) if raw == tier.as_str()
+            )
+        });
+        if !openai_valid || !anthropic_valid {
             return Err(UserClientError::new(
                 UserClientApiStatus::CompletionRouteHintInvalid,
                 "Unsupported speed mode for this model author",

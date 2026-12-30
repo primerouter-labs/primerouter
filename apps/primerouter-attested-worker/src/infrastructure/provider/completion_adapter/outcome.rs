@@ -6,12 +6,13 @@ use crate::domain::error::{
     AttestedWorkerError, AttestedWorkerResult, AttestedWorkerRuntimeStatus,
 };
 use crate::domain::error_classifier::{
-    CanonicalUpstreamError as DomainCanonicalUpstreamError, ErrorClassifier,
+    CanonicalUpstreamError as DomainCanonicalUpstreamError, ErrorClassifier, ObservationProtocol,
     StreamEventFailureContext, UpstreamProtocol, now_unix_millis_best_effort,
 };
 use crate::infrastructure::http_transport::observation::{
     RawHttpStreamObserver, next_sse_event, sse_data,
 };
+use crate::infrastructure::provider::error_identity::PreOutputKind;
 use crate::ports::completion::{CompletionStreamFailureRenderer, UpstreamCompletionStream};
 use bytes::Bytes;
 use futures_util::{StreamExt, stream};
@@ -167,7 +168,7 @@ pub(super) fn track_completion_stream_outcome(
             } else {
                 use crate::infrastructure::provider::error_identity::ObservationSource;
                 let proto = match protocol {
-                    Some(_) => observation_protocol(protocol),
+                    Some(wire) => ObservationProtocol::from_wire_protocol(wire),
                     None => request.response_protocol(),
                 };
                 Some(RawHttpStreamObserver::for_request(
@@ -233,34 +234,10 @@ pub(super) fn track_completion_stream_outcome(
         },
     ));
     completion.chunks = match protocol {
-        Some(WireProtocol::OpenAiResponses) => guard_pre_output(
+        Some(wire) => guard_pre_output(
             completion.chunks,
-            "responses",
-            "OpenAI Responses",
-            content_is_sse,
-            request.pinned_configuration()?,
-            meta,
-        ),
-        Some(WireProtocol::AnthropicMessages) => guard_pre_output(
-            completion.chunks,
-            "messages",
-            "Anthropic Messages",
-            content_is_sse,
-            request.pinned_configuration()?,
-            meta,
-        ),
-        Some(WireProtocol::GeminiCcpa) => guard_pre_output(
-            completion.chunks,
-            "antigravity",
-            "Antigravity",
-            content_is_sse,
-            request.pinned_configuration()?,
-            meta,
-        ),
-        Some(WireProtocol::OpenAiChatCompletions) => guard_pre_output(
-            completion.chunks,
-            "chat",
-            "Chat Completions",
+            ObservationProtocol::from_wire_protocol(wire),
+            protocol_provider_label(Some(wire)),
             content_is_sse,
             request.pinned_configuration()?,
             meta,
@@ -305,7 +282,7 @@ struct PreOutputGuardState {
     >,
     buffered: VecDeque<Bytes>,
     inspection_buffer: Vec<u8>,
-    protocol: &'static str,
+    protocol: ObservationProtocol,
     provider: &'static str,
     content_is_sse: bool,
     pinned: crate::domain::compatibility::PinnedFingerprintBundle,
@@ -324,7 +301,7 @@ fn guard_pre_output(
     chunks: std::pin::Pin<
         Box<dyn futures_util::Stream<Item = Result<Bytes, AttestedWorkerError>> + Send + 'static>,
     >,
-    protocol: &'static str,
+    protocol: ObservationProtocol,
     provider: &'static str,
     content_is_sse: bool,
     pinned: crate::domain::compatibility::PinnedFingerprintBundle,
@@ -445,12 +422,12 @@ impl PreOutputGuardState {
         if !observation.valid {
             return PreOutputDecision::Release;
         }
-        match observation.pre_output_kind.as_str() {
-            "wait" => PreOutputDecision::Continue,
-            "completed" | "release" => PreOutputDecision::Release,
-            "failure" => {
+        match observation.pre_output_kind {
+            PreOutputKind::Wait => PreOutputDecision::Continue,
+            PreOutputKind::Completed | PreOutputKind::Release => PreOutputDecision::Release,
+            PreOutputKind::Failure => {
                 let ctx = StreamEventFailureContext {
-                    protocol: UpstreamProtocol::from_wire_str(self.protocol),
+                    protocol: UpstreamProtocol::from_observation(self.protocol),
                     raw_frame: &data,
                     canonical: None,
                     response_headers: Some(&self.meta.response_headers),
@@ -481,11 +458,6 @@ impl PreOutputGuardState {
                     ))
                 }
             }
-            _ => PreOutputDecision::Reject(AttestedWorkerError::runtime_message(
-                AttestedWorkerRuntimeStatus::CompletionAdapterResponseShapeInvalid,
-                "decode pre-output compatibility decision",
-                "unknown transport action",
-            )),
         }
     }
 }
@@ -575,12 +547,7 @@ fn raw_json_error_payload(bytes: &[u8]) -> Option<String> {
 }
 
 fn upstream_protocol(protocol: WireProtocol) -> UpstreamProtocol {
-    match protocol {
-        WireProtocol::AnthropicMessages => UpstreamProtocol::Messages,
-        WireProtocol::OpenAiChatCompletions => UpstreamProtocol::Chat,
-        WireProtocol::OpenAiResponses => UpstreamProtocol::Responses,
-        WireProtocol::GeminiCcpa => UpstreamProtocol::Antigravity,
-    }
+    ObservationProtocol::from_wire_protocol(protocol).into_upstream_protocol()
 }
 
 fn protocol_provider_label(protocol: Option<WireProtocol>) -> &'static str {
@@ -590,15 +557,5 @@ fn protocol_provider_label(protocol: Option<WireProtocol>) -> &'static str {
         Some(WireProtocol::OpenAiChatCompletions) => "Chat Completions",
         Some(WireProtocol::GeminiCcpa) => "Antigravity",
         None => "Upstream",
-    }
-}
-
-fn observation_protocol(protocol: Option<WireProtocol>) -> &'static str {
-    match protocol {
-        Some(WireProtocol::OpenAiResponses) => "responses",
-        Some(WireProtocol::AnthropicMessages) => "messages",
-        Some(WireProtocol::OpenAiChatCompletions) => "chat",
-        Some(WireProtocol::GeminiCcpa) => "antigravity",
-        None => "other",
     }
 }

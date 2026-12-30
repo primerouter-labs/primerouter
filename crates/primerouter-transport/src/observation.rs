@@ -1,4 +1,5 @@
 //! Domain-neutral transport measurements. No URLs, headers, payloads, or Display sources.
+use primerouter_core::observation::ObservationOutcome;
 use std::{error::Error, time::Instant};
 use tracing::{Instrument, Span};
 pub(crate) const TARGET: &str = "primerouter.transport.observation";
@@ -28,13 +29,14 @@ impl Activity {
             finished: false,
         }
     }
-    pub(crate) fn finish(&mut self, result: &'static str) {
+    pub(crate) fn finish(&mut self, outcome: ObservationOutcome) {
         if self.finished {
             return;
         }
         self.finished = true;
+        let result = outcome.as_str();
         self.span.in_scope(|| {
-            if matches!(result, "error" | "interrupted" | "cancelled" | "canceled") {
+            if outcome.is_failure() {
                 tracing::warn!(name: "worker.observation", target: TARGET, observation = "activity", stage = self.stage,
                     state = "finished", result, duration_seconds = self.started.elapsed().as_secs_f64());
             } else {
@@ -47,12 +49,16 @@ impl Activity {
         if let Err(error) = result {
             self.span.in_scope(|| failure(self.stage, error));
         }
-        self.finish(if result.is_ok() { "success" } else { "error" });
+        self.finish(if result.is_ok() {
+            ObservationOutcome::Success
+        } else {
+            ObservationOutcome::Error
+        });
     }
 }
 impl Drop for Activity {
     fn drop(&mut self) {
-        self.finish("interrupted");
+        self.finish(ObservationOutcome::Interrupted);
     }
 }
 pub(crate) async fn observe<T, E: Error + 'static>(
@@ -149,7 +155,13 @@ impl Drop for BodyObservation {
     fn drop(&mut self) {
         let _entered = self.span.enter();
         tracing::info!(name: "worker.observation", target: TARGET, observation = "stream_summary", stage = "transport.body",
-            result = if self.failed { "error" } else if self.finished { "eof" } else { "interrupted" }, upstream_bytes = self.bytes,
+            result = if self.failed {
+                ObservationOutcome::Error.as_str()
+            } else if self.finished {
+                "eof"
+            } else {
+                ObservationOutcome::Interrupted.as_str()
+            }, upstream_bytes = self.bytes,
             last_event = if self.failed { "error" } else if self.bytes == 0 { "none" } else { "data" },
             idle_seconds = self.last.elapsed().as_secs_f64(), duration_seconds = self.started.elapsed().as_secs_f64());
     }

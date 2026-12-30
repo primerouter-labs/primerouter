@@ -1,4 +1,6 @@
-import { browserError } from '../../api';
+import { browserError } from "../../api";
+import { MIHOMO_NODE_PROBE_STATUS } from "../../constants/domain";
+import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { OperationFailureHistory } from "../operations/operation-failure-history";
 import { failureMessage } from "../../i18n/generated/resolve-error";
 import i18n from "../../i18n";
@@ -29,9 +31,14 @@ type ProbeKind = "tcp" | "delay";
 type ProbeProgress = { completed: number; total: number };
 type NodeProbeResult = Omit<DesktopMihomoNodeProbe, "connectedIp"> & { connectedIp?: string | null };
 type ProbeTarget = { nodeId: string; revision: string | null; identity: string };
+const LOCAL_NODE_PROBE_STATUS = {
+  QUEUED: "queued",
+  RUNNING: "running",
+} as const;
+
 type NodeProbeState = {
   target: ProbeTarget;
-  status: DesktopMihomoNodeProbe["status"] | "queued" | "running";
+  status: DesktopMihomoNodeProbe["status"] | (typeof LOCAL_NODE_PROBE_STATUS)[keyof typeof LOCAL_NODE_PROBE_STATUS];
   elapsedMillis: number | null;
   connectedIp?: string | null;
   checkedAtUnix: number | null;
@@ -43,7 +50,7 @@ function mergeProbeStates(current: Record<string, NodeProbeState>, targets: Map<
     const target = targets.get(result.nodeId);
     if (!target || result.revision !== target.revision) continue;
     const local = next[result.nodeId];
-    if (local?.status === "queued" || local?.status === "running") continue;
+    if (local?.status === LOCAL_NODE_PROBE_STATUS.QUEUED || local?.status === LOCAL_NODE_PROBE_STATUS.RUNNING) continue;
     if (local?.checkedAtUnix != null && local.checkedAtUnix >= result.checkedAtUnix) continue;
     next[result.nodeId] = { target, status: result.status, elapsedMillis: result.elapsedMillis, connectedIp: result.connectedIp, checkedAtUnix: result.checkedAtUnix };
   }
@@ -245,7 +252,7 @@ export function ClashNodesPage({ t, onSaved }: Props) {
     updateProgress(0);
     setStates((current) => {
       const next = { ...current };
-      for (const target of targets) next[target.nodeId] = { target, status: "queued", elapsedMillis: null, connectedIp: null, checkedAtUnix: current[target.nodeId]?.checkedAtUnix ?? null };
+      for (const target of targets) next[target.nodeId] = { target, status: LOCAL_NODE_PROBE_STATUS.QUEUED, elapsedMillis: null, connectedIp: null, checkedAtUnix: current[target.nodeId]?.checkedAtUnix ?? null };
       return next;
     });
     let cursor = 0;
@@ -254,13 +261,13 @@ export function ClashNodesPage({ t, onSaved }: Props) {
       while (isCurrent() && cursor < targets.length) {
         const target = targets[cursor++];
         if (probeTargets.current.get(target.nodeId) === target) {
-          setStates((current) => ({ ...current, [target.nodeId]: { ...current[target.nodeId], target, status: "running", elapsedMillis: null } }));
+          setStates((current) => ({ ...current, [target.nodeId]: { ...current[target.nodeId], target, status: LOCAL_NODE_PROBE_STATUS.RUNNING, elapsedMillis: null } }));
           let result: NodeProbeResult;
           try {
             result = kind === "tcp" ? await probeDesktopMihomoNode(target.nodeId) : await probeDesktopMihomoDelay(target.nodeId);
           } catch (error) {
             console.error(`Desktop Mihomo ${kind} probe failed for node ${target.nodeId}`, error);
-            result = { nodeId: target.nodeId, status: "failed", elapsedMillis: null, connectedIp: null, checkedAtUnix: Math.floor(Date.now() / 1_000), revision: target.revision };
+            result = { nodeId: target.nodeId, status: MIHOMO_NODE_PROBE_STATUS.FAILED, elapsedMillis: null, connectedIp: null, checkedAtUnix: Math.floor(Date.now() / 1_000), revision: target.revision };
           }
           if (!isCurrent()) return;
           if (probeTargets.current.get(target.nodeId) === target) {
@@ -287,14 +294,14 @@ export function ClashNodesPage({ t, onSaved }: Props) {
 
   function probeLabel(state: NodeProbeState | undefined, kind: ProbeKind = "tcp") {
     if (!state) return t("proxies:mihomo.probe.untested");
-    if (state.status === "success" && state.elapsedMillis !== null) return state.elapsedMillis < 1 ? "<1 ms" : `${Math.round(state.elapsedMillis)} ms`;
+    if (state.status === MIHOMO_NODE_PROBE_STATUS.SUCCESS && state.elapsedMillis !== null) return state.elapsedMillis < 1 ? "<1 ms" : `${Math.round(state.elapsedMillis)} ms`;
     switch (state.status) {
-      case "queued": return t("proxies:mihomo.probe.queued");
-      case "running": return t("proxies:mihomo.probe.running");
-      case "timeout": return t("proxies:mihomo.probe.timeout");
-      case "dnsFailed": return t("proxies:mihomo.probe.dnsFailed");
-      case "unavailable": return t(kind === "tcp" ? "proxies:mihomo.probe.unavailable" : "proxies:mihomo.delay.unavailable");
-      case "unsupported": return t(kind === "tcp" ? "proxies:mihomo.probe.unsupported" : "proxies:mihomo.delay.unsupported");
+      case LOCAL_NODE_PROBE_STATUS.QUEUED: return t("proxies:mihomo.probe.queued");
+      case LOCAL_NODE_PROBE_STATUS.RUNNING: return t("proxies:mihomo.probe.running");
+      case MIHOMO_NODE_PROBE_STATUS.TIMEOUT: return t("proxies:mihomo.probe.timeout");
+      case MIHOMO_NODE_PROBE_STATUS.DNS_FAILED: return t("proxies:mihomo.probe.dnsFailed");
+      case MIHOMO_NODE_PROBE_STATUS.UNAVAILABLE: return t(kind === "tcp" ? "proxies:mihomo.probe.unavailable" : "proxies:mihomo.delay.unavailable");
+      case MIHOMO_NODE_PROBE_STATUS.UNSUPPORTED: return t(kind === "tcp" ? "proxies:mihomo.probe.unsupported" : "proxies:mihomo.delay.unsupported");
       default: return t("proxies:mihomo.probe.failed");
     }
   }
@@ -310,7 +317,7 @@ export function ClashNodesPage({ t, onSaved }: Props) {
     try {
       if (!refreshFailed || pending.length) {
         const items = pending.length ? pending : await importDesktopMihomo(unsavedSelectedIds);
-        if (!items.length) throw browserError("PARTNER_WEB_PROXY_VERIFICATION_FAILED");
+        if (!items.length) throw browserError(PartnerWebErrorCode.PARTNER_WEB_PROXY_VERIFICATION_FAILED);
         if (!pending.length && mounted.current) setImportedCount(items.length);
         if (mounted.current) setPending(items);
         const remaining: DesktopMihomoProxy[] = [];
@@ -417,18 +424,18 @@ export function ClashNodesPage({ t, onSaved }: Props) {
           </TableCell>
           <TableCell className="min-w-52">
             <div className="flex items-center gap-2 text-xs">
-              <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{probe?.status === "running" ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(probe)}</div>
+              <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{probe?.status === LOCAL_NODE_PROBE_STATUS.RUNNING ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(probe)}</div>
               <Tooltip>
                 <TooltipTrigger asChild><span className="inline-flex shrink-0"><Button size="sm" variant="ghost" className="h-7 whitespace-nowrap px-1.5" disabled={locked || loading || Boolean(loadError) || missing} aria-label={t("proxies:mihomo.probe.retest", { name: node.name })} onClick={() => void probeNodes([node.id], "tcp")}><Gauge className="size-4" />{t("proxies:mihomo.probe.testOne")}</Button></span></TooltipTrigger>
                 <TooltipContent>{t("proxies:mihomo.probe.retest", { name: node.name })}</TooltipContent>
               </Tooltip>
             </div>
-            {probe?.status === "success" && probe.connectedIp ? <div className="mt-1 break-all text-[11px] text-muted-foreground">{t("proxies:mihomo.probe.connectedIp")}: <span className="font-mono">{probe.connectedIp}</span></div> : null}
+            {probe?.status === MIHOMO_NODE_PROBE_STATUS.SUCCESS && probe.connectedIp ? <div className="mt-1 break-all text-[11px] text-muted-foreground">{t("proxies:mihomo.probe.connectedIp")}: <span className="font-mono">{probe.connectedIp}</span></div> : null}
             {probe?.checkedAtUnix != null ? <time className="mt-1 block whitespace-nowrap text-[11px] text-muted-foreground" dateTime={new Date(probe.checkedAtUnix * 1_000).toISOString()}>{t("proxies:mihomo.probe.lastChecked", { time: new Date(probe.checkedAtUnix * 1_000).toLocaleString(currentIntlLocale()) })}</time> : null}
           </TableCell>
           <TableCell className="min-w-52">
             <div className="flex items-center gap-2 text-xs">
-              <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{delay?.status === "running" ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(delay, "delay")}</div>
+              <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{delay?.status === LOCAL_NODE_PROBE_STATUS.RUNNING ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(delay, "delay")}</div>
               <Tooltip>
                 <TooltipTrigger asChild><span className="inline-flex shrink-0"><Button size="sm" variant="ghost" className="h-7 whitespace-nowrap px-1.5" disabled={locked || loading || Boolean(loadError) || missing} aria-label={t("proxies:mihomo.delay.retest", { name: node.name })} onClick={() => void probeNodes([node.id], "delay")}><Globe className="size-4" />{t("proxies:mihomo.delay.testOne")}</Button></span></TooltipTrigger>
                 <TooltipContent><p>{t("proxies:mihomo.delay.retest", { name: node.name })}</p><p>{t("proxies:mihomo.delay.details")}</p></TooltipContent>

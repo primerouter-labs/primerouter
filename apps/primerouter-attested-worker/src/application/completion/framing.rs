@@ -70,10 +70,10 @@ pub(crate) async fn send_completion_response_parts(
             let ciphertext_bytes = relay_chunk.payload.as_ref().map(|p| p.message.len()).unwrap_or(0);
         let mut queue = observation::Activity::measured("downstream.encrypted_queue");
             if sender.send(Ok(relay_chunk)).await.is_err() {
-                queue.finish("canceled");
+                queue.finish(primerouter_core::observation::ObservationOutcome::Cancelled);
                 return Ok(None);
             }
-            queue.finish("success");
+            queue.finish(primerouter_core::observation::ObservationOutcome::Success);
             observation::bytes("downstream_ciphertext", ciphertext_bytes);
             current = vec![part];
         } else {
@@ -103,7 +103,7 @@ pub(crate) async fn send_completion_response_parts(
         let ciphertext_bytes = relay_chunk.payload.as_ref().map(|p| p.message.len()).unwrap_or(0);
         let mut queue = observation::Activity::measured("downstream.encrypted_queue");
         if sender.send(Ok(relay_chunk)).await.is_err() {
-            queue.finish("canceled");
+            queue.finish(primerouter_core::observation::ObservationOutcome::Cancelled);
             if carries_receipt {
                 tracing::warn!(name: "worker.observation", target: observation::TARGET,
                     observation = "receipt", stage = "response.deliver_receipt", state = "channel_closed",
@@ -111,7 +111,7 @@ pub(crate) async fn send_completion_response_parts(
             }
             return Ok(None);
         }
-        queue.finish("success");
+        queue.finish(primerouter_core::observation::ObservationOutcome::Success);
         observation::bytes("downstream_ciphertext", ciphertext_bytes);
         if carries_receipt {
             tracing::info!(name: "worker.observation", target: observation::TARGET,

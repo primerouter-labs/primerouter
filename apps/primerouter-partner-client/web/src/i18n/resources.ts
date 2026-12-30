@@ -1,4 +1,5 @@
 import { browserError } from "../api";
+import { PartnerWebErrorCode } from "../constants/error-codes";
 import type { Resource } from "i18next";
 import { LOCALES, type Locale } from "../constants/locale";
 import enErrors from "./generated/en.json";
@@ -50,7 +51,7 @@ export function loadI18nResources(): Resource {
   for (const locale of LOCALES) {
     for (const namespace of I18N_NAMESPACES) {
       if (!resources[locale][namespace]) {
-        throw browserError("PARTNER_WEB_I18N_DICTIONARY_MISSING");
+        throw browserError(PartnerWebErrorCode.PARTNER_WEB_I18N_DICTIONARY_MISSING);
       }
     }
   }

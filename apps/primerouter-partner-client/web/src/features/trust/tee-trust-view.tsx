@@ -41,6 +41,8 @@ import type { Translate } from "../../domain/llm-provider";
 import { formatLocaleDateTime } from "../../i18n/format";
 
 import {
+  TEE_PROFILE_KIND,
+  TEE_REGISTRY_ERROR_CODE,
   TEE_TRUST_MODE,
   TEE_TRUST_PROFILE_STATE,
   TRUST_RELEASE_HISTORY_KIND,
@@ -283,7 +285,7 @@ export function TeeTrustView({ t, onError }: Props) {
 
   const cpaAlignmentBadge = useMemo(() => {
     const effectiveState = cpaRuntime?.state ?? null;
-    if (effectiveState === "blocked") {
+    if (effectiveState === TEE_TRUST_PROFILE_STATE.BLOCKED) {
       return {
         toneClass: "bg-destructive/10 text-destructive",
         icon: ShieldOff,
@@ -397,7 +399,10 @@ export function TeeTrustView({ t, onError }: Props) {
                     onCheckedChange={(checked) =>
                       status &&
                       void updatePolicy({
-                        policy: { ...status.policy, mode: checked ? "trustRegistryAll" : "manualAllowlist" }
+                        policy: {
+                          ...status.policy,
+                          mode: checked ? TEE_TRUST_MODE.TRUST_REGISTRY_ALL : TEE_TRUST_MODE.MANUAL_ALLOWLIST
+                        }
                       })
                     }
                   />
@@ -430,7 +435,7 @@ export function TeeTrustView({ t, onError }: Props) {
                 ) : status?.profiles.length ? (
                   <ul className="divide-y" aria-label={t("trust:environmentList")}>
                     {status.profiles.map((profile) => {
-                      const name = profile.teeProfile === "sev_snp" ? profile.teeProfileLabel : t("trust:localEnvironment");
+                      const name = profile.teeProfile === TEE_PROFILE_KIND.SEV_SNP ? profile.teeProfileLabel : t("trust:localEnvironment");
                       return (
                         <li
                           key={profile.id}
@@ -438,7 +443,7 @@ export function TeeTrustView({ t, onError }: Props) {
                         >
                           <div className="flex min-w-0 items-start gap-3">
                             <span className="mt-0.5 text-muted-foreground">
-                              {profile.teeProfile === "sev_snp" ? <ShieldCheck className="size-4" /> : <Monitor className="size-4" />}
+                              {profile.teeProfile === TEE_PROFILE_KIND.SEV_SNP ? <ShieldCheck className="size-4" /> : <Monitor className="size-4" />}
                             </span>
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
@@ -457,7 +462,7 @@ export function TeeTrustView({ t, onError }: Props) {
                                 ) : null}
                               </div>
                               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                                {profile.teeProfile === "sev_snp" ? profile.evidenceFormatLabel : t("trust:localEvidence")}
+                                {profile.teeProfile === TEE_PROFILE_KIND.SEV_SNP ? profile.evidenceFormatLabel : t("trust:localEvidence")}
                                 <span className="mx-2 text-border">·</span>
                                 {t("trust:identityClaimCount", { count: profile.claimCount })}
                               </p>
@@ -477,7 +482,7 @@ export function TeeTrustView({ t, onError }: Props) {
                               <span className={`text-xs ${stateColor(profile.state)}`}>{t(`trust:state.${profile.state}`)}</span>
                               <Switch
                                 disabled={statusBusy || !registryVerified}
-                                checked={profile.state === "trusted"}
+                                checked={profile.state === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                 aria-label={t("trust:allowEnvironment", { name, version: profile.attestedWorkerVersion })}
                                 onCheckedChange={(checked) => void toggleProfile(status, profile, checked, updatePolicy)}
                               />
@@ -518,7 +523,10 @@ export function TeeTrustView({ t, onError }: Props) {
                     onCheckedChange={(checked) =>
                       status &&
                       void updatePolicy({
-                        cpaPolicy: { ...status.cpaPolicy, mode: checked ? "trustRegistryAll" : "manualAllowlist" }
+                        cpaPolicy: {
+                          ...status.cpaPolicy,
+                          mode: checked ? TEE_TRUST_MODE.TRUST_REGISTRY_ALL : TEE_TRUST_MODE.MANUAL_ALLOWLIST
+                        }
                       })
                     }
                   />
@@ -583,7 +591,7 @@ export function TeeTrustView({ t, onError }: Props) {
                             releaseId: activeCpaPrimaryRelease?.releaseId ?? null,
                             version: cpaRuntime?.activeVersion || activeCpaPrimaryRelease?.version || "—",
                             buildVersion: cpaRuntime?.activeVersion || activeCpaPrimaryRelease?.version || null,
-                            status: "ACTIVE",
+                            status: TRUST_RELEASE_STATUS.ACTIVE,
                             gitCommit: cpaRuntime?.activeGitCommit || activeCpaPrimaryRelease?.gitCommit || "",
                             binarySha256: activeCpaSha,
                             timestampMs: cpaRuntime?.activatedAtUnixMillis ?? activeCpaPrimaryRelease?.activatedAtUnixMillis ?? null,
@@ -625,7 +633,7 @@ export function TeeTrustView({ t, onError }: Props) {
                             releaseId: null,
                             version: cpaRuntime?.observedVersion || t("trust:observedVersionFallback"),
                             buildVersion: cpaRuntime?.observedVersion || null,
-                            status: "OBSERVED",
+                            status: TRUST_RELEASE_STATUS.OBSERVED,
                             gitCommit: cpaRuntime?.observedGitCommit || "",
                             binarySha256: observedCpaSha,
                             timestampMs: cpaRuntime?.lastObservedAtUnix ? cpaRuntime.lastObservedAtUnix * 1000 : null,
@@ -664,7 +672,7 @@ export function TeeTrustView({ t, onError }: Props) {
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-sm font-medium">{primaryVersion}</span>
-                                <LifecycleStatusBadge status={isActive ? "ACTIVE" : "OBSERVED"} t={t} />
+                                <LifecycleStatusBadge status={isActive ? TRUST_RELEASE_STATUS.ACTIVE : TRUST_RELEASE_STATUS.OBSERVED} t={t} />
                                 {primaryCommit ? (
                                   <CopyChip
                                     value={primaryCommit}
@@ -719,7 +727,7 @@ export function TeeTrustView({ t, onError }: Props) {
                                   buildVersion: isActive
                                     ? cpaRuntime?.activeVersion || activeCpaPrimaryRelease?.version || null
                                     : cpaRuntime?.observedVersion || null,
-                                  status: isActive ? "ACTIVE" : "OBSERVED",
+                                  status: isActive ? TRUST_RELEASE_STATUS.ACTIVE : TRUST_RELEASE_STATUS.OBSERVED,
                                   gitCommit: primaryCommit,
                                   binarySha256: primarySha,
                                   timestampMs: isActive
@@ -740,7 +748,7 @@ export function TeeTrustView({ t, onError }: Props) {
                               <span className={`text-xs ${stateColor(primaryState)}`}>{t(`trust:state.${primaryState}`)}</span>
                               <Switch
                                 disabled={statusBusy}
-                                checked={primaryState === "trusted"}
+                                checked={primaryState === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                 aria-label={t("trust:allowCpaVersion", { version: primaryVersion })}
                                 onCheckedChange={(checked) => void toggleCpaRelease(status, primarySha, checked, updatePolicy)}
                               />
@@ -811,7 +819,7 @@ export function TeeTrustView({ t, onError }: Props) {
                               <span className={`text-xs ${stateColor(itemState)}`}>{t(`trust:state.${itemState}`)}</span>
                               <Switch
                                 disabled={statusBusy}
-                                checked={itemState === "trusted"}
+                                checked={itemState === TEE_TRUST_PROFILE_STATE.TRUSTED}
                                 aria-label={t("trust:allowCpaVersion", { version: item.version })}
                                 onCheckedChange={(checked) =>
                                   void toggleCpaRelease(status, item.binarySha256, checked, updatePolicy)
@@ -836,7 +844,11 @@ export function TeeTrustView({ t, onError }: Props) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/15 px-5 py-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-center gap-0.5 rounded-md border bg-background p-0.5 text-xs">
-                {(["all", "tee", "cpa"] as const).map((kind) => (
+                {([
+                  TRUST_RELEASE_HISTORY_KIND.ALL,
+                  TRUST_RELEASE_HISTORY_KIND.TEE,
+                  TRUST_RELEASE_HISTORY_KIND.CPA
+                ] as const).map((kind) => (
                   <button
                     key={kind}
                     type="button"
@@ -859,8 +871,8 @@ export function TeeTrustView({ t, onError }: Props) {
                 {(
                   [
                     { value: "", labelKey: "trust:historyStatusFilter.all" },
-                    { value: "ACTIVE", labelKey: "trust:historyStatusFilter.ACTIVE" },
-                    { value: "RETIRED", labelKey: "trust:historyStatusFilter.RETIRED" }
+                    { value: TRUST_RELEASE_STATUS.ACTIVE, labelKey: "trust:historyStatusFilter.ACTIVE" },
+                    { value: TRUST_RELEASE_STATUS.RETIRED, labelKey: "trust:historyStatusFilter.RETIRED" }
                   ] as const
                 ).map((option) => (
                   <button
@@ -907,7 +919,7 @@ export function TeeTrustView({ t, onError }: Props) {
                   </TableHeader>
                   <TableBody>
                     {historyPage.items.map((item) => {
-                      const isTee = item.kind.toLowerCase() === "tee";
+                      const isTee = item.kind.toLowerCase() === TRUST_RELEASE_HISTORY_KIND.TEE;
                       const rowKey = `${item.kind}-${item.releaseId}-${item.releaseSequence ?? "0"}-${item.digest}`;
                       const commit = item.gitCommit?.trim() || "";
                       const buildCommand = isTee ? workerBuildCommand(commit) : cpaBuildCommand(commit, item.version);
@@ -1235,7 +1247,7 @@ function CpaDiffColumn({
             <span className={`text-xs ${stateColor(trustState)}`}>{t(`trust:state.${trustState}`)}</span>
             <Switch
               disabled={busy}
-              checked={trustState === "trusted"}
+              checked={trustState === TEE_TRUST_PROFILE_STATE.TRUSTED}
               aria-label={t("trust:allowCpaVersion", { version })}
               onCheckedChange={onToggle}
             />
@@ -1276,14 +1288,14 @@ function CopyChip({
 function LifecycleStatusBadge({ status, t }: { status: string; t: Translate }) {
   const normalized = status.trim().toUpperCase();
   const label = formatReleaseStatus(status, t);
-  if (normalized === "ACTIVE") {
+  if (normalized === TRUST_RELEASE_STATUS.ACTIVE) {
     return (
       <span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
         {label}
       </span>
     );
   }
-  if (normalized === "REVOKED") {
+  if (normalized === TRUST_RELEASE_STATUS.REVOKED) {
     return (
       <span className="inline-flex items-center rounded-full border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
         {label}
@@ -1347,7 +1359,7 @@ function ClaimDetailsDialog({
           <DialogTitle>{t("trust:claimsAndBuild")}</DialogTitle>
           <DialogDescription className="mt-1 text-xs">
             {t("trust:claimsDetailsDescription", {
-              tee: profile.teeProfile === "sev_snp" ? profile.teeProfileLabel : t("trust:localEnvironment"),
+              tee: profile.teeProfile === TEE_PROFILE_KIND.SEV_SNP ? profile.teeProfileLabel : t("trust:localEnvironment"),
               version: profile.attestedWorkerVersion
             })}
           </DialogDescription>
@@ -1490,7 +1502,7 @@ function CpaDetailsDialog({
                 {detail.timestampMs ? formatMillis(detail.timestampMs) : "—"}
               </div>
             </div>
-            {detail.lastObservedAtUnix && detail.status !== "OBSERVED" ? (
+            {detail.lastObservedAtUnix && detail.status !== TRUST_RELEASE_STATUS.OBSERVED ? (
               <div>
                 <div className="text-[11px] text-muted-foreground">{t("trust:cpaLastObservedLabel")}</div>
                 <div className="mt-1 text-xs tabular-nums text-foreground">
@@ -1570,7 +1582,7 @@ function ReleaseHistoryDetailsDialog({
   onCopy: (key: string, value: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const isTee = item.kind.toLowerCase() === "tee";
+  const isTee = item.kind.toLowerCase() === TRUST_RELEASE_HISTORY_KIND.TEE;
   const commit = item.gitCommit?.trim() || "";
   const buildCmd = isTee ? workerBuildCommand(commit) : cpaBuildCommand(commit, item.version);
   const kindLabel = isTee
@@ -1690,7 +1702,7 @@ function RegistryUnavailableState({
   t: Translate;
   onRefresh: () => Promise<void>;
 }) {
-  const errorCode = status.registry.errorCode ?? "registryUnavailable";
+  const errorCode = status.registry.errorCode ?? TEE_REGISTRY_ERROR_CODE.REGISTRY_UNAVAILABLE;
   return (
     <div className="grid min-h-44 place-items-center px-6 py-8 text-center">
       <div className="max-w-lg">
@@ -1780,16 +1792,16 @@ function toggleCpaRelease(
   });
 }
 
-const KNOWN_RELEASE_STATUSES = new Set([
-  "OBSERVED",
-  "ACTIVE",
-  "UPLOADED",
-  "DEPRECATED",
-  "RETIRED",
-  "PUBLISHED",
-  "REVOKED",
-  "DRAFT",
-  "CANDIDATE"
+const KNOWN_RELEASE_STATUSES = new Set<string>([
+  TRUST_RELEASE_STATUS.OBSERVED,
+  TRUST_RELEASE_STATUS.ACTIVE,
+  TRUST_RELEASE_STATUS.UPLOADED,
+  TRUST_RELEASE_STATUS.DEPRECATED,
+  TRUST_RELEASE_STATUS.RETIRED,
+  TRUST_RELEASE_STATUS.PUBLISHED,
+  TRUST_RELEASE_STATUS.REVOKED,
+  TRUST_RELEASE_STATUS.DRAFT,
+  TRUST_RELEASE_STATUS.CANDIDATE
 ]);
 
 function formatReleaseStatus(status: string, t: Translate) {
@@ -1801,8 +1813,8 @@ function formatReleaseStatus(status: string, t: Translate) {
 }
 
 function stateColor(state: TrustState) {
-  if (state === "trusted") return "text-emerald-700 dark:text-emerald-400";
-  if (state === "blocked") return "text-destructive";
+  if (state === TEE_TRUST_PROFILE_STATE.TRUSTED) return "text-emerald-700 dark:text-emerald-400";
+  if (state === TEE_TRUST_PROFILE_STATE.BLOCKED) return "text-destructive";
   return "text-muted-foreground";
 }
 

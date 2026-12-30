@@ -1,5 +1,8 @@
 import { parse } from "yaml";
 import type { PartnerProxyDataItem, PartnerProxyProtocol } from "../../api";
+import { PARTNER_PROXY_FALLBACK_MODE, PARTNER_PROXY_PROTOCOL } from "../../constants/domain";
+
+const SUPPORTED_CLASH_PROTOCOLS: readonly string[] = Object.values(PARTNER_PROXY_PROTOCOL);
 
 type ImportNode = {
   name: string;
@@ -18,9 +21,9 @@ export function readClashNodes(text: string): ImportNode[] {
     const port = Number(node?.port);
     const name = String(node?.name ?? host);
     const row = { name, type };
-    const protocol = type === "http" && node.tls === true ? "https" : type;
+    const protocol = type === PARTNER_PROXY_PROTOCOL.HTTP && node.tls === true ? PARTNER_PROXY_PROTOCOL.HTTPS : type;
     if (
-      !["http", "https", "socks5", "socks5h"].includes(protocol) ||
+      !SUPPORTED_CLASH_PROTOCOLS.includes(protocol) ||
       (protocol.startsWith("socks") && node.tls) ||
       node["dialer-proxy"] ||
       node["skip-cert-verify"] ||
@@ -57,7 +60,7 @@ export function readClashNodes(text: string): ImportNode[] {
         enabled: true,
         expiresAtUnix: null,
         expiryWarnDays: 7,
-        fallbackMode: "none",
+        fallbackMode: PARTNER_PROXY_FALLBACK_MODE.NONE,
         fallbackProxyId: null,
       },
     };

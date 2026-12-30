@@ -407,7 +407,7 @@ impl<'a> ClientTrustService<'a> {
         let local = crate::application::usage::local_request_record(
             config,
             request_id,
-            "openai",
+            primerouter_core::protocol::ProviderId::OpenAi.as_str(),
             "",
             RelayRequestType::Sync,
         );
@@ -464,7 +464,7 @@ impl<'a> ClientTrustService<'a> {
             })
             .map_err(&record_failure)?;
         let selected_provider_code = if prepared_route.provider_code.trim().is_empty() {
-            "openai"
+            primerouter_core::protocol::ProviderId::OpenAi.as_str()
         } else {
             prepared_route.provider_code.trim()
         };
@@ -506,7 +506,7 @@ impl<'a> ClientTrustService<'a> {
         let local = crate::application::usage::local_request_record(
             config,
             request_id,
-            "openai",
+            primerouter_core::protocol::ProviderId::OpenAi.as_str(),
             "",
             RelayRequestType::Sync,
         );
@@ -536,11 +536,7 @@ impl<'a> ClientTrustService<'a> {
             .map(|entry| entry.sha256_hex.clone())
             .or_else(|| cached_registry.as_deref().map(sha256_hex))
             .unwrap_or_default();
-        let method_name = match http_method {
-            primerouter_core::protocol::HttpMethod::Get => "GET",
-            primerouter_core::protocol::HttpMethod::Delete => "DELETE",
-            primerouter_core::protocol::HttpMethod::Post => "POST",
-        };
+        let method_name = http_method.as_str();
         let request = crate::domain::provider_api::PrepareUpstreamFileAccessRequest {
             request_id: request_id.to_string(),
             nonce_b64,
@@ -570,7 +566,7 @@ impl<'a> ClientTrustService<'a> {
             })
             .map_err(&record_failure)?;
         let selected_provider_code = if prepared_route.provider_code.trim().is_empty() {
-            "openai"
+            primerouter_core::protocol::ProviderId::OpenAi.as_str()
         } else {
             prepared_route.provider_code.trim()
         };

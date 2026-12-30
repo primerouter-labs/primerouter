@@ -3,16 +3,21 @@ import { cn } from "../../lib/utils";
 import { displayErrorIdentity } from "../../domain/partner-web-errors";
 import type { Translate } from "../../domain/llm-provider";
 import type { ProbeProgress, ProbeStep } from "../../domain/probe-progress";
-import { PROBE_STAGE_ORDER, PROBE_STEP_STATE } from "../../constants/domain";
+import { PROBE_STAGE, PROBE_STAGE_ORDER, PROBE_STEP_STATE, type ProbeStage } from "../../constants/domain";
 import { formatUpstreamBody } from "./format-upstream-body";
 
 export function RecheckItems({ progress, running, t: translate }: { progress: ProbeProgress | null; running: boolean; t: Translate }) {
   const t = (key: string, values?: Record<string, string | number>) => translate(`accounts:${key}`, values);
   const failureLabel = (item: ProbeStep) => displayErrorIdentity({ errorCode: item.errorCode, bizCode: null });
 
-  const labels = {
-    CREDENTIAL: t("recheckItemBinding"), EGRESS: t("recheckItemEgress"), AUTHORIZATION: t("recheckItemAuth"),
-    QUOTA: t("recheckItemQuota"), CAPABILITIES: t("recheckItemModels"), PERSIST: t("recheckLivePersist"), ROUTING: t("recheckItemRouting"),
+  const labels: Record<ProbeStage, string> = {
+    [PROBE_STAGE.CREDENTIAL]: t("recheckItemBinding"),
+    [PROBE_STAGE.EGRESS]: t("recheckItemEgress"),
+    [PROBE_STAGE.AUTHORIZATION]: t("recheckItemAuth"),
+    [PROBE_STAGE.QUOTA]: t("recheckItemQuota"),
+    [PROBE_STAGE.CAPABILITIES]: t("recheckItemModels"),
+    [PROBE_STAGE.PERSIST]: t("recheckLivePersist"),
+    [PROBE_STAGE.ROUTING]: t("recheckItemRouting"),
   };
   return <div className="space-y-3">
     {progress && progress.attempt > 1 ? <p className="text-xs text-muted-foreground">{t("recheckLiveAttempt", { count: progress.attempt })}</p> : null}

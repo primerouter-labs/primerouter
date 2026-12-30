@@ -16,7 +16,9 @@ pub(crate) enum RealtimeInboundOperation {
 impl RealtimeInboundOperation {
     pub(crate) fn from_wire_name(value: &str) -> Option<Self> {
         match value.trim() {
-            "openai.responses.websocket" => Some(Self::OpenAiResponsesWebsocket),
+            primerouter_core::protocol::operation::OPENAI_RESPONSES_WEBSOCKET => {
+                Some(Self::OpenAiResponsesWebsocket)
+            }
             _ => None,
         }
     }

@@ -1,4 +1,5 @@
 //! Strict ABI v1 wire protocol, channel, serving, reasoning, and tool enums.
+use crate::operation;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
@@ -13,25 +14,26 @@ pub enum WireProtocol {
 impl WireProtocol {
     pub fn parse_operation(op: &str) -> Option<Self> {
         match op.trim() {
-            "claude.messages" | "claude.count_tokens" => Some(Self::AnthropicMessages),
-            "openai.chat_completions" => Some(Self::OpenAiChatCompletions),
-            "openai.responses"
-            | "openai.responses.websocket"
-            | "openai.responses_input_tokens"
-            | "chatgpt.codex_responses" => Some(Self::OpenAiResponses),
-            "antigravity.stream_generate_content" | "antigravity.generate_content" => {
-                Some(Self::GeminiCcpa)
+            operation::CLAUDE_MESSAGES | operation::CLAUDE_COUNT_TOKENS => {
+                Some(Self::AnthropicMessages)
             }
+            operation::OPENAI_CHAT_COMPLETIONS => Some(Self::OpenAiChatCompletions),
+            operation::OPENAI_RESPONSES
+            | operation::OPENAI_RESPONSES_WEBSOCKET
+            | operation::OPENAI_RESPONSES_INPUT_TOKENS
+            | operation::CHATGPT_CODEX_RESPONSES => Some(Self::OpenAiResponses),
+            operation::ANTIGRAVITY_STREAM_GENERATE_CONTENT
+            | operation::ANTIGRAVITY_GENERATE_CONTENT => Some(Self::GeminiCcpa),
             _ => None,
         }
     }
 
     pub const fn default_operation(self) -> &'static str {
         match self {
-            Self::AnthropicMessages => "claude.messages",
-            Self::OpenAiChatCompletions => "openai.chat_completions",
-            Self::OpenAiResponses => "openai.responses",
-            Self::GeminiCcpa => "antigravity.stream_generate_content",
+            Self::AnthropicMessages => operation::CLAUDE_MESSAGES,
+            Self::OpenAiChatCompletions => operation::OPENAI_CHAT_COMPLETIONS,
+            Self::OpenAiResponses => operation::OPENAI_RESPONSES,
+            Self::GeminiCcpa => operation::ANTIGRAVITY_STREAM_GENERATE_CONTENT,
         }
     }
 }

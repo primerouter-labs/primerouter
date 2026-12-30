@@ -21,6 +21,7 @@ import type {
   TeeTrustPolicyUpdate,
   TeeTrustStatus
 } from "../../shared/api/types";
+import { PROVIDER_CODE, PROVIDER_CODE_ALIAS } from "../../shared/constants/domain";
 import {
   OFFICIAL_PROVIDER_DOMAIN_PRESETS,
   appendConfirmedOrgId,
@@ -62,27 +63,27 @@ type ProviderAccent = {
 };
 
 const PROVIDER_ACCENTS: Record<string, ProviderAccent> = {
-  anthropic: {
+  [PROVIDER_CODE.ANTHROPIC]: {
     monogram: "A",
     tileClass: "border-orange-500/25 bg-orange-500/10 text-orange-700 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300"
   },
-  openai: {
+  [PROVIDER_CODE.OPENAI]: {
     monogram: "O",
     tileClass: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300"
   },
-  antigravity: {
+  [PROVIDER_CODE.ANTIGRAVITY]: {
     monogram: "G",
     tileClass: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
   },
-  google: {
+  [PROVIDER_CODE.GOOGLE]: {
     monogram: "G",
     tileClass: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300"
   },
-  deepseek: {
+  [PROVIDER_CODE.DEEPSEEK]: {
     monogram: "D",
     tileClass: "border-indigo-500/25 bg-indigo-500/10 text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-400/15 dark:text-indigo-300"
   },
-  kiro: {
+  [PROVIDER_CODE.KIRO]: {
     monogram: "K",
     tileClass: "border-violet-500/25 bg-violet-500/10 text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/15 dark:text-violet-300"
   }
@@ -90,10 +91,10 @@ const PROVIDER_ACCENTS: Record<string, ProviderAccent> = {
 
 function canonicalProviderKey(raw: string): string {
   const key = raw.trim().toLowerCase();
-  if (key === "claude") return "anthropic";
-  if (key === "chatgpt") return "openai";
-  if (key === "google") return "antigravity";
-  if (key === "kiro_cpa") return "kiro";
+  if (key === PROVIDER_CODE_ALIAS.CLAUDE) return PROVIDER_CODE.ANTHROPIC;
+  if (key === PROVIDER_CODE_ALIAS.CHATGPT) return PROVIDER_CODE.OPENAI;
+  if (key === PROVIDER_CODE.GOOGLE) return PROVIDER_CODE.ANTIGRAVITY;
+  if (key === PROVIDER_CODE_ALIAS.KIRO_CPA) return PROVIDER_CODE.KIRO;
   return key;
 }
 

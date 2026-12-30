@@ -520,21 +520,73 @@ pub(crate) struct EffortVariantGroup {
     pub(crate) default_model: Option<String>,
 }
 
+/// Client-local Codex reasoning effort preset (keeps `ultra`/`persistent`
+/// strictly outside public canonical `ReasoningEffort` per architecture rules).
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum CodexEffortPreset {
+    Canonical(CanonicalReasoningEffort),
+    Ultra,
+    Persistent,
+}
+
+impl CodexEffortPreset {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("ultra") {
+            Some(Self::Ultra)
+        } else if trimmed.eq_ignore_ascii_case("persistent") {
+            Some(Self::Persistent)
+        } else {
+            CanonicalReasoningEffort::parse(trimmed).map(Self::Canonical)
+        }
+    }
+
+    pub(crate) const fn sort_rank(self) -> usize {
+        match self {
+            Self::Canonical(CanonicalReasoningEffort::None) => 0,
+            Self::Canonical(CanonicalReasoningEffort::Minimal) => 1,
+            Self::Canonical(CanonicalReasoningEffort::Low) => 2,
+            Self::Canonical(CanonicalReasoningEffort::Medium) => 3,
+            Self::Canonical(CanonicalReasoningEffort::High) => 4,
+            Self::Canonical(CanonicalReasoningEffort::Xhigh) => 5,
+            Self::Canonical(CanonicalReasoningEffort::Max) => 6,
+            Self::Ultra => 7,
+            Self::Persistent => 8,
+            Self::Canonical(CanonicalReasoningEffort::Disabled) => usize::MAX,
+        }
+    }
+
+    pub(crate) const fn description(self) -> &'static str {
+        match self {
+            Self::Canonical(CanonicalReasoningEffort::None) => "Disable reasoning",
+            Self::Canonical(CanonicalReasoningEffort::Minimal) => {
+                "Fastest responses with minimal reasoning"
+            }
+            Self::Canonical(CanonicalReasoningEffort::Low) => {
+                "Fast responses with lighter reasoning"
+            }
+            Self::Canonical(CanonicalReasoningEffort::Medium) => {
+                "Balances speed and reasoning depth for everyday tasks"
+            }
+            Self::Canonical(CanonicalReasoningEffort::High) => {
+                "Greater reasoning depth for complex problems"
+            }
+            Self::Canonical(CanonicalReasoningEffort::Xhigh) => {
+                "Extra high reasoning depth for complex problems"
+            }
+            Self::Canonical(CanonicalReasoningEffort::Max) => {
+                "Maximum reasoning depth for the hardest problems"
+            }
+            Self::Ultra => "Maximum reasoning with automatic task delegation",
+            Self::Persistent => "Keep working on long-running tasks",
+            Self::Canonical(CanonicalReasoningEffort::Disabled) => "Disable reasoning",
+        }
+    }
+}
+
 pub(crate) fn effort_sort_rank(effort: &str) -> usize {
-    const ORDER: [&str; 9] = [
-        CanonicalReasoningEffort::None.as_str(),
-        CanonicalReasoningEffort::Minimal.as_str(),
-        CanonicalReasoningEffort::Low.as_str(),
-        CanonicalReasoningEffort::Medium.as_str(),
-        CanonicalReasoningEffort::High.as_str(),
-        CanonicalReasoningEffort::Xhigh.as_str(),
-        CanonicalReasoningEffort::Max.as_str(),
-        "ultra",
-        "persistent",
-    ];
-    ORDER
-        .iter()
-        .position(|known| known.eq_ignore_ascii_case(effort))
+    CodexEffortPreset::parse(effort)
+        .map(CodexEffortPreset::sort_rank)
         .unwrap_or(usize::MAX)
 }
 
@@ -1672,7 +1724,7 @@ fn coverage_plan_code(
 fn scope_id(scope: &LocalKeyRouteScope) -> String {
     let models = scope.models.join(",");
     [
-        scope_type_code(&scope.scope_type),
+        scope.scope_type.as_str(),
         scope.provider_code.as_deref().unwrap_or("*"),
         scope.channel_code.as_deref().unwrap_or("*"),
         scope.plan_code.as_deref().unwrap_or("*"),
@@ -1682,17 +1734,6 @@ fn scope_id(scope: &LocalKeyRouteScope) -> String {
         models.as_str(),
     ]
     .join(":")
-}
-
-fn scope_type_code(scope_type: &LocalKeyRouteScopeType) -> &'static str {
-    match scope_type {
-        LocalKeyRouteScopeType::Platform => "PLATFORM",
-        LocalKeyRouteScopeType::LlmProvider => "LLM_PROVIDER",
-        LocalKeyRouteScopeType::Channel => "CHANNEL",
-        LocalKeyRouteScopeType::Plan => "PLAN",
-        LocalKeyRouteScopeType::PrivateSpace => "PRIVATE_SPACE",
-        LocalKeyRouteScopeType::OrgByokPool => "ORG_BYOK_POOL",
-    }
 }
 
 fn preferred_name(name: &str, code: &str) -> String {

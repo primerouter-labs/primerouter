@@ -312,8 +312,8 @@ pub(super) async fn import_credential(
     let tokens = match exchange(
         http,
         "",
-        "antigravity",
-        "antigravity_oauth",
+        ProviderId::Antigravity.as_str(),
+        ChannelKind::AntigravityOauth.as_str(),
         rt,
         None,
         |request| request.fingerprint_pool_partition(format!("oauth-import:{operation_id}")),
@@ -322,7 +322,10 @@ pub(super) async fn import_credential(
     {
         OAuthRefreshOutcome::Refreshed(tokens) => tokens,
         OAuthRefreshOutcome::Rejected(rejection) => {
-            return Err(super::rejection_to_error("antigravity", rejection));
+            return Err(super::rejection_to_error(
+                ProviderId::Antigravity.as_str(),
+                rejection,
+            ));
         }
     };
     let identity = match fetch_userinfo(http, &pinned, operation_id, &tokens.access_token).await? {
@@ -395,8 +398,8 @@ async fn fetch_userinfo(
     if !is_success {
         let error = failure_funnel::http_error_for_payload(
             "",
-            "antigravity",
-            "antigravity_oauth",
+            ProviderId::Antigravity.as_str(),
+            ChannelKind::AntigravityOauth.as_str(),
             PartnerCredentialAuthMode::AntigravityOAuth,
             Some(access_token),
             status,

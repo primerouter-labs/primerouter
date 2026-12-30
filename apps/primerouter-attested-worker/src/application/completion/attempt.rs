@@ -101,16 +101,16 @@ pub(super) async fn stream_request_response(
                 {
                     CompletionRetryDecision::Retry => {
                         observation::retry("relay_selected", attempt_ordinal);
-                        attempt_observation.finish("retry");
+                        attempt_observation.finish(observation::ActivityOutcome::Retry);
                         account_retry_count += 1;
                         continue;
                     }
                     CompletionRetryDecision::NotRequested => {
-                        attempt_observation.finish("error");
+                        attempt_observation.finish(primerouter_core::observation::ObservationOutcome::Error);
                         return Err(error);
                     }
                     CompletionRetryDecision::Terminal(error) => {
-                        attempt_observation.finish("error");
+                        attempt_observation.finish(primerouter_core::observation::ObservationOutcome::Error);
                         return Err(error);
                     }
                 }
@@ -252,8 +252,9 @@ pub(super) async fn stream_request_response(
                         },
                         upstream_started_at,
                     );
-                    attempt_observation.finish("canceled");
-                    observation::outcome("canceled");
+                    attempt_observation
+                        .finish(primerouter_core::observation::ObservationOutcome::Cancelled);
+                    observation::outcome(primerouter_core::observation::ObservationOutcome::Cancelled);
                     return Ok(());
                 }
                 result = upstream_future => result,
@@ -287,7 +288,7 @@ pub(super) async fn stream_request_response(
                         upstream_status_code = error.upstream_status_code().map(u64::from),
                         upstream_error_code = error.upstream_code(), error = %error,
                         "Retrying the existing account after TLS handshake failure");
-                    attempt_observation.finish("retry");
+                    attempt_observation.finish(observation::ActivityOutcome::Retry);
                     continue;
                 }
                 CompletionStreamResult::PreOutputFailure {
@@ -362,9 +363,10 @@ pub(super) async fn stream_request_response(
                     );
                 }
                 attempt_observation.finish(if sender.is_closed() {
-                    "canceled"
+                    primerouter_core::observation::ObservationOutcome::Cancelled
                 } else {
-                    observation::current_outcome().unwrap_or("success")
+                    observation::current_outcome()
+                        .unwrap_or(primerouter_core::observation::ObservationOutcome::Success)
                 });
                 return Ok(());
             }
@@ -401,7 +403,7 @@ pub(super) async fn stream_request_response(
                 .await?;
                 if retry_decision.is_retry() {
                     observation::retry("relay_selected", attempt_ordinal);
-                    attempt_observation.finish("retry");
+                    attempt_observation.finish(observation::ActivityOutcome::Retry);
                     account_retry_count += 1;
                     continue;
                 }
@@ -417,7 +419,7 @@ pub(super) async fn stream_request_response(
                 )
                 .await?;
                 observation::failure("request.attempt", &error);
-                attempt_observation.finish("error");
+                attempt_observation.finish(primerouter_core::observation::ObservationOutcome::Error);
                 return Err(error);
             }
         }
@@ -425,13 +427,16 @@ pub(super) async fn stream_request_response(
 }
 
 fn is_tls_handshake_failure(error: &AttestedWorkerError) -> bool {
-    matches!(
-        error.error_code(),
-        "TRANSPORT_TLS_HANDSHAKE_FAILED"
-            | "TRANSPORT_TLS_HANDSHAKE_TIMED_OUT"
-            | "TRANSPORT_FINGERPRINT_TLS_HANDSHAKE_FAILED"
-            | "TRANSPORT_FINGERPRINT_TLS_HANDSHAKE_TIMED_OUT"
-    )
+    use primerouter_error_contract::ApiStatus;
+    use primerouter_transport::error::TransportErrorCode;
+    [
+        TransportErrorCode::TlsHandshakeFailed,
+        TransportErrorCode::TlsHandshakeTimedOut,
+        TransportErrorCode::FingerprintTlsHandshakeFailed,
+        TransportErrorCode::FingerprintTlsHandshakeTimedOut,
+    ]
+    .iter()
+    .any(|code| error.error_code() == code.error_code())
 }
 
 fn selected_completion_credential(

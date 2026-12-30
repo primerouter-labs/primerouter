@@ -85,15 +85,14 @@ pub(super) fn retry_openai_body_after_continuation_error_content(
 fn continuation_retry_trigger(
     observation: &crate::infrastructure::provider::error_identity::EventObservation,
 ) -> Option<RetryRecoveryTrigger> {
-    match observation
-        .error
-        .as_ref()
-        .and_then(|err| err.recovery.as_deref())
-    {
-        Some("continuation_invalid") => {
+    use crate::infrastructure::provider::error_identity::ObservedErrorRecovery;
+    match observation.error.as_ref().and_then(|err| err.recovery) {
+        Some(ObservedErrorRecovery::ContinuationInvalid) => {
             Some(RetryRecoveryTrigger::ResponsesInvalidEncryptedContent)
         }
-        Some("continuation_missing") => Some(RetryRecoveryTrigger::ResponsesPreviousNotFound),
+        Some(ObservedErrorRecovery::ContinuationMissing) => {
+            Some(RetryRecoveryTrigger::ResponsesPreviousNotFound)
+        }
         _ => None,
     }
 }
@@ -144,7 +143,7 @@ pub(crate) fn retry_openai_body_after_inline_continuation_error(
     if serde_json::from_str::<Value>(&text).is_ok() {
         let obs = crate::infrastructure::provider::error_identity::observe_frame(
             &pinned,
-            "responses",
+            crate::domain::error_classifier::ObservationProtocol::Responses,
             &text,
         )?;
         trigger = continuation_retry_trigger(&obs);
@@ -159,7 +158,7 @@ pub(crate) fn retry_openai_body_after_inline_continuation_error(
             {
                 let obs = crate::infrastructure::provider::error_identity::observe_frame(
                     &pinned,
-                    "responses",
+                    crate::domain::error_classifier::ObservationProtocol::Responses,
                     &data,
                 )?;
                 if obs.pre_output_wait {
@@ -176,7 +175,7 @@ pub(crate) fn retry_openai_body_after_inline_continuation_error(
         {
             let obs = crate::infrastructure::provider::error_identity::observe_frame(
                 &pinned,
-                "responses",
+                crate::domain::error_classifier::ObservationProtocol::Responses,
                 &data,
             )?;
             trigger = continuation_retry_trigger(&obs);
@@ -221,7 +220,7 @@ pub(crate) async fn peek_responses_stream_continuation_retry(
                     };
                     let obs = crate::infrastructure::provider::error_identity::observe_frame(
                         &pinned,
-                        "responses",
+                        crate::domain::error_classifier::ObservationProtocol::Responses,
                         &data,
                     )?;
                     if obs.done {
@@ -251,7 +250,7 @@ pub(crate) async fn peek_responses_stream_continuation_retry(
                 {
                     let obs = crate::infrastructure::provider::error_identity::observe_frame(
                         &pinned,
-                        "responses",
+                        crate::domain::error_classifier::ObservationProtocol::Responses,
                         text.trim(),
                     )?;
                     if let Some(trigger) = continuation_retry_trigger(&obs)
@@ -281,7 +280,7 @@ pub(crate) async fn peek_responses_stream_continuation_retry(
                 {
                     let obs = crate::infrastructure::provider::error_identity::observe_frame(
                         &pinned,
-                        "responses",
+                        crate::domain::error_classifier::ObservationProtocol::Responses,
                         &data,
                     )?;
                     if let Some(trigger) = continuation_retry_trigger(&obs)

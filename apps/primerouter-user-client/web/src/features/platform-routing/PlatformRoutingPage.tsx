@@ -14,6 +14,7 @@ import { ModelPriceTable } from "../../components/pricing/model-price-table";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import { requestJson } from "../../shared/api/http";
 import type { TeeTrustPolicyUpdate, TeeTrustStatus } from "../../shared/api/types";
+import { ROUTE_SELECTION_MODE } from "../../shared/constants/domain";
 import { appendProviderConfirmedDomains, unapprovedDomainsForProvider } from "../../shared/lib/outbound-domains";
 import { cn } from "../../lib/utils";
 import { CapacityDialog, ModelQuoteSummary, QuoteReference, QuoteState, ReviewBadge } from "./PlatformRoutingDetails";
@@ -75,7 +76,7 @@ function Editor({ data: incoming, keyName, preferenceId, readOnly, browseActions
   const [pending, setPending] = useState<Draft>();
   const conflicts = useMemo(() => capacityConflicts(routes, draft), [routes, draft]);
   const pendingConflicts = pending && capacityConflicts(routes, pending);
-  const [mode, setMode] = useState<Mode>(policy.routeSelection?.mode ?? "SMART");
+  const [mode, setMode] = useState<Mode>(policy.routeSelection?.mode ?? ROUTE_SELECTION_MODE.SMART);
   const [order, setOrder] = useState(() => makeOrder(routes, policy));
   const [initialRoute] = useState(() =>
     routes.filter(route => !route.room).sort((left, right) => routeRank(right, saved) - routeRank(left, saved))[0],
@@ -86,7 +87,7 @@ function Editor({ data: incoming, keyName, preferenceId, readOnly, browseActions
   const [modelEditor, setModelEditor] = useState<string>();
   const [priceDetail, setPriceDetail] = useState<{ group: ModelGroup; route: Route }>();
   const [confirmDomainTarget, setConfirmDomainTarget] = useState<{ providerCode: string; routeName: string; domains: string[] }>();
-  const [showOrder, setShowOrder] = useState(mode === "ORDERED");
+  const [showOrder, setShowOrder] = useState(mode === ROUTE_SELECTION_MODE.ORDERED);
   const [privateSource, setPrivateSource] = useState(false);
   const availabilityPreferenceKey = `primerouter.routing.only-available.${preferenceId}`;
   const [supplyOnly, setSupplyOnly] = useState(() => localStorage.getItem(availabilityPreferenceKey) !== "false");
@@ -195,13 +196,13 @@ function Editor({ data: incoming, keyName, preferenceId, readOnly, browseActions
 
   function adopt(next: PlatformPolicy, nextRoutes = routes) {
     const nextDraft = makeDraft(nextRoutes, next);
-    const nextMode = next.routeSelection?.mode ?? "SMART";
+    const nextMode = next.routeSelection?.mode ?? ROUTE_SELECTION_MODE.SMART;
     setPolicy(next);
     setSaved(nextDraft);
     setDraft(nextDraft);
     setOrder(makeOrder(nextRoutes, next));
     setMode(nextMode);
-    setShowOrder(nextMode === "ORDERED");
+    setShowOrder(nextMode === ROUTE_SELECTION_MODE.ORDERED);
     setImages(new Set(next.imageModelPolicies.map(item => item.imageModelSpecId)));
     if (nextRoutes === routes) resetSearch();
   }
@@ -280,7 +281,7 @@ function Editor({ data: incoming, keyName, preferenceId, readOnly, browseActions
 
   const missingCapacity = routes.some(route => route.models.some(model => hasModel(draft[route.id], model) && !model.maxInputTokens));
   const missingCap = selected.some(route => !route.room && !draft[route.id].ratio);
-  const canSave = !readOnly && !saving && !missingCapacity && !missingCap && !conflicts.length && (mode === "SMART" || selected.length > 0);
+  const canSave = !readOnly && !saving && !missingCapacity && !missingCap && !conflicts.length && (mode === ROUTE_SELECTION_MODE.SMART || selected.length > 0);
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   return <form className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" onSubmit={event => {
     event.preventDefault();
@@ -330,17 +331,17 @@ function Editor({ data: incoming, keyName, preferenceId, readOnly, browseActions
           {!readOnly && !imageTab && <div className="flex min-w-0 max-w-md flex-col gap-1.5 sm:items-end">
             <div role="group" aria-label={t("localKeys.routeSelection")} className="flex flex-wrap items-center gap-2">
             <div className="inline-flex gap-1 rounded-lg bg-muted/65 p-1">
-              <Segment active={mode === "SMART"} onClick={() => setMode("SMART")}>{t("platformRouting.smart")}</Segment>
-              <Segment active={mode === "ORDERED"} onClick={() => { setMode("ORDERED"); setShowOrder(true); }}>{t("platformRouting.ordered")}</Segment>
+              <Segment active={mode === ROUTE_SELECTION_MODE.SMART} onClick={() => setMode(ROUTE_SELECTION_MODE.SMART)}>{t("platformRouting.smart")}</Segment>
+              <Segment active={mode === ROUTE_SELECTION_MODE.ORDERED} onClick={() => { setMode(ROUTE_SELECTION_MODE.ORDERED); setShowOrder(true); }}>{t("platformRouting.ordered")}</Segment>
             </div>
-            {mode === "ORDERED" && <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" aria-expanded={showOrder} onClick={() => setShowOrder(value => !value)}>
+            {mode === ROUTE_SELECTION_MODE.ORDERED && <Button type="button" size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" aria-expanded={showOrder} onClick={() => setShowOrder(value => !value)}>
               <ListOrdered className="size-4" />{t("platformRouting.priority")}
             </Button>}
             </div>
             <p className="text-xs leading-5 text-muted-foreground sm:text-end">{t(`localKeys.routeSelectionDescription.${mode}`)}</p>
           </div>}
         </div>
-        {!readOnly && !imageTab && mode === "ORDERED" && showOrder && <PlatformRoutingOrder selected={selected} rules={draft} routeLabel={routeLabel}
+        {!readOnly && !imageTab && mode === ROUTE_SELECTION_MODE.ORDERED && showOrder && <PlatformRoutingOrder selected={selected} rules={draft} routeLabel={routeLabel}
           onMove={(id, target) => {
             setOrder(current => {
               const from = current.indexOf(id);

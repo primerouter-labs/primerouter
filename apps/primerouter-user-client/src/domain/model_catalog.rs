@@ -421,7 +421,10 @@ pub(crate) fn project_codex_models(
     let persistent_capable_models: BTreeSet<String> = if catalog.managed_by_org {
         visible
             .keys()
-            .filter(|(provider, _)| provider.eq_ignore_ascii_case("openai"))
+            .filter(|(provider, _)| {
+                primerouter_core::protocol::ProviderId::parse(provider)
+                    == Some(primerouter_core::protocol::ProviderId::OpenAi)
+            })
             .map(|(_, model)| model.clone())
             .collect()
     } else {
@@ -429,8 +432,10 @@ pub(crate) fn project_codex_models(
         routes.extend(private_space_route_options(catalog, coverage));
         let mut allowed = BTreeSet::new();
         for route in routes {
-            if !route.provider_code.eq_ignore_ascii_case("openai")
-                || route.channel_code.eq_ignore_ascii_case("api_key")
+            if primerouter_core::protocol::ProviderId::parse(&route.provider_code)
+                != Some(primerouter_core::protocol::ProviderId::OpenAi)
+                || primerouter_core::protocol::ChannelKind::parse(&route.channel_code)
+                    == Some(primerouter_core::protocol::ChannelKind::ApiKey)
             {
                 continue;
             }
@@ -543,7 +548,10 @@ pub(crate) fn project_codex_models(
         // router UI (hiding reasoning controls and locking mid-thread switches). Exclude
         // non-OpenAI models named `"auto"` (such as Kiro's `auto`) from the Codex catalog
         // while keeping them available in `/v1/models` and direct API requests.
-        if slug.eq_ignore_ascii_case("auto") && !provider_code.eq_ignore_ascii_case("openai") {
+        if slug.eq_ignore_ascii_case("auto")
+            && primerouter_core::protocol::ProviderId::parse(provider_code)
+                != Some(primerouter_core::protocol::ProviderId::OpenAi)
+        {
             continue;
         }
         let provider_label = provider_names
@@ -569,7 +577,10 @@ pub(crate) fn project_codex_models(
                     .or_else(|| {
                         efforts
                             .iter()
-                            .find(|effort| effort.as_str() != "none")
+                            .find(|effort| {
+                                effort.as_str()
+                                    != primerouter_core::CanonicalReasoningEffort::None.as_str()
+                            })
                             .cloned()
                     })
                     .or_else(|| efforts.first().cloned());
@@ -580,7 +591,9 @@ pub(crate) fn project_codex_models(
                 let sort_order = min_sort_order(&all_options);
                 let configured_context = configured_context_window(&all_options);
                 let supports_image = all_options.iter().any(|value| value.supports_image_input);
-                let has_reasoning_effort = efforts.iter().any(|effort| effort != "none");
+                let has_reasoning_effort = efforts.iter().any(|effort| {
+                    effort != primerouter_core::CanonicalReasoningEffort::None.as_str()
+                });
                 let merged_capability = merged_responses_capability(&all_options);
                 let supports_reasoning_summary = has_reasoning_effort
                     || merged_capability
@@ -613,6 +626,7 @@ pub(crate) fn project_codex_models(
                 let efforts_configured = all_routes_reported && capability.efforts_configured;
                 let can_disable_reasoning =
                     all_routes_reported && capability.can_disable_reasoning == Some(true);
+                let none_effort = primerouter_core::CanonicalReasoningEffort::None.as_str();
                 let mut efforts: Vec<String> = if efforts_configured
                     && capability.supports_reasoning != Some(false)
                 {
@@ -620,14 +634,14 @@ pub(crate) fn project_codex_models(
                         .supported_efforts
                         .iter()
                         .map(|effort| effort.to_ascii_lowercase())
-                        .filter(|effort| effort != "none")
+                        .filter(|effort| effort != none_effort)
                         .collect()
                 } else {
                     Vec::new()
                 };
                 // The native Responses protocol uses none to disable reasoning.
                 if can_disable_reasoning {
-                    efforts.push("none".into());
+                    efforts.push(none_effort.into());
                 }
                 efforts.sort_by_key(|effort| (effort_sort_rank(effort), effort.clone()));
                 efforts.dedup();
@@ -638,7 +652,7 @@ pub(crate) fn project_codex_models(
                         .default_effort
                         .as_deref()
                         .map(str::to_ascii_lowercase)
-                        .filter(|value| value != "none" && efforts.contains(value))
+                        .filter(|value| value != none_effort && efforts.contains(value))
                 } else {
                     None
                 };
@@ -653,7 +667,8 @@ pub(crate) fn project_codex_models(
                 let supports_image = options.iter().any(|value| value.supports_image_input);
                 let override_efforts = (efforts_configured || can_disable_reasoning)
                     .then_some(efforts.as_slice());
-                let allow_persistent = provider_code.eq_ignore_ascii_case("openai")
+                let allow_persistent = primerouter_core::protocol::ProviderId::parse(provider_code)
+                    == Some(primerouter_core::protocol::ProviderId::OpenAi)
                     && persistent_capable_models.contains(slug);
                 let Some(descriptor) = build_codex_model_descriptor(
                     descriptors,
@@ -745,18 +760,9 @@ fn configured_context_window(options: &[&ClientApiKeyCatalogModel]) -> Option<u6
 }
 
 fn codex_reasoning_effort_description(effort: &str) -> &str {
-    match effort {
-        "none" => "Disable reasoning",
-        "minimal" => "Fastest responses with minimal reasoning",
-        "low" => "Fast responses with lighter reasoning",
-        "medium" => "Balances speed and reasoning depth for everyday tasks",
-        "high" => "Greater reasoning depth for complex problems",
-        "xhigh" => "Extra high reasoning depth for complex problems",
-        "max" => "Maximum reasoning depth for the hardest problems",
-        "ultra" => "Maximum reasoning with automatic task delegation",
-        "persistent" => "Keep working on long-running tasks",
-        other => other,
-    }
+    crate::domain::client_policy::CodexEffortPreset::parse(effort)
+        .map(crate::domain::client_policy::CodexEffortPreset::description)
+        .unwrap_or(effort)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -837,22 +843,39 @@ fn build_codex_model_descriptor(
                     })
             })
             .collect();
+        use crate::domain::client_policy::CodexEffortPreset;
+        use primerouter_core::CanonicalReasoningEffort;
         if is_official
-            && efforts.iter().any(|e| matches!(e.as_str(), "max" | "xhigh"))
-            && !efforts.iter().any(|e| e == "ultra")
-            && let Some(ultra) = existing_levels
+            && efforts.iter().any(|e| {
+                matches!(
+                    CanonicalReasoningEffort::parse(e),
+                    Some(CanonicalReasoningEffort::Max | CanonicalReasoningEffort::Xhigh)
+                )
+            })
+            && !efforts
                 .iter()
-                .find(|item| item.get("effort").and_then(|v| v.as_str()) == Some("ultra"))
+                .any(|e| CodexEffortPreset::parse(e) == Some(CodexEffortPreset::Ultra))
+            && let Some(ultra) = existing_levels.iter().find(|item| {
+                item.get("effort")
+                    .and_then(|v| v.as_str())
+                    .and_then(CodexEffortPreset::parse)
+                    == Some(CodexEffortPreset::Ultra)
+            })
         {
             levels.push(ultra.clone());
         }
         if is_official
             && allow_persistent
             && !efforts.is_empty()
-            && !efforts.iter().any(|e| e == "persistent")
-            && let Some(persistent) = existing_levels
+            && !efforts
                 .iter()
-                .find(|item| item.get("effort").and_then(|v| v.as_str()) == Some("persistent"))
+                .any(|e| CodexEffortPreset::parse(e) == Some(CodexEffortPreset::Persistent))
+            && let Some(persistent) = existing_levels.iter().find(|item| {
+                item.get("effort")
+                    .and_then(|v| v.as_str())
+                    .and_then(CodexEffortPreset::parse)
+                    == Some(CodexEffortPreset::Persistent)
+            })
         {
             levels.push(persistent.clone());
         }
@@ -871,7 +894,7 @@ fn build_codex_model_descriptor(
             .or_else(|| {
                 efforts
                     .iter()
-                    .find(|effort| effort.as_str() != "none")
+                    .find(|effort| effort.as_str() != CanonicalReasoningEffort::None.as_str())
                     .cloned()
             });
         object.insert(

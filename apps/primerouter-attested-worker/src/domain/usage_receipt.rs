@@ -2,15 +2,64 @@ use crate::domain::error::AttestedWorkerError;
 use primerouter_trust::{Usage, UsageReceiptOutcome, UsageReceiptOutcomeStatus};
 use serde_json::{Map, Value};
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum UsageFormat {
+    AnthropicMessages,
+    OpenAiResponses,
+    OpenAiChatCompletion,
+    GoogleAntigravity,
+    OpenAiAudio,
+    OpenAiFiles,
+    Google,
+    GoogleInteractions,
+    Synthetic,
+    SyntheticLegacy,
+    Unknown,
+}
+
+impl UsageFormat {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::AnthropicMessages => "anthropic.messages.usage",
+            Self::OpenAiResponses => "openai.responses.usage",
+            Self::OpenAiChatCompletion => "openai.chat_completion.usage",
+            Self::GoogleAntigravity => "google.antigravity.usage",
+            Self::OpenAiAudio => "openai_audio",
+            Self::OpenAiFiles => "openai_files",
+            Self::Google => "google",
+            Self::GoogleInteractions => "google_interactions",
+            Self::Synthetic => primerouter_trust::SYNTHETIC_USAGE_FORMAT,
+            Self::SyntheticLegacy => "primerouter.synthetic.usage",
+            Self::Unknown => "primerouter.unknown.usage",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "anthropic.messages.usage" => Some(Self::AnthropicMessages),
+            "openai.responses.usage" => Some(Self::OpenAiResponses),
+            "openai.chat_completion.usage" => Some(Self::OpenAiChatCompletion),
+            "google.antigravity.usage" => Some(Self::GoogleAntigravity),
+            "openai_audio" => Some(Self::OpenAiAudio),
+            "openai_files" => Some(Self::OpenAiFiles),
+            "google" => Some(Self::Google),
+            "google_interactions" => Some(Self::GoogleInteractions),
+            primerouter_trust::SYNTHETIC_USAGE_FORMAT => Some(Self::Synthetic),
+            "primerouter.synthetic.usage" => Some(Self::SyntheticLegacy),
+            "primerouter.unknown.usage" => Some(Self::Unknown),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn is_synthetic_or_unknown(self) -> bool {
+        matches!(self, Self::Synthetic | Self::SyntheticLegacy | Self::Unknown)
+    }
+}
+
 /// A signature authenticates the receipt, not the provenance of estimated tokens.
 /// Keep independently observed output/search units from legacy synthetic envelopes.
 pub(crate) fn receipt_usage(usage: Usage) -> Usage {
-    if !matches!(
-        usage.usage_format(),
-        primerouter_trust::SYNTHETIC_USAGE_FORMAT
-            | "primerouter.synthetic.usage"
-            | "primerouter.unknown.usage"
-    ) {
+    if !UsageFormat::parse(usage.usage_format()).is_some_and(UsageFormat::is_synthetic_or_unknown) {
         return usage;
     }
     let mut measured = serde_json::json!({"measurement_status": "unknown"});
@@ -29,7 +78,7 @@ pub(crate) fn receipt_usage(usage: Usage) -> Usage {
             }
         }
     }
-    Usage::with_format("primerouter.unknown.usage", measured.to_string())
+    Usage::with_format(UsageFormat::Unknown.as_str(), measured.to_string())
 }
 
 pub(crate) fn merge_usage_fields(current: &mut Map<String, Value>, update: &Map<String, Value>) {

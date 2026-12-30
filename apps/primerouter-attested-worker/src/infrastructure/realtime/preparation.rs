@@ -128,13 +128,15 @@ pub(super) fn observe(
         )?;
         let observed = crate::infrastructure::provider::error_identity::observe_frame(
             &request.pinned_configuration()?,
-            "responses",
+            crate::domain::error_classifier::ObservationProtocol::Responses,
             text,
         )?;
         if observed
             .terminal
             .as_ref()
-            .is_some_and(|terminal| terminal.status == "completed")
+            .is_some_and(|terminal| {
+                terminal.status == primerouter_trust::UsageReceiptOutcomeStatus::Completed
+            })
         {
             data.connection.phase = ResponsesWsPhase::Idle;
         }
@@ -423,7 +425,7 @@ pub(super) async fn prepare(
                 // record internal prewarm tokens into the user turn's billing facts.
                 let observed = crate::infrastructure::provider::error_identity::observe_frame(
                     &request.pinned_configuration()?,
-                    "responses",
+                    crate::domain::error_classifier::ObservationProtocol::Responses,
                     &raw,
                 )?;
                 let matched_signal = if let Some(observer) = signal_observer.as_ref() {
@@ -439,14 +441,18 @@ pub(super) async fn prepare(
                     },
                 )?;
                 if observed.is_failure_event() {
+                    use crate::infrastructure::provider::error_identity::ObservedErrorRecovery;
                     can_http_fallback = observed
                         .error
                         .as_ref()
-                        .and_then(|error| error.recovery.as_deref())
+                        .and_then(|error| error.recovery)
                         .is_some_and(|kind| {
                             matches!(
                                 kind,
-                                "upgrade" | "unsupported_transport" | "connection_limit" | "server"
+                                ObservedErrorRecovery::Upgrade
+                                    | ObservedErrorRecovery::UnsupportedTransport
+                                    | ObservedErrorRecovery::ConnectionLimit
+                                    | ObservedErrorRecovery::Server
                             )
                         });
                     if matched_signal {
@@ -487,7 +493,10 @@ pub(super) async fn prepare(
                         && observed
                             .terminal
                             .as_ref()
-                            .is_some_and(|terminal| terminal.status == "completed")
+                            .is_some_and(|terminal| {
+                                terminal.status
+                                    == primerouter_trust::UsageReceiptOutcomeStatus::Completed
+                            })
                     {
                         return Ok(());
                     }

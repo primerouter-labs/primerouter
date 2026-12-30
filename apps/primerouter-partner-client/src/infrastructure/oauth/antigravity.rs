@@ -1,5 +1,7 @@
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError, PartnerClientResult};
-use crate::domain::oauth::{AntigravityOAuthSessionStatusView, LlmProviderOAuthAuthUrlView};
+use crate::domain::oauth::{
+    AntigravityOAuthSessionStatusView, LlmProviderOAuthAuthUrlView, OAuthCallbackStatus,
+};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -14,7 +16,7 @@ const ANTIGRAVITY_DEFAULT_PORT: u16 = 51121;
 struct AntigravityCallbackEntry {
     user_id: String,
     expected_state: String,
-    status: String,
+    status: OAuthCallbackStatus,
     code: Option<String>,
     state: Option<String>,
     email: Option<String>,
@@ -84,7 +86,7 @@ pub(super) fn start_callback(
             AntigravityCallbackEntry {
                 user_id: user_id.to_string(),
                 expected_state: state,
-                status: "pending".to_string(),
+                status: OAuthCallbackStatus::Pending,
                 code: None,
                 state: None,
                 email: None,
@@ -114,7 +116,7 @@ pub fn antigravity_oauth_session_status(
     })?;
     let Some(entry) = map.get(session_id.trim()) else {
         return Ok(AntigravityOAuthSessionStatusView {
-            status: "pending".to_string(),
+            status: OAuthCallbackStatus::Pending,
             code: None,
             state: None,
             email: None,
@@ -128,7 +130,7 @@ pub fn antigravity_oauth_session_status(
         ));
     }
     Ok(AntigravityOAuthSessionStatusView {
-        status: entry.status.clone(),
+        status: entry.status,
         code: entry.code.clone(),
         state: entry.state.clone(),
         email: entry.email.clone(),
@@ -143,7 +145,10 @@ fn serve_local_oauth_callback(listener: TcpListener, session_id: &str) {
         let still_pending = callback_entries()
             .lock()
             .ok()
-            .and_then(|map| map.get(session_id).map(|entry| entry.status == "pending"))
+            .and_then(|map| {
+                map.get(session_id)
+                    .map(|entry| entry.status == OAuthCallbackStatus::Pending)
+            })
             .unwrap_or(false);
         if !still_pending {
             return;
@@ -188,7 +193,7 @@ fn serve_local_oauth_callback(listener: TcpListener, session_id: &str) {
                     if let Ok(mut map) = callback_entries().lock()
                         && let Some(entry) = map.get_mut(session_id)
                     {
-                        entry.status = "failed".to_string();
+                        entry.status = OAuthCallbackStatus::Failed;
                         entry.error = Some(err.to_string());
                     }
                     format!(
@@ -201,7 +206,7 @@ fn serve_local_oauth_callback(listener: TcpListener, session_id: &str) {
                         .and_then(|mut map| {
                             let entry = map.get_mut(session_id)?;
                             if constant_time_eq(s.as_bytes(), entry.expected_state.as_bytes()) {
-                                entry.status = "callbackReceived".to_string();
+                                entry.status = OAuthCallbackStatus::CallbackReceived;
                                 entry.code = Some(c);
                                 entry.state = Some(s);
                                 Some(true)

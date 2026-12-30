@@ -4,7 +4,12 @@ import type {
   LlmProviderChannelTreeView
 } from "../api";
 import type { Translate } from "./llm-provider";
-import { CHANNEL_TYPE_CODE, CREDENTIAL_AUTH_MODE } from "../constants/domain";
+import {
+  CATALOG_RECORD_STATUS,
+  CHANNEL_TYPE_CODE,
+  CREDENTIAL_AUTH_MODE,
+  PROVIDER_CODE,
+} from "../constants/domain";
 import { extractHostsFromExecutionConfig, normalizeDomainList } from "./outbound-domains";
 
 export const ENTERPRISE_CUSTOM_PROVIDER_GROUP = "custom";
@@ -25,7 +30,7 @@ export function organizationAccountCatalog(catalog: LlmProviderChannelTreeView[]
     llmProviderCode: ENTERPRISE_CUSTOM_PROVIDER_GROUP,
     displayName: customSourceLabel,
     sortOrder: 0,
-    channels: customChannels.filter((channel) => channel.status === "ACTIVE").map((channel) => {
+    channels: customChannels.filter((channel) => channel.status === CATALOG_RECORD_STATUS.ACTIVE).map((channel) => {
       const allowedUpstreamDomains = normalizeDomainList(channel.allowedUpstreamDomains);
       return {
         channelId: channel.id, customChannelId: channel.id, llmProviderCode: channel.llmProviderCode,
@@ -49,7 +54,7 @@ export function providerDisplayNameFromCatalog(
   if (llmProviderCode === ENTERPRISE_CUSTOM_PROVIDER_GROUP && t) return t("byok:sourceCustom");
   return catalog.find((entry) => sameCode(entry.llmProviderCode, llmProviderCode))?.displayName
     || fallbackName?.trim()
-    || (sameCode(llmProviderCode, "google") ? "Google Gemini" : llmProviderCode);
+    || (sameCode(llmProviderCode, PROVIDER_CODE.GOOGLE) ? "Google Gemini" : llmProviderCode);
 }
 
 export function channelDisplayNameFromCatalog(
