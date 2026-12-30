@@ -71,6 +71,16 @@ pub enum PartnerProxyListStatus {
     Expired,
 }
 
+impl PartnerProxyListStatus {
+    pub const fn as_sql_str(self) -> &'static str {
+        match self {
+            Self::Active => "ACTIVE",
+            Self::Inactive => "INACTIVE",
+            Self::Expired => "EXPIRED",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Deserialize, Eq, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum PartnerProxySort {

@@ -34,7 +34,12 @@ struct AntigravityOAuthConfig {
 fn load_antigravity_oauth_config(
     config: &PartnerClientContext,
 ) -> PartnerClientResult<AntigravityOAuthConfig> {
-    let (oauth, _) = fetch_oauth_client(config, "antigravity", &["antigravity_oauth"], true)?;
+    let (oauth, _) = fetch_oauth_client(
+        config,
+        LlmProviderOAuthFlow::AntigravityNative.llm_provider_code(),
+        &[LlmProviderOAuthFlow::AntigravityNative.channel_code()],
+        true,
+    )?;
     let client_id = oauth
         .trimmed_client_id()
         .ok_or_else(|| {

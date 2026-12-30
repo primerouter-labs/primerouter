@@ -18,6 +18,15 @@ pub enum CredentialKind {
     OAuthTokens,
 }
 
+impl CredentialKind {
+    pub const fn as_storage_type(self) -> &'static str {
+        match self {
+            Self::ApiKey => "API_KEY",
+            Self::OAuthTokens => "OAUTH",
+        }
+    }
+}
+
 pub fn upstream_account_id_from_request(
     request: &ProvisionCredentialRequest,
 ) -> Result<String, PartnerClientError> {

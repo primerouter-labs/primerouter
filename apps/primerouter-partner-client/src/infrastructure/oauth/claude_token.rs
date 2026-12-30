@@ -46,7 +46,12 @@ pub(super) fn exchange_claude_token(
     code_verifier: &str,
     is_setup_token: bool,
 ) -> PartnerClientResult<ClaudeTokenResponse> {
-    let (oauth, _) = fetch_oauth_client(config, "anthropic", &["claude_oauth"], false)?;
+    let (oauth, _) = fetch_oauth_client(
+        config,
+        primerouter_core::protocol::ProviderId::Anthropic.as_str(),
+        &[primerouter_core::protocol::channel::CLAUDE_OAUTH],
+        false,
+    )?;
     let client_id = oauth.trimmed_client_id().ok_or_else(|| {
         PartnerClientError::new(
             PartnerClientApiStatus::RelayResponseDataMissing,

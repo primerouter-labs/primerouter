@@ -10,6 +10,9 @@ import type {
   ToolConfigPreview,
 } from "../../shared/api/desktop-tool-config";
 import {
+  AGENT_CONFIG_WASM_ACTION,
+  AGENT_CONFIG_WASM_COMMAND_KIND,
+  CLAUDE_DESKTOP_FOLDER_NAME,
   DESKTOP_TOOL,
   DESKTOP_TOOL_ACTION_KIND,
   DESKTOP_TOOL_DOCUMENT,
@@ -33,13 +36,14 @@ async function snapshot(roots: Locations, tool: DesktopTool) {
   if (tool === DESKTOP_TOOL.CODEX) await Promise.all(["config.toml", catalogFilename].map(load));
   if (tool === DESKTOP_TOOL.CLAUDE) await Promise.all(["settings.json", "primerouter-claude-connections.json"].map(load));
   if (tool === DESKTOP_TOOL.CLAUDE_DESKTOP) {
-    const paths = ["claude_desktop_config.json", "configLibrary/_meta.json"];
-    if (roots.app) paths.push("Claude/claude_desktop_config.json");
+    const metaPath = `${CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY}/_meta.json`;
+    const paths = ["claude_desktop_config.json", metaPath];
+    if (roots.app) paths.push(`${CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE}/claude_desktop_config.json`);
     await Promise.all(paths.map(load));
-    const meta = files["configLibrary/_meta.json"];
+    const meta = files[metaPath];
     if (meta) {
-      const ids = await render<string[]>({ action: "profiles", meta });
-      await Promise.all(ids.map((id) => load("configLibrary/" + id + ".json")));
+      const ids = await render<string[]>({ action: AGENT_CONFIG_WASM_ACTION.PROFILES, meta });
+      await Promise.all(ids.map((id) => load(`${CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY}/${id}.json`)));
     }
   }
   return files;
@@ -56,7 +60,7 @@ export function browserTools(
   let planned: { preview: ToolConfigPreview; changes: FileChange[] } | undefined;
   let currentRoots = roots;
   const input = (tool: DesktopTool, credential: string, files: Files) => ({
-    action: "manage",
+    action: AGENT_CONFIG_WASM_ACTION.MANAGE,
     files,
     tool,
     credential,
@@ -80,7 +84,7 @@ export function browserTools(
         ? await agentModels(keyId)
         : [];
     const request = { credential, tool, document, expectedRevision, action };
-    const args = { ...input(tool, credential, contents), models, command: { kind: "plan", request } };
+    const args = { ...input(tool, credential, contents), models, command: { kind: AGENT_CONFIG_WASM_COMMAND_KIND.PLAN, request } };
     const result = await render<Proposal & { needsCatalog?: boolean }>(args);
     const { preview, writes } = result.needsCatalog
       ? await render<Proposal>({ ...args, catalog: await codexCatalog(keyId) })
@@ -94,16 +98,16 @@ export function browserTools(
 
   async function providerCatalog(credential: string, tool: DesktopTool) {
     const files = await snapshot(currentRoots, tool);
-    const catalog = await render<Catalog>({ ...input(tool, credential, files), command: { kind: "catalog" } });
+    const catalog = await render<Catalog>({ ...input(tool, credential, files), command: { kind: AGENT_CONFIG_WASM_COMMAND_KIND.CATALOG } });
     const backup = currentRoots.grant.last;
     catalog.backupAt = backup?.at ?? null;
     if (tool === DESKTOP_TOOL.CLAUDE_DESKTOP && !currentRoots.app) {
       // The library alone cannot tell us whether the app uses the selected profile.
       catalog.modeUnknown = true;
       for (const provider of catalog.providers) provider.active = false;
-      const meta = files["configLibrary/_meta.json"];
+      const meta = files[`${CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY}/_meta.json`];
       if (meta) catalog.appliedProfile = JSON.parse(meta).appliedId;
-      catalog.restoreNeedsApp = backup?.files.some(file => file.filename.startsWith("Claude/"));
+      catalog.restoreNeedsApp = backup?.files.some(file => file.filename.startsWith(`${CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE}/`));
     }
     for (const item of catalog.providers) {
       const config = item.configuration;
@@ -173,7 +177,7 @@ export function browserTools(
     const files = await snapshot(currentRoots, tool);
     return render<ConfigEditResult>({
       ...input(tool, credential, files),
-      command: { kind: "editor", request: { credential, tool, document, expectedRevision, action, text } },
+      command: { kind: AGENT_CONFIG_WASM_COMMAND_KIND.EDITOR, request: { credential, tool, document, expectedRevision, action, text } },
     });
   }
   return { providerCatalog, previewProvider, previewToolRestore, applyToolConfig, editNativeConfig };

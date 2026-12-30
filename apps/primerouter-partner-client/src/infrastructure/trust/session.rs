@@ -80,7 +80,7 @@ pub(crate) fn is_cpa_credential(
     auth_mode: PartnerCredentialAuthMode,
 ) -> bool {
     matches!(auth_mode, PartnerCredentialAuthMode::KiroCpaOAuth)
-        || matches!(channel_code, Some("kiro_cpa"))
+        || channel_code == Some(crate::domain::oauth::LlmProviderOAuthFlow::KiroBuilderId.channel_code())
 }
 
 pub(crate) fn partner_e2ee_session_for_credential(

@@ -26,8 +26,12 @@ pub(super) fn exchange_openai_token(
     code_verifier: &str,
     redirect_uri: &str,
 ) -> PartnerClientResult<OpenAiTokenResponse> {
-    let (oauth, partner_config) =
-        fetch_oauth_client(config, "openai", &["codex", "chatgpt_oauth"], false)?;
+    let (oauth, partner_config) = fetch_oauth_client(
+        config,
+        primerouter_core::protocol::ProviderId::OpenAi.as_str(),
+        &[primerouter_core::protocol::channel::CODEX, "chatgpt_oauth"],
+        false,
+    )?;
     let client_id = oauth.trimmed_client_id().ok_or_else(|| {
         PartnerClientError::new(
             PartnerClientApiStatus::RelayResponseDataMissing,
@@ -46,7 +50,7 @@ pub(super) fn exchange_openai_token(
             .with_source(error)
         })?;
     let mut request = client.post(token_url);
-    if let Some(codex_version) = partner_config.client_version("codex") {
+    if let Some(codex_version) = partner_config.client_version(primerouter_core::protocol::channel::CODEX) {
         request = request.header("User-Agent", format!("codex-cli/{codex_version}"));
     }
     let response = request

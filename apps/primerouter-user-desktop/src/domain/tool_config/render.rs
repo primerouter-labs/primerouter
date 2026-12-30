@@ -358,11 +358,11 @@ pub(crate) fn providers(tool: Tool, original: Option<&[u8]>) -> Result<Vec<Provi
         let active = Some(codex_history::active(&doc)?);
         let mut rows = std::collections::BTreeMap::new();
         rows.insert(
-            "openai".to_string(),
+            codex_history::CODEX_DEFAULT_PROVIDER_ID.to_string(),
             provider(
-                "openai".into(),
+                codex_history::CODEX_DEFAULT_PROVIDER_ID.into(),
                 "OpenAI".into(),
-                active == Some("openai"),
+                active == Some(codex_history::CODEX_DEFAULT_PROVIDER_ID),
                 &[
                     "https://api.openai.com/v1",
                     "https://chatgpt.com/backend-api/codex",
@@ -382,7 +382,7 @@ pub(crate) fn providers(tool: Tool, original: Option<&[u8]>) -> Result<Vec<Provi
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or(id);
                 let base = item.get("base_url").and_then(Item::as_str);
-                if id == "openai" && base.is_none() {
+                if id == codex_history::CODEX_DEFAULT_PROVIDER_ID && base.is_none() {
                     continue;
                 }
                 let urls: Vec<_> = base.into_iter().collect();
@@ -686,7 +686,7 @@ fn render_json(tool: Tool, original: Option<&[u8]>, doc: Value) -> Result<Render
     Ok(Rendered { bytes, changes })
 }
 fn set_official_login(doc: &mut DocumentMut, id: &str, enabled: bool) -> Result<()> {
-    if id == "openai" {
+    if id == codex_history::CODEX_DEFAULT_PROVIDER_ID {
         return Ok(());
     }
     let provider = doc
@@ -822,7 +822,7 @@ pub(crate) fn switch_codex(
     let row = rows.iter().find(|p| p.id == id).ok_or_else(invalid)?;
     let mut doc = codex(original)?;
     if delete {
-        if id == "openai" || row.active {
+        if id == codex_history::CODEX_DEFAULT_PROVIDER_ID || row.active {
             return Err(Error::new(ErrorCode::Busy));
         }
         doc.get_mut("model_providers")

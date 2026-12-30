@@ -17,7 +17,6 @@ import { useActiveWindow } from "../../shared/lib/use-active-window";
 import { UsageModerationDetails } from "./UsageModerationDetails";
 import { UsageChargeDetails, UsageChargeFooter } from "./UsageChargeDetails";
 import { UsageCopyValue as CopyValue, UsageField as Field, UsageProof as JsonSection, UsageReceiptDetails, UsageRouteDetails, UsageTokenDetails } from "./UsageDetailSections";
-import type { UsageDetailTab } from "./UsageTable";
 import type { UsageDetail, UsageRecord } from "../../shared/api/types";
 import {
   BILLING_TRANSACTION_STATUS,
@@ -26,8 +25,10 @@ import {
   RELAY_REQUEST_STATUS,
   REQUEST_MODERATION_STATUS,
   SERVICE_TIER,
+  USAGE_DETAIL_TAB,
   USAGE_RECORD_SOURCE,
   USAGE_ROUTE_SOURCE_TYPE,
+  type UsageDetailTab,
 } from "../../shared/constants/domain";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import { Button } from "../../components/ui/button";
@@ -56,7 +57,7 @@ export function UsageDetailDialog({
   modelNames,
   providerNames,
   onClose,
-  initialTab = "overview",
+  initialTab = USAGE_DETAIL_TAB.OVERVIEW,
 }: {
   request: UsageRecord;
   modelNames: ReadonlyMap<string, string>;
@@ -73,7 +74,15 @@ export function UsageDetailDialog({
   const [copied, setCopied] = useState(false);
   const epoch = useRef(0);
   const managed = request.routeSource.type === USAGE_ROUTE_SOURCE_TYPE.ENTERPRISE;
-  const tabs: UsageDetailTab[] = managed ? ["overview", "tokens"] : ["overview", "tokens", "routes", "moderation", "receipt"];
+  const tabs: UsageDetailTab[] = managed
+    ? [USAGE_DETAIL_TAB.OVERVIEW, USAGE_DETAIL_TAB.TOKENS]
+    : [
+        USAGE_DETAIL_TAB.OVERVIEW,
+        USAGE_DETAIL_TAB.TOKENS,
+        USAGE_DETAIL_TAB.ROUTES,
+        USAGE_DETAIL_TAB.MODERATION,
+        USAGE_DETAIL_TAB.RECEIPT,
+      ];
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   async function load(refresh = false) {
     const current = ++epoch.current;
@@ -226,7 +235,7 @@ export function UsageDetailDialog({
             <div className="grid min-h-40 place-items-center">
               <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
             </div>
-          ) : tab === "overview" ? (
+          ) : tab === USAGE_DETAIL_TAB.OVERVIEW ? (
             <>
               <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label={t("model")}>
@@ -364,7 +373,7 @@ export function UsageDetailDialog({
               ) : null}
               {!managed && <><div className="mt-6 border-t pt-5"><UsageRouteDetails detail={detail} record={record} /></div></>}
             </>
-          ) : tab === "tokens" ? (
+          ) : tab === USAGE_DETAIL_TAB.TOKENS ? (
             <div className="grid gap-5">
               <UsageTokenDetails source={receipt ?? record} chargeBreakdown={record.chargeBreakdown} />
               {!managed && <><section className="border-b pb-5">
@@ -392,9 +401,9 @@ export function UsageDetailDialog({
               </section>
               <JsonSection title={t("billingDetails")} value={record.chargeBreakdown} /></>}
             </div>
-          ) : tab === "routes" ? (
+          ) : tab === USAGE_DETAIL_TAB.ROUTES ? (
             <UsageRouteDetails detail={detail} record={record} />
-          ) : tab === "moderation" ? (
+          ) : tab === USAGE_DETAIL_TAB.MODERATION ? (
             <UsageModerationDetails review={record.moderation} />
           ) : (
             <div className="grid gap-5"><UsageReceiptDetails receipt={receipt} record={record} plaintextVisible={detail?.plaintextVisible} /><UsageModerationReceipts receipts={detail?.moderationReceipts ?? []} /><Button type="button" variant="outline" className="w-fit" onClick={() => {

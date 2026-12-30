@@ -428,7 +428,7 @@ async fn upsert_local_record(
         "clientOperatingSystem",
         "requestedReasoningEffort",
     ] {
-        if !record[field].is_null() && record[field] != "UNKNOWN" {
+        if !record[field].is_null() && record[field] != crate::domain::usage::USAGE_UNKNOWN {
             local[field] = record[field].clone();
         }
     }

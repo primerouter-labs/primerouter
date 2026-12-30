@@ -731,13 +731,12 @@ fn parse_quota_window_status(
     threshold_exceeded: Option<bool>,
     used_percent: Option<f64>,
 ) -> QuotaWindowStatus {
-    if let Some(raw) = status_raw {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "exhausted" | "rejected" => return QuotaWindowStatus::Exhausted,
-            "warning" | "allowed_warning" => return QuotaWindowStatus::Warning,
-            "ok" | "allowed" => return QuotaWindowStatus::Ok,
-            _ => {}
-        }
+    if let Some(parsed) = status_raw.and_then(ContractWindowStatus::parse) {
+        return match parsed {
+            ContractWindowStatus::Exhausted => QuotaWindowStatus::Exhausted,
+            ContractWindowStatus::Warning => QuotaWindowStatus::Warning,
+            ContractWindowStatus::Ok => QuotaWindowStatus::Ok,
+        };
     }
     if threshold_exceeded == Some(true) || used_percent.is_some_and(|u| u >= 100.0) {
         QuotaWindowStatus::Exhausted

@@ -156,12 +156,12 @@ async fn load_code_assist_inner(
             .map(|c| c.llm_provider_code.as_str())
             .filter(|v| !v.trim().is_empty())
             .or_else(|| (!provider_code.trim().is_empty()).then_some(provider_code))
-            .unwrap_or("antigravity");
+            .unwrap_or(primerouter_compat_contract::ProviderId::Antigravity.as_str());
         let resolved_channel_code = credential
             .map(|c| c.channel_code.as_str())
             .filter(|v| !v.trim().is_empty())
             .or_else(|| (!channel_code.trim().is_empty()).then_some(channel_code))
-            .unwrap_or("antigravity_oauth");
+            .unwrap_or(primerouter_compat_contract::ChannelKind::AntigravityOauth.as_str());
         let ctx = HttpFailureContext {
             status,
             body: &raw_body,

@@ -6,7 +6,11 @@ import { Button } from "../../components/ui/button";
 import { ModelIdCopy } from "../../components/ui/model-id-copy";
 import { SearchField } from "../../components/ui/search-field";
 import type { ClientEnterpriseCatalogSummary, ClientWorkspaceModel } from "../../shared/api/types";
-import { MODEL_TYPE } from "../../shared/constants/domain";
+import {
+  MODEL_TYPE,
+  WORKSPACE_MODEL_KIND_FILTER,
+  type WorkspaceModelKindFilter,
+} from "../../shared/constants/domain";
 import { CatalogCard, CatalogFilter, InputCapacity, Segment } from "../platform-routing/ModelCatalog";
 import { effortSortRank, groupRouteModels, matchesModel } from "../platform-routing/policy";
 
@@ -36,17 +40,17 @@ export function WorkspaceModels({ enterprise }: { enterprise: ClientEnterpriseCa
   const { t } = useTranslation("app");
   const [search, setSearch] = useState("");
   const [author, setAuthor] = useState<string>();
-  const [kind, setKind] = useState<"all" | "text" | "image" | "audio">("all");
+  const [kind, setKind] = useState<WorkspaceModelKindFilter>(WORKSPACE_MODEL_KIND_FILTER.ALL);
   const groups = useMemo(() => groupModels(enterprise.models), [enterprise.models]);
   const images = groups.filter(item => item.image).length;
   const audio = groups.filter(item => item.audio).length;
   const text = groups.length - images - audio;
   const [currentPage, setPage] = useState(1);
-  const typed = kind === "all"
+  const typed = kind === WORKSPACE_MODEL_KIND_FILTER.ALL
     ? groups
-    : kind === "audio"
+    : kind === WORKSPACE_MODEL_KIND_FILTER.AUDIO
       ? groups.filter(group => group.audio)
-      : kind === "image"
+      : kind === WORKSPACE_MODEL_KIND_FILTER.IMAGE
         ? groups.filter(group => group.image)
         : groups.filter(group => !group.image && !group.audio);
   const authors = new Map<string, number>();
@@ -63,10 +67,10 @@ export function WorkspaceModels({ enterprise }: { enterprise: ClientEnterpriseCa
   const pages = Math.ceil(visible.length / PAGE_SIZE);
   const page = Math.min(currentPage, pages);
   const types = [
-    ["all", t("enterprise.allModels"), groups.length, LayoutGrid],
-    ["text", t("enterprise.textModel"), text, MessageSquareText],
-    ["image", t("enterprise.imageModel"), images, ImageIcon],
-    ...(audio > 0 ? [["audio", t("enterprise.audioModel"), audio, Volume2] as const] : []),
+    [WORKSPACE_MODEL_KIND_FILTER.ALL, t("enterprise.allModels"), groups.length, LayoutGrid],
+    [WORKSPACE_MODEL_KIND_FILTER.TEXT, t("enterprise.textModel"), text, MessageSquareText],
+    [WORKSPACE_MODEL_KIND_FILTER.IMAGE, t("enterprise.imageModel"), images, ImageIcon],
+    ...(audio > 0 ? [[WORKSPACE_MODEL_KIND_FILTER.AUDIO, t("enterprise.audioModel"), audio, Volume2] as const] : []),
   ] as const;
   return (
     <section className="@container min-w-0 overflow-hidden rounded-xl border bg-card/50">
@@ -111,7 +115,7 @@ export function WorkspaceModels({ enterprise }: { enterprise: ClientEnterpriseCa
         <div className="m-3 grid min-h-40 place-content-center justify-items-center gap-2 rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
           <SearchX className="size-5" /><p>{t(groups.length ? "platformRouting.noModels" : "enterprise.emptyModels")}</p>
           {groups.length > 0 && <Button size="sm" variant="outline"
-            onClick={() => { setSearch(""); setKind("all"); setAuthor(undefined); setPage(1); }}>{t("localKeys.clearSearch")}</Button>}
+            onClick={() => { setSearch(""); setKind(WORKSPACE_MODEL_KIND_FILTER.ALL); setAuthor(undefined); setPage(1); }}>{t("localKeys.clearSearch")}</Button>}
         </div>
       )}
       {pages > 1 && <div className="flex flex-wrap items-center justify-end gap-2 border-t p-3 text-xs">

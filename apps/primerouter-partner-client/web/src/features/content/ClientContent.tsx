@@ -4,6 +4,7 @@ import {useTranslation} from "react-i18next";
 import {ExternalLink,Globe,BookOpen,Info,ChevronDown,ChevronUp,X} from "lucide-react";
 import githubMark from "../../assets/brand/github.svg";
 import {getClientContent,getClientNotices} from "../../api";
+import {CLIENT_CONTENT_LINK_ID} from "../../constants/domain";
 function isGithubUrl(url:string){try{return new URL(url).hostname==="github.com";}catch{return false;}}
 export function ClientResources({variant="resources",onNavigate}:{variant?:"resources"|"menu"|"login";onNavigate?:()=>void}={}){
  const {t,i18n}=useTranslation("content");const [content,setContent]=useState<ClientContentDocument|null>(null);
@@ -17,7 +18,7 @@ export function ClientResources({variant="resources",onNavigate}:{variant?:"reso
  {links.map(link=>{
   const label=link.labels[language]??link.labels.en??link.labels.zh??Object.values(link.labels)[0];
   const github=isGithubUrl(link.url);
-  const Icon=link.id==="docs"?BookOpen:ExternalLink;
+  const Icon=link.id===CLIENT_CONTENT_LINK_ID.DOCS?BookOpen:ExternalLink;
   return <a key={link.id} href={link.url} target="_blank" rel="noreferrer" onClick={onNavigate} className={variant==="menu"?"flex min-h-9 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40":variant==="login"?"group inline-flex min-h-9 items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-primary focus-visible:ring-2 focus-visible:ring-ring":"flex min-h-8 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"}>{github?<img src={githubMark} alt="" aria-hidden="true" width={variant==="login"?18:16} height={variant==="login"?18:16} className={variant==="login"?"size-[18px] shrink-0 opacity-65 transition-opacity group-hover:opacity-100 dark:invert":"size-4 shrink-0 dark:invert"}/>:<Icon className={variant==="menu"?"size-4 shrink-0":"size-3.5 shrink-0"}/>}<span className="min-w-0 break-words">{label}</span>{variant==="login"?<ExternalLink aria-hidden="true" className="size-3.5 shrink-0 opacity-50 transition-opacity group-hover:opacity-100"/>:null}</a>;
  })}</Container>;
 }

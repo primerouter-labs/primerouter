@@ -405,7 +405,10 @@ impl ToolConfigService {
             if preview.changes.is_empty() {
                 preview.changes.push(Change {
                     field: "model_catalog_json".into(),
-                    before: catalog_file.bytes.as_ref().map(|_| "CURRENT".into()),
+                    before: catalog_file
+                        .bytes
+                        .as_ref()
+                        .map(|_| domain::ConfigDiffLabel::Current.as_str().into()),
                     after: Some(managed_catalog_path),
                     secret: false,
                 });
@@ -552,8 +555,8 @@ impl ToolConfigService {
             path: file.path,
             changes: vec![Change {
                 field: "file".into(),
-                before: Some("CURRENT".into()),
-                after: Some("BACKUP".into()),
+                before: Some(domain::ConfigDiffLabel::Current.as_str().into()),
+                after: Some(domain::ConfigDiffLabel::Backup.as_str().into()),
                 secret: false,
             }],
             has_changes,

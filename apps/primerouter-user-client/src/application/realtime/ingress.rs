@@ -1,5 +1,6 @@
 use crate::domain::error::{UserClientApiStatus, UserClientError, UserClientResult};
-use crate::domain::provider_api::InboundOperation;
+use crate::domain::provider_api::{ClientRequestKind, InboundOperation};
+use crate::domain::provider_error::{upstream_error_codes, upstream_error_types};
 use crate::domain::realtime::{ClassifiedUpstreamError, PrewarmMode, UpstreamErrorKind};
 use primerouter_core::responses_websocket::{
     ResponsesClientFrameType, ResponsesItemKind, ResponsesServerEventKind, ResponsesTerminalEvent,
@@ -215,7 +216,8 @@ pub(crate) fn parse_inbound_ws_text(
         .as_ref()
         .and_then(|meta| meta.get("request_kind"))
         .and_then(Value::as_str)
-        == Some("prewarm");
+        .and_then(ClientRequestKind::parse)
+        == Some(ClientRequestKind::Prewarm);
     if !generating && is_prewarm {
         return Ok(InboundWsFrame::PrewarmLocal);
     }
@@ -526,6 +528,12 @@ fn scan_value_for_input_shape(value: &Value, flags: &mut InputShapeFlags) {
                     }
                     ResponsesItemKind::Message
                     | ResponsesItemKind::Reasoning
+                    | ResponsesItemKind::AdditionalTools
+                    | ResponsesItemKind::Compaction
+                    | ResponsesItemKind::ContextCompaction
+                    | ResponsesItemKind::CompactionTrigger
+                    | ResponsesItemKind::WebSearchCall
+                    | ResponsesItemKind::ImageGenerationCall
                     | ResponsesItemKind::Other => {}
                 }
             }
@@ -545,33 +553,41 @@ fn scan_value_for_input_shape(value: &Value, flags: &mut InputShapeFlags) {
 fn classify_upstream_error(value: &Value) -> UpstreamErrorKind {
     let code = upstream_error_field(value, "code");
     let error_type = upstream_error_field(value, "type");
-    if code == "previous_response_not_found" {
+    if code == upstream_error_codes::PREVIOUS_RESPONSE_NOT_FOUND {
         return UpstreamErrorKind::PreviousResponseNotFound;
     }
-    if code == "invalid_encrypted_content" {
+    if code == upstream_error_codes::INVALID_ENCRYPTED_CONTENT {
         return UpstreamErrorKind::InvalidEncryptedContent;
     }
     if matches!(
         error_type.as_str(),
-        "rate_limit" | "rate_limit_error" | "usage_limit" | "usage_limit_error"
+        upstream_error_types::RATE_LIMIT
+            | upstream_error_types::RATE_LIMIT_ERROR
+            | upstream_error_types::USAGE_LIMIT
+            | upstream_error_types::USAGE_LIMIT_ERROR
     ) || matches!(
         code.as_str(),
-        "rate_limit_exceeded" | "usage_limit_reached" | "insufficient_quota" | "too_many_requests"
+        upstream_error_codes::RATE_LIMIT_EXCEEDED
+            | upstream_error_codes::USAGE_LIMIT_REACHED
+            | upstream_error_codes::INSUFFICIENT_QUOTA
+            | upstream_error_codes::TOO_MANY_REQUESTS
     ) {
         return UpstreamErrorKind::RateLimited;
     }
     if matches!(
         error_type.as_str(),
-        "server_error" | "overloaded_error" | "api_error"
+        upstream_error_types::SERVER_ERROR
+            | upstream_error_types::OVERLOADED_ERROR
+            | upstream_error_types::API_ERROR
     ) || matches!(
         code.as_str(),
-        "server_error"
-            | "server_is_overloaded"
-            | "slow_down"
-            | "overloaded"
-            | "internal_error"
-            | "temporarily_unavailable"
-            | "websocket_connection_limit_reached"
+        upstream_error_codes::SERVER_ERROR
+            | upstream_error_codes::SERVER_IS_OVERLOADED
+            | upstream_error_codes::SLOW_DOWN
+            | upstream_error_codes::OVERLOADED
+            | upstream_error_codes::INTERNAL_ERROR
+            | upstream_error_codes::TEMPORARILY_UNAVAILABLE
+            | upstream_error_codes::WEBSOCKET_CONNECTION_LIMIT_REACHED
     ) {
         return UpstreamErrorKind::Transient;
     }

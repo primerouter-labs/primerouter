@@ -1,31 +1,31 @@
 import type { PartnerProxyView } from "../api";
-import { PARTNER_PROXY_FALLBACK_MODE } from "../constants/domain";
+import { EFFECTIVE_PROXY_KIND, PARTNER_PROXY_FALLBACK_MODE } from "../constants/domain";
 
 export type EffectiveProxy =
-  | { kind: "proxy"; proxy: PartnerProxyView }
-  | { kind: "direct" }
-  | { kind: "unavailable" };
+  | { kind: typeof EFFECTIVE_PROXY_KIND.PROXY; proxy: PartnerProxyView }
+  | { kind: typeof EFFECTIVE_PROXY_KIND.DIRECT }
+  | { kind: typeof EFFECTIVE_PROXY_KIND.UNAVAILABLE };
 
 export function resolveEffectiveProxy(
   configuredProxyId: string | null | undefined,
   proxies: PartnerProxyView[],
   nowUnix = Date.now() / 1_000
 ): EffectiveProxy {
-  if (!configuredProxyId) return { kind: "direct" };
+  if (!configuredProxyId) return { kind: EFFECTIVE_PROXY_KIND.DIRECT };
   const byId = new Map(proxies.map((proxy) => [proxy.proxyId, proxy]));
   const visited = new Set<string>();
   let proxyId: string | null = configuredProxyId;
   while (proxyId) {
-    if (visited.has(proxyId)) return { kind: "unavailable" };
+    if (visited.has(proxyId)) return { kind: EFFECTIVE_PROXY_KIND.UNAVAILABLE };
     visited.add(proxyId);
     const proxy = byId.get(proxyId);
-    if (!proxy || !proxy.enabled) return { kind: "unavailable" };
-    if (!proxy.expiresAtUnix || nowUnix < proxy.expiresAtUnix) return { kind: "proxy", proxy };
-    if (proxy.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.DIRECT) return { kind: "direct" };
-    if (proxy.fallbackMode !== PARTNER_PROXY_FALLBACK_MODE.PROXY) return { kind: "unavailable" };
+    if (!proxy || !proxy.enabled) return { kind: EFFECTIVE_PROXY_KIND.UNAVAILABLE };
+    if (!proxy.expiresAtUnix || nowUnix < proxy.expiresAtUnix) return { kind: EFFECTIVE_PROXY_KIND.PROXY, proxy };
+    if (proxy.fallbackMode === PARTNER_PROXY_FALLBACK_MODE.DIRECT) return { kind: EFFECTIVE_PROXY_KIND.DIRECT };
+    if (proxy.fallbackMode !== PARTNER_PROXY_FALLBACK_MODE.PROXY) return { kind: EFFECTIVE_PROXY_KIND.UNAVAILABLE };
     proxyId = proxy.fallbackProxyId;
   }
-  return { kind: "unavailable" };
+  return { kind: EFFECTIVE_PROXY_KIND.UNAVAILABLE };
 }
 
 export function isProxyExpiringSoon(proxy: PartnerProxyView, nowUnix = Date.now() / 1_000) {

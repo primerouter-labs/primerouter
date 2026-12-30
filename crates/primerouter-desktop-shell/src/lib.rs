@@ -4,6 +4,31 @@ mod shutdown;
 pub mod updates;
 pub use shutdown::DesktopShutdown;
 
+pub const MAIN_WINDOW_LABEL: &str = "main";
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum TrayMenuItemId {
+    Show,
+    Quit,
+}
+
+impl TrayMenuItemId {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Show => "show",
+            Self::Quit => "quit",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "show" => Some(Self::Show),
+            "quit" => Some(Self::Quit),
+            _ => None,
+        }
+    }
+}
+
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};

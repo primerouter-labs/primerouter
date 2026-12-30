@@ -1,7 +1,6 @@
 import type { PartnerInstanceAccess, PartnerWebStatus } from "../../api";
-import { PARTNER_INSTANCE_ACCESS } from "../../constants/domain";
+import { APP_VIEW, PARTNER_INSTANCE_ACCESS, type AppView } from "../../constants/domain";
 import type { Translate } from "../../domain/llm-provider";
-import type { AppView } from "./app-route";
 
 export function statusTone(status: PartnerWebStatus | null, instanceAccess?: PartnerInstanceAccess | null) {
   if (!status) {
@@ -27,23 +26,23 @@ export function statusText(status: PartnerWebStatus | null, t: Translate, instan
 }
 
 export function viewTitle(view: AppView, t: Translate) {
-  if (view === "clash-nodes") return t("proxies:mihomo.title");
-  if (view === "errors") return t("views:errorsTitle");
-  if (view === "proxies") return t("views:proxiesTitle");
-  if (view === "trust") return t("views:trustTitle");
+  if (view === APP_VIEW.CLASH_NODES) return t("proxies:mihomo.title");
+  if (view === APP_VIEW.ERRORS) return t("views:errorsTitle");
+  if (view === APP_VIEW.PROXIES) return t("views:proxiesTitle");
+  if (view === APP_VIEW.TRUST) return t("views:trustTitle");
   switch (view) {
-    case "accounts":
+    case APP_VIEW.ACCOUNTS:
       return t("views:accountsTitle");
   }
 }
 
 export function viewSubtitle(view: AppView, t: Translate) {
-  if (view === "clash-nodes") return t("proxies:mihomo.description");
-  if (view === "errors") return t("views:errorsSubtitle");
-  if (view === "proxies") return t("views:proxiesSubtitle");
-  if (view === "trust") return t("views:trustSubtitle");
+  if (view === APP_VIEW.CLASH_NODES) return t("proxies:mihomo.description");
+  if (view === APP_VIEW.ERRORS) return t("views:errorsSubtitle");
+  if (view === APP_VIEW.PROXIES) return t("views:proxiesSubtitle");
+  if (view === APP_VIEW.TRUST) return t("views:trustSubtitle");
   switch (view) {
-    case "accounts":
+    case APP_VIEW.ACCOUNTS:
       return t("views:accountsSubtitle");
   }
 }

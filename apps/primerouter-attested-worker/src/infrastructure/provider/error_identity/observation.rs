@@ -6,7 +6,10 @@ use super::{
 use crate::domain::error::AttestedWorkerApiStatus;
 use crate::domain::error_classifier::upstream_identity::completion_event_upstream_error_code;
 use crate::domain::upstream_signal::SignalObservation;
-use crate::domain::usage_receipt::merge_usage_fields;
+use crate::domain::usage_receipt::{ReceiptTerminalEvent, merge_usage_fields};
+use primerouter_core::responses_websocket::{
+    ResponsesItemKind, ResponsesItemStatus, ResponsesStreamEventKind, ResponsesTerminalEvent,
+};
 use primerouter_trust::UsageReceiptOutcomeStatus;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -20,6 +23,30 @@ const GEMINI_POLICY_FINISH_REASONS: &[&str] = &[
     "SAFETY",
     "IMAGE_SAFETY",
 ];
+
+const GEMINI_ADDITIONAL_CONTENT_STOP_REASONS: &[&str] = &[
+    "RECITATION",
+    "LANGUAGE",
+    "IMAGE_RECITATION",
+];
+
+const GEMINI_MAX_TOKENS_FINISH_REASON: &str = "MAX_TOKENS";
+
+const GEMINI_COMPLETED_FINISH_REASONS: &[&str] = &[
+    "STOP",
+    "OTHER",
+    "MALFORMED_FUNCTION_CALL",
+    "UNEXPECTED_TOOL_CALL",
+    "TOO_MANY_TOOL_CALLS",
+    "NO_IMAGE",
+];
+
+const GEMINI_UNSPECIFIED_FINISH_REASONS: &[&str] = &["FINISH_REASON_UNSPECIFIED", "UNSPECIFIED"];
+
+fn is_gemini_content_policy_stop_reason(reason: &str) -> bool {
+    GEMINI_POLICY_FINISH_REASONS.contains(&reason)
+        || GEMINI_ADDITIONAL_CONTENT_STOP_REASONS.contains(&reason)
+}
 
 pub(super) fn signal_observation(response: &Value) -> SignalObservation {
     if matches!(
@@ -280,8 +307,10 @@ fn observed_error(value: &Value) -> Option<ObservedError> {
 fn has_compaction_output(event: &Value, kind: Option<&str>) -> bool {
     let completed = |item: &Value| {
         matches!(
-            item.get("type").and_then(Value::as_str),
-            Some("compaction" | "context_compaction")
+            item.get("type")
+                .and_then(Value::as_str)
+                .map(ResponsesItemKind::parse),
+            Some(ResponsesItemKind::Compaction | ResponsesItemKind::ContextCompaction)
         ) && item
             .get("encrypted_content")
             .and_then(Value::as_str)
@@ -289,16 +318,23 @@ fn has_compaction_output(event: &Value, kind: Option<&str>) -> bool {
             && item
                 .get("status")
                 .and_then(Value::as_str)
-                .is_none_or(|s| s == "completed")
+                .is_none_or(|s| ResponsesItemStatus::parse(s) == ResponsesItemStatus::Completed)
     };
-    match kind {
-        Some("response.output_item.done") => event.get("item").is_some_and(completed),
-        Some("response.completed" | "response.done") | None => event
-            .get("response")
-            .unwrap_or(event)
-            .get("output")
-            .and_then(Value::as_array)
-            .is_some_and(|items| items.iter().any(completed)),
+    match kind.and_then(ResponsesStreamEventKind::parse) {
+        Some(ResponsesStreamEventKind::OutputItemDone) => event.get("item").is_some_and(completed),
+        Some(ResponsesStreamEventKind::Terminal(
+            ResponsesTerminalEvent::Completed | ResponsesTerminalEvent::Done,
+        ))
+        | None
+            if kind.is_none() || kind.and_then(ResponsesStreamEventKind::parse).is_some() =>
+        {
+            event
+                .get("response")
+                .unwrap_or(event)
+                .get("output")
+                .and_then(Value::as_array)
+                .is_some_and(|items| items.iter().any(completed))
+        }
         _ => false,
     }
 }
@@ -343,26 +379,20 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
         .get("type")
         .or_else(|| value.get("event_type"))
         .and_then(Value::as_str);
+    let responses_event = kind.and_then(ResponsesStreamEventKind::parse);
     let interrupt_ack = is_responses_interrupt_ack(protocol, kind);
     let rate_limit_event = protocol == ObservationProtocol::Responses
         && kind
             .map(str::trim)
             .is_some_and(|k| k.ends_with(".rate_limits") || k == "rate_limits.updated");
-    let terminal_model = matches!(
-        kind,
-        Some(
-            "response.completed"
-                | "response.done"
-                | "response.incomplete"
-                | "response.failed"
-                | "response.cancelled"
-                | "response.canceled"
-                | "message_stop"
-                | "speech.audio.done"
-                | "transcript.text.done"
-                | "interaction.complete"
-        )
+    let response_terminal = matches!(
+        responses_event,
+        Some(ResponsesStreamEventKind::Terminal(_))
+    ) || matches!(
+        kind.map(str::trim),
+        Some("speech.audio.done" | "transcript.text.done" | "interaction.complete")
     );
+    let terminal_model = response_terminal || kind == Some("message_stop");
     let model = [
         "/response/model",
         "/message/model",
@@ -377,22 +407,8 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
     .filter_map(|path| value.pointer(path).and_then(Value::as_str))
     .find(|model| !model.is_empty())
     .map(str::to_string);
-    let response_terminal = matches!(
-        kind.map(str::trim),
-        Some(
-            "response.completed"
-                | "response.done"
-                | "response.failed"
-                | "response.incomplete"
-                | "response.cancelled"
-                | "response.canceled"
-                | "speech.audio.done"
-                | "transcript.text.done"
-                | "interaction.complete"
-        )
-    );
     let mut observation = EventObservation {
-        is_error_event: kind == Some("error"),
+        is_error_event: responses_event == Some(ResponsesStreamEventKind::Error),
         rate_limit_event,
         compaction_output: protocol == ObservationProtocol::Responses
             && has_compaction_output(value, kind),
@@ -413,9 +429,13 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
             .map(str::to_string),
         response_snapshot: response_terminal
             || matches!(
-                kind,
-                Some("response.created" | "response.in_progress" | "message_start" | "message")
+                responses_event,
+                Some(
+                    ResponsesStreamEventKind::ResponseCreated
+                        | ResponsesStreamEventKind::ResponseInProgress
+                )
             )
+            || matches!(kind, Some("message_start" | "message"))
             || (matches!(
                 protocol,
                 ObservationProtocol::Responses
@@ -503,7 +523,12 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
         }
     }
     fn search(item: &Value, calls: &mut BTreeMap<String, bool>) {
-        if item["type"] != "web_search_call" {
+        if item
+            .get("type")
+            .and_then(Value::as_str)
+            .map(ResponsesItemKind::parse)
+            != Some(ResponsesItemKind::WebSearchCall)
+        {
             return;
         }
         let Some(id) = item
@@ -513,18 +538,27 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
         else {
             return;
         };
-        let status = item.get("status").and_then(Value::as_str);
+        let status = item
+            .get("status")
+            .and_then(Value::as_str)
+            .map(ResponsesItemStatus::parse);
         let action = item.pointer("/action/type").and_then(Value::as_str);
-        if matches!(status, Some("completed" | "failed" | "incomplete"))
-            && matches!(action, Some("search" | "open_page" | "find_in_page"))
+        if matches!(
+            status,
+            Some(
+                ResponsesItemStatus::Completed
+                    | ResponsesItemStatus::Failed
+                    | ResponsesItemStatus::Incomplete
+            )
+        ) && matches!(action, Some("search" | "open_page" | "find_in_page"))
         {
             calls.insert(
                 id.to_string(),
-                status == Some("completed") && action == Some("search"),
+                status == Some(ResponsesItemStatus::Completed) && action == Some("search"),
             );
         }
     }
-    if kind == Some("response.output_item.done") {
+    if responses_event == Some(ResponsesStreamEventKind::OutputItemDone) {
         search(&value["item"], &mut observation.searches);
     }
     for item in value
@@ -588,30 +622,39 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
     {
         response_status
     } else {
-        match kind {
+        match responses_event {
+            Some(ResponsesStreamEventKind::Terminal(
+                ResponsesTerminalEvent::Completed | ResponsesTerminalEvent::Done,
+            )) => Some(response_status.unwrap_or(UsageReceiptOutcomeStatus::Completed)),
+            Some(ResponsesStreamEventKind::Terminal(ResponsesTerminalEvent::Incomplete)) => {
+                Some(UsageReceiptOutcomeStatus::Incomplete)
+            }
             Some(
-                "response.completed"
-                | "response.done"
-                | "image_generation.completed"
-                | "image_edit.completed"
-                | "speech.audio.done"
-                | "transcript.text.done"
-                | "interaction.complete",
-            ) => Some(response_status.unwrap_or(UsageReceiptOutcomeStatus::Completed)),
-            Some("response.incomplete") => Some(UsageReceiptOutcomeStatus::Incomplete),
-            Some("response.failed" | "error") => Some(UsageReceiptOutcomeStatus::Failed),
-            Some("response.cancelled" | "response.canceled") => {
+                ResponsesStreamEventKind::Terminal(ResponsesTerminalEvent::Failed)
+                | ResponsesStreamEventKind::Error,
+            ) => Some(UsageReceiptOutcomeStatus::Failed),
+            Some(ResponsesStreamEventKind::Terminal(ResponsesTerminalEvent::Cancelled)) => {
                 Some(UsageReceiptOutcomeStatus::Cancelled)
             }
-            Some("message_stop") if protocol == ObservationProtocol::Messages => {
-                Some(UsageReceiptOutcomeStatus::Completed)
-            }
-            Some("message")
-                if protocol == ObservationProtocol::Messages && value["stop_reason"].is_string() =>
-            {
-                Some(UsageReceiptOutcomeStatus::Completed)
-            }
-            _ => None,
+            _ => match kind {
+                Some(
+                    "image_generation.completed"
+                    | "image_edit.completed"
+                    | "speech.audio.done"
+                    | "transcript.text.done"
+                    | "interaction.complete",
+                ) => Some(response_status.unwrap_or(UsageReceiptOutcomeStatus::Completed)),
+                Some("message_stop") if protocol == ObservationProtocol::Messages => {
+                    Some(UsageReceiptOutcomeStatus::Completed)
+                }
+                Some("message")
+                    if protocol == ObservationProtocol::Messages
+                        && value["stop_reason"].is_string() =>
+                {
+                    Some(UsageReceiptOutcomeStatus::Completed)
+                }
+                _ => None,
+            },
         }
     };
     if let Some(status) = status {
@@ -663,7 +706,7 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
             status: normalized_status,
             identity,
             code,
-            event: kind.unwrap_or("http_body").into(),
+            event: kind.unwrap_or(ReceiptTerminalEvent::HttpBody.as_str()).into(),
             error: is_error,
             upstream_status: observation.error.as_ref().and_then(|error| error.status),
         });
@@ -695,23 +738,14 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
                     .is_some_and(|candidates| {
                         !candidates.is_empty()
                             && candidates.iter().any(|candidate| {
-                                matches!(
-                                    candidate["finishReason"].as_str(),
-                                    Some(
-                                        "STOP"
-                                            | "OTHER"
-                                            | "MALFORMED_FUNCTION_CALL"
-                                            | "UNEXPECTED_TOOL_CALL"
-                                            | "TOO_MANY_TOOL_CALLS"
-                                            | "NO_IMAGE"
-                                    )
-                                )
+                                candidate["finishReason"]
+                                    .as_str()
+                                    .is_some_and(|reason| GEMINI_COMPLETED_FINISH_REASONS.contains(&reason))
                             })
                             && candidates.iter().all(|candidate| {
-                                !matches!(
-                                    candidate["finishReason"].as_str(),
-                                    Some("FINISH_REASON_UNSPECIFIED" | "UNSPECIFIED")
-                                )
+                                candidate["finishReason"]
+                                    .as_str()
+                                    .is_none_or(|reason| !GEMINI_UNSPECIFIED_FINISH_REASONS.contains(&reason))
                             })
                     }))
             || (protocol == ObservationProtocol::GoogleInteractions
@@ -731,7 +765,7 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
             status: UsageReceiptOutcomeStatus::Completed,
             identity: None,
             code: None,
-            event: "http_body".into(),
+            event: ReceiptTerminalEvent::HttpBody.as_str().into(),
             error: false,
             upstream_status: None,
         });
@@ -763,20 +797,8 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
                     .iter()
                     .filter_map(|candidate| candidate["finishReason"].as_str())
                     .find(|reason| {
-                        matches!(
-                            *reason,
-                            "MAX_TOKENS"
-                                | "SAFETY"
-                                | "RECITATION"
-                                | "PROHIBITED_CONTENT"
-                                | "BLOCKLIST"
-                                | "SPII"
-                                | "MODEL_ARMOR"
-                                | "LANGUAGE"
-                                | "IMAGE_SAFETY"
-                                | "IMAGE_PROHIBITED_CONTENT"
-                                | "IMAGE_RECITATION"
-                        )
+                        *reason == GEMINI_MAX_TOKENS_FINISH_REASON
+                            || is_gemini_content_policy_stop_reason(reason)
                     })
             })
             .or_else(|| {
@@ -788,25 +810,15 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
         None
     };
     let stop_identity = match stop_reason {
-        Some("max_tokens" | "length" | "MAX_TOKENS") => {
+        Some("max_tokens" | "length" | GEMINI_MAX_TOKENS_FINISH_REASON) => {
             Some(AttestedWorkerApiStatus::UpstreamOutputTokenLimitReached)
         }
         Some("model_context_window_exceeded") => {
             Some(AttestedWorkerApiStatus::UpstreamContextLengthExceeded)
         }
-        Some(
-            "content_filter"
-            | "SAFETY"
-            | "RECITATION"
-            | "PROHIBITED_CONTENT"
-            | "BLOCKLIST"
-            | "SPII"
-            | "MODEL_ARMOR"
-            | "LANGUAGE"
-            | "IMAGE_SAFETY"
-            | "IMAGE_PROHIBITED_CONTENT"
-            | "IMAGE_RECITATION",
-        ) => Some(AttestedWorkerApiStatus::UpstreamContentPolicyViolation),
+        Some(reason) if reason == "content_filter" || is_gemini_content_policy_stop_reason(reason) => {
+            Some(AttestedWorkerApiStatus::UpstreamContentPolicyViolation)
+        }
         _ if matches!(
             protocol,
             ObservationProtocol::Antigravity | ObservationProtocol::Google
@@ -826,7 +838,7 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
             status: UsageReceiptOutcomeStatus::Incomplete,
             identity: Some(identity),
             code: stop_reason.map(str::to_string),
-            event: kind.unwrap_or("http_body").into(),
+            event: kind.unwrap_or(ReceiptTerminalEvent::HttpBody.as_str()).into(),
             error: false,
             upstream_status: None,
         });
@@ -894,29 +906,36 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
             if observation.is_failure_event() {
                 PreOutputKind::Failure
             } else {
-                match kind.map(str::trim) {
-                    Some("response.completed" | "response.done") => PreOutputKind::Completed,
-                    Some("response.failed" | "error") => PreOutputKind::Failure,
+                match responses_event {
+                    Some(ResponsesStreamEventKind::Terminal(
+                        ResponsesTerminalEvent::Completed | ResponsesTerminalEvent::Done,
+                    )) => PreOutputKind::Completed,
                     Some(
-                        "response.incomplete"
-                        | "response.cancelled"
-                        | "response.canceled"
-                        | "response.interrupt.accepted"
-                        | "response.interrupt.failed",
-                    ) => PreOutputKind::Release,
+                        ResponsesStreamEventKind::Terminal(ResponsesTerminalEvent::Failed)
+                        | ResponsesStreamEventKind::Error,
+                    ) => PreOutputKind::Failure,
+                    Some(ResponsesStreamEventKind::Terminal(
+                        ResponsesTerminalEvent::Incomplete | ResponsesTerminalEvent::Cancelled,
+                    )) => PreOutputKind::Release,
                     Some(
-                        "response.created"
-                        | "response.queued"
-                        | "response.in_progress"
-                        | "response.metadata"
-                        | "codex.response.metadata"
-                        | "codex.rate_limits"
-                        | "responsesapi.websocket_timing"
-                        | "ping"
-                        | "",
+                        ResponsesStreamEventKind::ResponseCreated
+                        | ResponsesStreamEventKind::ResponseQueued
+                        | ResponsesStreamEventKind::ResponseInProgress,
                     )
                     | None => PreOutputKind::Wait,
-                    _ => PreOutputKind::Release,
+                    _ => match kind.map(str::trim) {
+                        Some("response.interrupt.accepted" | "response.interrupt.failed") => {
+                            PreOutputKind::Release
+                        }
+                        Some(
+                            "response.metadata"
+                            | "codex.response.metadata"
+                            | "codex.rate_limits"
+                            | "responsesapi.websocket_timing"
+                            | "ping",
+                        ) => PreOutputKind::Wait,
+                        _ => PreOutputKind::Release,
+                    },
                 }
             }
         }
@@ -976,7 +995,7 @@ pub(super) fn observe_event(protocol: ObservationProtocol, value: &Value) -> Eve
                 .is_some_and(|candidates| {
                     candidates.iter().any(|candidate| {
                         candidate["finishReason"].as_str().is_some_and(|v| {
-                            !v.is_empty() && v != "FINISH_REASON_UNSPECIFIED" && v != "UNSPECIFIED"
+                            !v.is_empty() && !GEMINI_UNSPECIFIED_FINISH_REASONS.contains(&v)
                         }) || candidate
                             .pointer("/content/parts")
                             .and_then(Value::as_array)
@@ -1155,7 +1174,11 @@ fn observe_images(
         }
         if let Some(output) = root.get("output").and_then(Value::as_array) {
             for item in output {
-                if item["type"] == "image_generation_call"
+                if item
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .map(ResponsesItemKind::parse)
+                    == Some(ResponsesItemKind::ImageGenerationCall)
                     && item["result"].as_str().is_some_and(|v| !v.is_empty())
                 {
                     let identity = image_output_identity(item, "result");
@@ -1164,9 +1187,18 @@ fn observe_images(
                 }
             }
         }
-        if value["type"] == "response.output_item.done" {
+        if value
+            .get("type")
+            .and_then(Value::as_str)
+            .and_then(ResponsesStreamEventKind::parse)
+            == Some(ResponsesStreamEventKind::OutputItemDone)
+        {
             let item = &value["item"];
-            if item["type"] == "image_generation_call"
+            if item
+                .get("type")
+                .and_then(Value::as_str)
+                .map(ResponsesItemKind::parse)
+                == Some(ResponsesItemKind::ImageGenerationCall)
                 && item["result"].as_str().is_some_and(|v| !v.is_empty())
             {
                 let identity = image_output_identity(item, "result");

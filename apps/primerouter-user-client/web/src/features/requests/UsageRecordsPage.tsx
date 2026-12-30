@@ -25,10 +25,17 @@ import {
 } from "../../shared/api/client";
 import { requestJson } from "../../shared/api/http";
 import {
+  FILTER_ALL_VALUE,
   RELAY_REQUEST_TYPE_LIST,
   SERVICE_TIER_FILTER,
+  USAGE_DETAIL_TAB,
+  USAGE_PAGE_TAB,
   USAGE_ROUTE_SOURCE_TYPE,
   USAGE_SYNC_PHASE,
+  USAGE_TIME_RANGE,
+  type UsageDetailTab,
+  type UsagePageTab,
+  type UsageTimeRange,
 } from "../../shared/constants/domain";
 import { useActiveWindow } from "../../shared/lib/use-active-window";
 import {
@@ -62,7 +69,6 @@ import {
   UsageColumnsButton,
   USAGE_COLUMNS,
   MEMBER_EXCLUDED_COLUMNS,
-  type UsageDetailTab,
 } from "./UsageTable";
 import { USAGE_STATUSES, usageTime } from "./usage-display";
 
@@ -117,23 +123,23 @@ export function UsageRecordsPage({
   const providerNames = useMemo(() => usageProviderNames(routeOptions), [routeOptions]);
   const modelNames = useMemo(() => usageModelNames(routeOptions), [routeOptions]);
   const modelOptionNames = useMemo(() => usageModelOptionNames(routeOptions), [routeOptions]);
-  const [tab, setTab] = useState("usage");
+  const [tab, setTab] = useState<UsagePageTab>(USAGE_PAGE_TAB.USAGE);
   const [page, setPage] = useState<UsagePage | null>(null);
   const [query, setQuery] = useState<UsageQuery>({
     pageNo: 1,
     pageSize: 20,
   });
   const [keyword, setKeyword] = useState("");
-  const [range, setRange] = useState("24");
+  const [range, setRange] = useState<UsageTimeRange>(USAGE_TIME_RANGE.HOURS_24);
   const [customFrom, setCustomFrom] = useState(() => localDateTime(Date.now() - 86400000));
   const [customTo, setCustomTo] = useState(() => localDateTime(Date.now()));
-  const customRangeInvalid = range === "custom" && (!customFrom || !customTo || !Number.isFinite(new Date(customFrom).getTime()) || !Number.isFinite(new Date(customTo).getTime()) || new Date(customFrom).getTime() > new Date(customTo).getTime());
+  const customRangeInvalid = range === USAGE_TIME_RANGE.CUSTOM && (!customFrom || !customTo || !Number.isFinite(new Date(customFrom).getTime()) || !Number.isFinite(new Date(customTo).getTime()) || new Date(customFrom).getTime() > new Date(customTo).getTime());
   const [options, setOptions] = useState<FilterOptions>(EMPTY_OPTIONS);
   const [advanced, setAdvanced] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
   );
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [detailTab, setDetailTab] = useState<UsageDetailTab>("overview");
+  const [detailTab, setDetailTab] = useState<UsageDetailTab>(USAGE_DETAIL_TAB.OVERVIEW);
   const preferenceKey = `primerouter.usage.columns.v1.${preferenceId}`;
   const [hiddenColumns, setHiddenColumns] = useState<string[]>(() => {
     try {
@@ -189,7 +195,7 @@ export function UsageRecordsPage({
       ? null
       : `${sync?.syncedAtMs ?? 0}:${sync?.phase ?? ""}`;
   useEffect(() => {
-    if (tab !== "usage") return;
+    if (tab !== USAGE_PAGE_TAB.USAGE) return;
     const manualRefresh = optionsReload !== lastManualOptionsReload.current;
     const initialLoad = !optionsLoaded.current;
     if (!initialLoad && !manualRefresh && syncSettledKey === null) {
@@ -239,13 +245,13 @@ export function UsageRecordsPage({
     setLoading(loadedQuery.current !== queryKey);
     setRefreshing(true);
     const next = { ...query };
-    if (range === "custom") {
+    if (range === USAGE_TIME_RANGE.CUSTOM) {
       next.createdFrom = new Date(customFrom).getTime();
       next.createdTo = new Date(customTo).getTime();
-    } else if (range !== "all") {
+    } else if (range !== USAGE_TIME_RANGE.ALL) {
       const now = Date.now();
       next.createdFrom =
-        range === "today"
+        range === USAGE_TIME_RANGE.TODAY
           ? new Date().setHours(0, 0, 0, 0)
           : now - Number(range) * 3600000;
       next.createdTo = now;
@@ -271,14 +277,14 @@ export function UsageRecordsPage({
     }
   }, [query, range, customFrom, customTo, customRangeInvalid]);
   useEffect(() => {
-    if (tab !== "usage") return;
+    if (tab !== USAGE_PAGE_TAB.USAGE) return;
     void load();
     if (!autoRefresh || !visible) return;
     const timer = setInterval(() => void load(), sync?.phase === USAGE_SYNC_PHASE.SYNCING ? 4000 : 10000);
     return () => clearInterval(timer);
   }, [load, tab, autoRefresh, visible, sync?.phase]);
   useEffect(() => {
-    if (tab !== "usage" || !visible || !autoRefresh) return;
+    if (tab !== USAGE_PAGE_TAB.USAGE || !visible || !autoRefresh) return;
     let current = true;
     const request = () =>
       void requestUsageSync()
@@ -308,7 +314,7 @@ export function UsageRecordsPage({
     setQuery((current) => ({
       ...current,
       pageNo: 1,
-      [key]: value === "all" ? undefined : value,
+      [key]: value === FILTER_ALL_VALUE ? undefined : value,
       ...(key === "llmProviderId"
         ? { channelId: undefined, model: undefined }
         : {}),
@@ -333,7 +339,7 @@ export function UsageRecordsPage({
   const last = page?.items.length ? first + page.items.length - 1 : 0;
   function reset() {
     setKeyword("");
-    setRange("24");
+    setRange(USAGE_TIME_RANGE.HOURS_24);
     setQuery({
       pageNo: 1,
       pageSize: query.pageSize,
@@ -346,9 +352,9 @@ export function UsageRecordsPage({
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "usage"}
-            onClick={() => setTab("usage")}
-            className={`flex h-9 items-center gap-2 border-b-2 px-1 text-sm ${tab === "usage" ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}
+            aria-selected={tab === USAGE_PAGE_TAB.USAGE}
+            onClick={() => setTab(USAGE_PAGE_TAB.USAGE)}
+            className={`flex h-9 items-center gap-2 border-b-2 px-1 text-sm ${tab === USAGE_PAGE_TAB.USAGE ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}
           >
             <Activity className="size-4" />
             {t("title")}
@@ -356,17 +362,17 @@ export function UsageRecordsPage({
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "diagnostics"}
-            onClick={() => setTab("diagnostics")}
-            className={`flex h-9 items-center gap-2 border-b-2 px-1 text-sm ${tab === "diagnostics" ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}
+            aria-selected={tab === USAGE_PAGE_TAB.DIAGNOSTICS}
+            onClick={() => setTab(USAGE_PAGE_TAB.DIAGNOSTICS)}
+            className={`flex h-9 items-center gap-2 border-b-2 px-1 text-sm ${tab === USAGE_PAGE_TAB.DIAGNOSTICS ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground"}`}
           >
             <TriangleAlert className="size-4" />
             {t("diagnostics")}
           </button>
         </nav>}
       </div>
-      {tab === "diagnostics" ? (
-        <RequestRecordsPage providerNames={providerNames} onUsage={async id => { const detail = await getUsageDetail(id); setDetailTab("overview"); setSelected(detail.request); }} />
+      {tab === USAGE_PAGE_TAB.DIAGNOSTICS ? (
+        <RequestRecordsPage providerNames={providerNames} onUsage={async id => { const detail = await getUsageDetail(id); setDetailTab(USAGE_DETAIL_TAB.OVERVIEW); setSelected(detail.request); }} />
       ) : (
         <ClientSurface className="usage-records-surface client-scroll-layout">
           <div className="client-controls">
@@ -449,10 +455,10 @@ export function UsageRecordsPage({
             </div>
             <Picker
               label={t("statusLabel")}
-              value={query.status ?? "all"}
+              value={query.status ?? FILTER_ALL_VALUE}
               onChange={(value) => filter("status", value)}
               items={[
-                { id: "all", label: t("allStatuses") },
+                { id: FILTER_ALL_VALUE, label: t("allStatuses") },
                 ...USAGE_STATUSES.map((status) => ({
                   id: status,
                   label: t(`status.${status}`),
@@ -463,19 +469,19 @@ export function UsageRecordsPage({
               label={t("timeRange")}
               value={range}
               onChange={(value) => {
-                setRange(value);
+                setRange(value as UsageTimeRange);
                 setQuery((current) => ({ ...current, pageNo: 1 }));
               }}
               items={[
-                { id: "today", label: t("today") },
-                { id: "24", label: t("last24h") },
-                { id: "168", label: t("last7d") },
-                { id: "720", label: t("last30d") },
-                { id: "all", label: t("allTime") },
-                { id: "custom", label: t("customRange") },
+                { id: USAGE_TIME_RANGE.TODAY, label: t("today") },
+                { id: USAGE_TIME_RANGE.HOURS_24, label: t("last24h") },
+                { id: USAGE_TIME_RANGE.DAYS_7, label: t("last7d") },
+                { id: USAGE_TIME_RANGE.DAYS_30, label: t("last30d") },
+                { id: USAGE_TIME_RANGE.ALL, label: t("allTime") },
+                { id: USAGE_TIME_RANGE.CUSTOM, label: t("customRange") },
               ]}
             />
-            {range === "custom" ? <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 sm:max-w-xl">
+            {range === USAGE_TIME_RANGE.CUSTOM ? <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 sm:max-w-xl">
               <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">{t("dateFrom")}<Input type="datetime-local" aria-label={t("dateFrom")} value={customFrom} onChange={event => { setCustomFrom(event.target.value); setQuery(current => ({ ...current, pageNo: 1 })); }} /></label>
               <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">{t("dateTo")}<Input type="datetime-local" aria-label={t("dateTo")} value={customTo} onChange={event => { setCustomTo(event.target.value); setQuery(current => ({ ...current, pageNo: 1 })); }} /></label>
               {customRangeInvalid ? <p role="alert" className="text-xs text-destructive sm:col-span-2">{t("dateRangeInvalid")}</p> : null}
@@ -484,28 +490,28 @@ export function UsageRecordsPage({
               <>
                 {!managed && <><Picker
                   label={t("provider")}
-                  value={query.llmProviderId ?? "all"}
+                  value={query.llmProviderId ?? FILTER_ALL_VALUE}
                   onChange={(value) => filter("llmProviderId", value)}
                   items={[
-                    { id: "all", label: t("allProviders") },
+                    { id: FILTER_ALL_VALUE, label: t("allProviders") },
                     ...options.providers,
                   ]}
                 />
                 <Picker
                   label={t("channel")}
-                  value={query.channelId ?? "all"}
+                  value={query.channelId ?? FILTER_ALL_VALUE}
                   onChange={(value) => filter("channelId", value)}
                   items={[
-                    { id: "all", label: t("allChannels") },
+                    { id: FILTER_ALL_VALUE, label: t("allChannels") },
                     ...options.channels,
                   ]}
                 /></>}
                 <ModelPicker
                   ariaLabel={t("model")}
-                  value={query.model ?? "all"}
+                  value={query.model ?? FILTER_ALL_VALUE}
                   onValueChange={(value) => filter("model", value)}
                   triggerClassName="h-9 w-[calc((100%_-_0.5rem)/2)] !min-w-0 text-xs sm:w-56"
-                  allOption={{ value: "all", label: t("allModels") }}
+                  allOption={{ value: FILTER_ALL_VALUE, label: t("allModels") }}
                   options={options.models
                     .map((item) => {
                       const catalogName = modelOptionNames.get(item.id);
@@ -531,29 +537,29 @@ export function UsageRecordsPage({
                 />
                 <Picker
                   label={t("serviceTier")}
-                  value={query.serviceTier ?? "all"}
+                  value={query.serviceTier ?? FILTER_ALL_VALUE}
                   onChange={value => filter("serviceTier", value)}
                   items={[
-                    { id: "all", label: t("allServiceTiers") },
+                    { id: FILTER_ALL_VALUE, label: t("allServiceTiers") },
                     ...usageServiceTiers.map(id => ({ id, label: t("serviceTiers." + id) })),
                     { id: SERVICE_TIER_FILTER.UNREPORTED, label: t("tierMissing") },
                   ]}
                 />
                 <Picker
                   label={t("apiKey")}
-                  value={query.apiKeyId ?? "all"}
+                  value={query.apiKeyId ?? FILTER_ALL_VALUE}
                   onChange={(value) => filter("apiKeyId", value)}
                   items={[
-                    { id: "all", label: t("allKeys") },
+                    { id: FILTER_ALL_VALUE, label: t("allKeys") },
                     ...options.apiKeys,
                   ]}
                 />
                 <Picker
                   label={t("mode")}
-                  value={query.requestType ?? "all"}
+                  value={query.requestType ?? FILTER_ALL_VALUE}
                   onChange={(value) => filter("requestType", value)}
                   items={[
-                    { id: "all", label: t("allModes") },
+                    { id: FILTER_ALL_VALUE, label: t("allModes") },
                     ...RELAY_REQUEST_TYPE_LIST.map((value) => ({
                       id: value,
                       label: t(`modes.${value}`),
@@ -562,20 +568,20 @@ export function UsageRecordsPage({
                 />
                 {!managed && <><Picker
                   label={t("source")}
-                  value={query.routeSourceType ?? "all"}
+                  value={query.routeSourceType ?? FILTER_ALL_VALUE}
                   onChange={(value) => filter("routeSourceType", value)}
                   items={[
-                    { id: "all", label: t("allSources") },
+                    { id: FILTER_ALL_VALUE, label: t("allSources") },
                     { id: USAGE_ROUTE_SOURCE_TYPE.PUBLIC_MARKET, label: t("public") },
                     { id: USAGE_ROUTE_SOURCE_TYPE.PRIVATE_SPACE, label: t("private") },
                   ]}
                 />
                 <Picker
                   label={t("privateSpace")}
-                  value={query.privateSpaceId ?? "all"}
+                  value={query.privateSpaceId ?? FILTER_ALL_VALUE}
                   onChange={(value) => filter("privateSpaceId", value)}
                   items={[
-                    { id: "all", label: t("allSpaces") },
+                    { id: FILTER_ALL_VALUE, label: t("allSpaces") },
                     ...options.privateSpaces,
                   ]}
                 /></>}

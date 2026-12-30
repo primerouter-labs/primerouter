@@ -57,18 +57,28 @@ pub fn resolve_imported_oauth_credential(
     request: &mut ProvisionCredentialRequest,
 ) -> PartnerClientResult<()> {
     let now = util::now_unix();
-    match request.auth_mode.as_deref() {
-        Some("codex") => {
+    match request
+        .auth_mode
+        .as_deref()
+        .and_then(primerouter_trust::PartnerCredentialAuthMode::from_wire_name)
+    {
+        Some(primerouter_trust::PartnerCredentialAuthMode::Codex) => {
             codex_import::resolve_codex_provision_request(database, config, request, now)
         }
-        Some("codexPat") => codex_import::resolve_codex_pat_provision_request(config, request),
-        Some("claudeOAuth") => {
+        Some(primerouter_trust::PartnerCredentialAuthMode::CodexPat) => {
+            codex_import::resolve_codex_pat_provision_request(config, request)
+        }
+        Some(primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth) => {
             claude_import::resolve_claude_provision_request(database, config, request, now)
         }
-        Some("antigravity_oauth") => antigravity_import::resolve_antigravity_provision_request(
-            database, config, request, now,
-        ),
-        Some("kiroCpaOAuth") => kiro::resolve_kiro_provision_request(config, request, now),
+        Some(primerouter_trust::PartnerCredentialAuthMode::AntigravityOAuth) => {
+            antigravity_import::resolve_antigravity_provision_request(
+                database, config, request, now,
+            )
+        }
+        Some(primerouter_trust::PartnerCredentialAuthMode::KiroCpaOAuth) => {
+            kiro::resolve_kiro_provision_request(config, request, now)
+        }
         _ => Ok(()),
     }
 }

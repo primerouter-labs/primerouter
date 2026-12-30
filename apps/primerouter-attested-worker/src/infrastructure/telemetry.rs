@@ -22,6 +22,50 @@ use std::{sync::Arc, time::Duration};
 use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 const SERVICE: &str = "primerouter-attested-worker";
+const OTLP_HTTP_PROTOBUF_PROTOCOL: &str = "http/protobuf";
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+enum TelemetrySignal {
+    Traces,
+    Logs,
+    Metrics,
+}
+
+impl TelemetrySignal {
+    const ALL: [Self; 3] = [Self::Traces, Self::Logs, Self::Metrics];
+
+    const fn env_name(self) -> &'static str {
+        match self {
+            Self::Traces => "TRACES",
+            Self::Logs => "LOGS",
+            Self::Metrics => "METRICS",
+        }
+    }
+
+    const fn index(self) -> usize {
+        match self {
+            Self::Traces => 0,
+            Self::Logs => 1,
+            Self::Metrics => 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+enum TelemetryExporterKind {
+    None,
+    Otlp,
+}
+
+impl TelemetryExporterKind {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "none" => Some(Self::None),
+            "otlp" => Some(Self::Otlp),
+            _ => None,
+        }
+    }
+}
 
 /// The bootstrap owns one pipeline for the whole runtime, including registration and control.
 /// Logs use the configured OTLP exporter, or standard stderr when log export is disabled.
@@ -61,7 +105,7 @@ impl TelemetryGuard {
         let mut trace_builder = SdkTracerProvider::builder()
             .with_sampler(policy::DynamicSampler)
             .with_resource(resource.clone());
-        if enabled("TRACES", 0, &health) && http.is_some() {
+        if enabled(TelemetrySignal::Traces, &health) && http.is_some() {
             match opentelemetry_otlp::SpanExporter::builder()
                 .with_http()
                 .with_http_client(http.as_ref().expect("checked exporter client").clone())
@@ -74,16 +118,16 @@ impl TelemetryGuard {
                         health: health.clone(),
                     })
                 }
-                Err(_) => health.failure(0, 0),
+                Err(_) => health.failure(TelemetrySignal::Traces.index(), 0),
             }
         }
         if http.is_none() {
-            for signal in 0..3 {
-                health.failure(signal, 0);
+            for signal in TelemetrySignal::ALL {
+                health.failure(signal.index(), 0);
             }
         }
         let traces = trace_builder.build();
-        let export_logs = enabled("LOGS", 1, &health);
+        let export_logs = enabled(TelemetrySignal::Logs, &health);
         let logs = if export_logs && http.is_some() {
             match opentelemetry_otlp::LogExporter::builder()
                 .with_http()
@@ -101,7 +145,7 @@ impl TelemetryGuard {
                         .build(),
                 ),
                 Err(_) => {
-                    health.failure(1, 0);
+                    health.failure(TelemetrySignal::Logs.index(), 0);
                     None
                 }
             }
@@ -116,7 +160,7 @@ impl TelemetryGuard {
                     .build()
                     .ok()
             });
-        if enabled("METRICS", 2, &health) && http.is_some() {
+        if enabled(TelemetrySignal::Metrics, &health) && http.is_some() {
             match opentelemetry_otlp::MetricExporter::builder()
                 .with_http()
                 .with_http_client(http.as_ref().expect("checked exporter client").clone())
@@ -129,7 +173,7 @@ impl TelemetryGuard {
                         health: health.clone(),
                     })
                 }
-                Err(_) => health.failure(2, 0),
+                Err(_) => health.failure(TelemetrySignal::Metrics.index(), 0),
             }
         }
         let metrics = meter_builder.build();
@@ -164,7 +208,7 @@ impl TelemetryGuard {
             }))
             .try_init();
         if initialized.is_err() {
-            health.failure(1, 0);
+            health.failure(TelemetrySignal::Logs.index(), 0);
         }
         global::set_tracer_provider(traces.clone());
         global::set_meter_provider(metrics.clone());
@@ -186,38 +230,46 @@ impl Drop for TelemetryGuard {
             .unwrap_or(Duration::from_secs(5));
         // Independent bounded shutdowns; a failed trace exporter cannot skip logs/metrics.
         if self.traces.shutdown_with_timeout(timeout).is_err() {
-            self.health.failure(0, 2);
+            self.health.failure(TelemetrySignal::Traces.index(), 2);
         }
         if let Some(logs) = &self.logs {
             if logs.shutdown_with_timeout(timeout).is_err() {
-                self.health.failure(1, 2);
+                self.health.failure(TelemetrySignal::Logs.index(), 2);
             }
         }
         if self.metrics.shutdown_with_timeout(timeout).is_err() {
-            self.health.failure(2, 2);
+            self.health.failure(TelemetrySignal::Metrics.index(), 2);
         }
         self.health.flush();
     }
 }
 
-fn enabled(signal: &str, index: usize, health: &Health) -> bool {
+fn enabled(signal: TelemetrySignal, health: &Health) -> bool {
     if env_non_empty("OTEL_SDK_DISABLED").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
         return false;
     }
-    let endpoint = env_non_empty(&format!("OTEL_EXPORTER_OTLP_{signal}_ENDPOINT"))
+    let signal_name = signal.env_name();
+    let endpoint = env_non_empty(&format!("OTEL_EXPORTER_OTLP_{signal_name}_ENDPOINT"))
         .or_else(|| env_non_empty("OTEL_EXPORTER_OTLP_ENDPOINT"));
-    let exporter = env_non_empty(&format!("OTEL_{signal}_EXPORTER"))
-        .unwrap_or_else(|| if endpoint.is_some() { "otlp" } else { "none" }.into());
-    if exporter == "none" {
+    let exporter = env_non_empty(&format!("OTEL_{signal_name}_EXPORTER"))
+        .map(|raw| TelemetryExporterKind::parse(&raw))
+        .unwrap_or_else(|| {
+            Some(if endpoint.is_some() {
+                TelemetryExporterKind::Otlp
+            } else {
+                TelemetryExporterKind::None
+            })
+        });
+    if exporter == Some(TelemetryExporterKind::None) {
         return false;
     }
-    let protocol = env_non_empty(&format!("OTEL_EXPORTER_OTLP_{signal}_PROTOCOL"))
+    let protocol = env_non_empty(&format!("OTEL_EXPORTER_OTLP_{signal_name}_PROTOCOL"))
         .or_else(|| env_non_empty("OTEL_EXPORTER_OTLP_PROTOCOL"));
-    if exporter != "otlp"
+    if exporter != Some(TelemetryExporterKind::Otlp)
         || !endpoint.as_deref().is_some_and(http::endpoint_allowed)
-        || protocol.is_some_and(|v| v != "http/protobuf")
+        || protocol.is_some_and(|v| v != OTLP_HTTP_PROTOBUF_PROTOCOL)
     {
-        health.failure(index, 0);
+        health.failure(signal.index(), 0);
         return false;
     }
     true

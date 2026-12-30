@@ -239,7 +239,11 @@ impl RawHttpStreamObserver {
             upstream_error_code: classified.upstream_error_code.clone(),
             upstream_status_code: Some(self.http_status),
             error_event_emitted: false,
-            terminal_event: Some("http_error".into()),
+            terminal_event: Some(
+                crate::domain::usage_receipt::ReceiptTerminalEvent::HttpError
+                    .as_str()
+                    .into(),
+            ),
         };
         self.recorder.record_classified_upstream_failure(
             outcome,
@@ -320,8 +324,9 @@ impl RawHttpStreamObserver {
         {
             // At EOF all observed choices have a real finish_reason.
             // Some native Completions providers omit the [DONE] frame.
-            self.recorder
-                .record_upstream_outcome(UsageReceiptOutcome::completed("finish_reason"));
+            self.recorder.record_upstream_outcome(UsageReceiptOutcome::completed(
+                crate::domain::usage_receipt::ReceiptTerminalEvent::FinishReason.as_str(),
+            ));
         } else if self
             .recorder
             .handle()
@@ -336,8 +341,9 @@ impl RawHttpStreamObserver {
         {
             // Antigravity/Gemini tool-call SSE streams can reach clean EOF without
             // emitting a final finishReason once valid content/tool calls/usage arrived.
-            self.recorder
-                .record_upstream_outcome(UsageReceiptOutcome::completed("stream_eof"));
+            self.recorder.record_upstream_outcome(UsageReceiptOutcome::completed(
+                crate::domain::usage_receipt::ReceiptTerminalEvent::StreamEof.as_str(),
+            ));
         }
 
         if self.protocol == ObservationProtocol::OpenAiAudio
@@ -363,7 +369,9 @@ impl RawHttpStreamObserver {
             let outcome = if self.content_is_sse {
                 incomplete_outcome()
             } else {
-                UsageReceiptOutcome::completed("http_body")
+                UsageReceiptOutcome::completed(
+                    crate::domain::usage_receipt::ReceiptTerminalEvent::HttpBody.as_str(),
+                )
             };
             self.recorder.record_upstream_outcome(outcome);
         }
@@ -384,7 +392,11 @@ fn incomplete_outcome() -> UsageReceiptOutcome {
         upstream_error_code: None,
         upstream_status_code: None,
         error_event_emitted: false,
-        terminal_event: Some("unexpected_eof".into()),
+        terminal_event: Some(
+            crate::domain::usage_receipt::ReceiptTerminalEvent::UnexpectedEof
+                .as_str()
+                .into(),
+        ),
     }
 }
 
@@ -540,7 +552,11 @@ impl RawHttpStreamObserver {
                     .terminal
                     .as_ref()
                     .map(|t| t.event.clone())
-                    .unwrap_or_else(|| "error".to_string());
+                    .unwrap_or_else(|| {
+                        crate::domain::usage_receipt::ReceiptTerminalEvent::Error
+                            .as_str()
+                            .to_string()
+                    });
                 let outcome = UsageReceiptOutcome {
                     status: UsageReceiptOutcomeStatus::Failed,
                     error_code: Some(classified.decision.canonical_error_code.clone()),

@@ -4,7 +4,12 @@ import { useTranslation } from "react-i18next";
 import { getDiagnosticOptions, listRequestRecords } from "../../shared/api/client";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import type { ClientRequestRecord, DiagnosticOptions, DiagnosticPage, DiagnosticQuery } from "../../shared/api/types";
-import { CLIENT_REQUEST_STATUS } from "../../shared/constants/domain";
+import {
+  CLIENT_REQUEST_STATUS,
+  FILTER_ALL_VALUE,
+  USAGE_TIME_RANGE,
+  type UsageTimeRange,
+} from "../../shared/constants/domain";
 import { useActiveWindow } from "../../shared/lib/use-active-window";
 import { Button } from "../../components/ui/button";
 import { RecordRowsSkeleton } from "./RecordRowsSkeleton";
@@ -25,10 +30,10 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
   const active = useActiveWindow();
   const [query, setQuery] = useState<DiagnosticQuery>({ pageNo: 1, pageSize: 20, status: CLIENT_REQUEST_STATUS.FAILED });
   const [keyword, setKeyword] = useState("");
-  const [range, setRange] = useState("24");
+  const [range, setRange] = useState<UsageTimeRange>(USAGE_TIME_RANGE.HOURS_24);
   const [from, setFrom] = useState(() => localTime(Date.now() - 86400000));
   const [to, setTo] = useState(() => localTime(Date.now()));
-  const invalidDates = range === "custom" && (!from || !to || !Number.isFinite(new Date(from).getTime()) || !Number.isFinite(new Date(to).getTime()) || new Date(from).getTime() > new Date(to).getTime());
+  const invalidDates = range === USAGE_TIME_RANGE.CUSTOM && (!from || !to || !Number.isFinite(new Date(from).getTime()) || !Number.isFinite(new Date(to).getTime()) || new Date(from).getTime() > new Date(to).getTime());
   const [data, setData] = useState<DiagnosticPage | null>(null);
   const [options, setOptions] = useState<DiagnosticOptions>({ endpoints: [] });
   const [error, setError] = useState<string | null>(null);
@@ -50,10 +55,10 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
     const current = ++epoch.current;
     inFlight.current = { query: queryKey, epoch: current };
     const filters = { ...query };
-    if (range === "custom") { filters.startedFrom = new Date(from).getTime(); filters.startedTo = new Date(to).getTime(); }
-    else if (range !== "all") {
+    if (range === USAGE_TIME_RANGE.CUSTOM) { filters.startedFrom = new Date(from).getTime(); filters.startedTo = new Date(to).getTime(); }
+    else if (range !== USAGE_TIME_RANGE.ALL) {
       filters.startedTo = Date.now();
-      filters.startedFrom = range === "today" ? new Date().setHours(0, 0, 0, 0) : filters.startedTo - Number(range) * 3600000;
+      filters.startedFrom = range === USAGE_TIME_RANGE.TODAY ? new Date().setHours(0, 0, 0, 0) : filters.startedTo - Number(range) * 3600000;
     }
     setLoading(loadedQuery.current !== queryKey);
     setRefreshing(true);
@@ -83,8 +88,8 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
     const timer = setTimeout(() => setQuery(current => ({ ...current, keyword: keyword.trim() || undefined, pageNo: 1 })), 250);
     return () => clearTimeout(timer);
   }, [keyword, query.keyword]);
-  function filter(key: "endpoint", value: string) { setQuery(current => ({ ...current, [key]: value === "all" ? undefined : value, pageNo: 1 })); }
-  function reset() { setKeyword(""); setRange("24"); setQuery({ pageNo: 1, pageSize: query.pageSize }); }
+  function filter(key: "endpoint", value: string) { setQuery(current => ({ ...current, [key]: value === FILTER_ALL_VALUE ? undefined : value, pageNo: 1 })); }
+  function reset() { setKeyword(""); setRange(USAGE_TIME_RANGE.HOURS_24); setQuery({ pageNo: 1, pageSize: query.pageSize }); }
   const pageNo = data?.pageNo ?? query.pageNo;
   const pages = data?.totalPages ?? 1;
   const first = data?.items.length ? (pageNo - 1) * query.pageSize + 1 : 0;
@@ -93,10 +98,10 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
     <div className="client-controls">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("statusFilter")}>
-        {(["all", CLIENT_REQUEST_STATUS.FAILED, CLIENT_REQUEST_STATUS.SUCCEEDED, CLIENT_REQUEST_STATUS.CANCELED, CLIENT_REQUEST_STATUS.IN_PROGRESS] as const).map(status => {
-          const count = status === "all" ? data?.summary.total : status === CLIENT_REQUEST_STATUS.IN_PROGRESS ? data?.summary.inProgress : data?.summary[status];
-          const current = (query.status ?? "all") === status;
-          return <Button key={status} size="sm" variant={current ? "secondary" : "ghost"} className="h-8 gap-2 px-2.5 text-xs" aria-pressed={current} onClick={() => setQuery(q => ({ ...q, status: status === "all" ? undefined : status, pageNo: 1 }))}>
+        {([FILTER_ALL_VALUE, CLIENT_REQUEST_STATUS.FAILED, CLIENT_REQUEST_STATUS.SUCCEEDED, CLIENT_REQUEST_STATUS.CANCELED, CLIENT_REQUEST_STATUS.IN_PROGRESS] as const).map(status => {
+          const count = status === FILTER_ALL_VALUE ? data?.summary.total : status === CLIENT_REQUEST_STATUS.IN_PROGRESS ? data?.summary.inProgress : data?.summary[status];
+          const current = (query.status ?? FILTER_ALL_VALUE) === status;
+          return <Button key={status} size="sm" variant={current ? "secondary" : "ghost"} className="h-8 gap-2 px-2.5 text-xs" aria-pressed={current} onClick={() => setQuery(q => ({ ...q, status: status === FILTER_ALL_VALUE ? undefined : status, pageNo: 1 }))}>
             {status === CLIENT_REQUEST_STATUS.FAILED ? <TriangleAlert className="size-3.5" /> : null}{t(`statuses.${status}`)}<span className="font-mono tabular-nums text-muted-foreground">{usageNumber(count, locale)}</span>
           </Button>;
         })}
@@ -109,10 +114,10 @@ export function RequestRecordsPage({ onUsage, providerNames }: { onUsage: (id: s
     </div>
     <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3" data-diagnostic-filters>
       <div className="flex w-full min-w-0 items-center gap-2 rounded-md border bg-background px-3 sm:w-80"><Search className="size-4 shrink-0 text-muted-foreground" /><Input className="h-9 border-0 px-0 shadow-none focus-visible:ring-0" placeholder={t("search")} aria-label={t("search")} value={keyword} onChange={event => setKeyword(event.target.value)} /></div>
-      <Filter label={t("timeRange")} value={range} onChange={value => { setRange(value); setQuery(q => ({ ...q, pageNo: 1 })); }} items={["24", "today", "168", "720", "all", "custom"].map(id => ({ id, label: t(`ranges.${id}`) }))} />
-      <Filter label={t("protocol")} value={query.endpoint ?? "all"} onChange={value => filter("endpoint", value)} items={[{ id: "all", label: t("allProtocols") }, ...options.endpoints.map(id => ({ id, label: diagnosticProtocol(id) }))]} />
+      <Filter label={t("timeRange")} value={range} onChange={value => { setRange(value as UsageTimeRange); setQuery(q => ({ ...q, pageNo: 1 })); }} items={[USAGE_TIME_RANGE.HOURS_24, USAGE_TIME_RANGE.TODAY, USAGE_TIME_RANGE.DAYS_7, USAGE_TIME_RANGE.DAYS_30, USAGE_TIME_RANGE.ALL, USAGE_TIME_RANGE.CUSTOM].map(id => ({ id, label: t(`ranges.${id}`) }))} />
+      <Filter label={t("protocol")} value={query.endpoint ?? FILTER_ALL_VALUE} onChange={value => filter("endpoint", value)} items={[{ id: FILTER_ALL_VALUE, label: t("allProtocols") }, ...options.endpoints.map(id => ({ id, label: diagnosticProtocol(id) }))]} />
       <Button variant="ghost" size="sm" className="h-9" onClick={reset}><RotateCcw className="size-3.5" />{t("reset")}</Button>
-      {range === "custom" ? <div className="grid w-full max-w-xl gap-2 sm:grid-cols-2">
+      {range === USAGE_TIME_RANGE.CUSTOM ? <div className="grid w-full max-w-xl gap-2 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">{t("from")}<Input type="datetime-local" aria-label={t("from")} value={from} onChange={e => { setFrom(e.target.value); setQuery(q => ({ ...q, pageNo: 1 })); }} /></label>
         <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">{t("to")}<Input type="datetime-local" aria-label={t("to")} value={to} onChange={e => { setTo(e.target.value); setQuery(q => ({ ...q, pageNo: 1 })); }} /></label>
         {invalidDates ? <p role="alert" className="text-xs text-destructive sm:col-span-2">{t("invalidDates")}</p> : null}

@@ -1,6 +1,7 @@
 use super::{Error, ErrorCode, Result, invalid};
 use toml_edit::{DocumentMut, Item, Table, TableLike};
 
+pub(crate) const CODEX_DEFAULT_PROVIDER_ID: &str = "openai";
 pub(crate) const SHARED_PROVIDER: &str = "primerouter-shared";
 pub(super) const PROVIDER_PREFIX: &str = "primerouter-";
 
@@ -20,7 +21,7 @@ pub(super) fn active(doc: &DocumentMut) -> Result<&str> {
     let id = doc
         .get("model_provider")
         .and_then(Item::as_str)
-        .unwrap_or("openai");
+        .unwrap_or(CODEX_DEFAULT_PROVIDER_ID);
     if id != SHARED_PROVIDER {
         return Ok(id);
     }
@@ -43,14 +44,14 @@ pub(super) fn active(doc: &DocumentMut) -> Result<&str> {
         && shared.get("base_url").is_none()
         && shared.get("requires_openai_auth").and_then(Item::as_bool) == Some(true)
     {
-        return Ok("openai");
+        return Ok(CODEX_DEFAULT_PROVIDER_ID);
     }
     Err(Error::new(ErrorCode::OwnershipConflict))
 }
 
 fn table_for(doc: &DocumentMut, id: &str) -> Result<Table> {
     let mut result = Table::new();
-    if id == "openai" {
+    if id == CODEX_DEFAULT_PROVIDER_ID {
         result.insert("name", toml_edit::value("OpenAI"));
         result.insert("wire_api", toml_edit::value("responses"));
         result.insert("requires_openai_auth", toml_edit::value(true));
@@ -68,7 +69,7 @@ fn table_for(doc: &DocumentMut, id: &str) -> Result<Table> {
 }
 
 pub(super) fn select(doc: &mut DocumentMut, id: &str, unify: bool) -> Result<()> {
-    let selection = if unify && (id == "openai" || managed(id)) {
+    let selection = if unify && (id == CODEX_DEFAULT_PROVIDER_ID || managed(id)) {
         let table = table_for(doc, id)?;
         if doc.get("model_providers").is_none() {
             let mut providers = Table::new();
@@ -107,7 +108,7 @@ pub(super) fn set(doc: &mut DocumentMut, unify: bool) -> Result<()> {
         return Ok(());
     }
     let active_id = active(doc)?.to_owned();
-    if unify && active_id != "openai" && !managed(&active_id) {
+    if unify && active_id != CODEX_DEFAULT_PROVIDER_ID && !managed(&active_id) {
         return Err(Error::new(ErrorCode::OwnershipConflict));
     }
     select(doc, &active_id, unify)?;
@@ -131,7 +132,7 @@ pub(super) fn refresh(doc: &mut DocumentMut, updated_id: &str) -> Result<()> {
 }
 
 pub(crate) fn migration_sources(doc: &DocumentMut) -> Vec<String> {
-    let mut sources = vec!["openai".to_string()];
+    let mut sources = vec![CODEX_DEFAULT_PROVIDER_ID.to_string()];
     if let Some(providers) = tables(doc) {
         sources.extend(
             providers

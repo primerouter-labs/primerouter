@@ -100,7 +100,9 @@ impl OfficialLocalLoginReader {
         let storage_mode = config
             .get("cli_auth_credentials_store")
             .and_then(toml::Value::as_str)
-            .unwrap_or("file");
+            .map(CodexCredentialStoreMode::parse)
+            .unwrap_or(Some(CodexCredentialStoreMode::File))
+            .ok_or(ReadError::Unsupported)?;
         provider::require_official_codex(&config)?;
         let canonical = self
             .codex_home
@@ -108,14 +110,13 @@ impl OfficialLocalLoginReader {
             .unwrap_or_else(|_| self.codex_home.clone());
         let key = format!("cli|{}", &digest(&canonical.to_string_lossy())[..16]);
         let raw = match storage_mode {
-            "file" => read_text(&self.codex_home.join("auth.json"))?,
-            "keyring" => self.codex_keyring(&canonical, &key, mode)?,
-            "auto" => match self.codex_keyring(&canonical, &key, mode) {
+            CodexCredentialStoreMode::File => read_text(&self.codex_home.join("auth.json"))?,
+            CodexCredentialStoreMode::Keyring => self.codex_keyring(&canonical, &key, mode)?,
+            CodexCredentialStoreMode::Auto => match self.codex_keyring(&canonical, &key, mode) {
                 Ok(raw) => raw,
                 Err(ReadError::Missing) => read_text(&self.codex_home.join("auth.json"))?,
                 Err(error) => return Err(error),
             },
-            _ => return Err(ReadError::Unsupported),
         };
         let value: Value = serde_json::from_str(&raw).map_err(|_| ReadError::Invalid)?;
         if value
@@ -734,7 +735,11 @@ impl OfficialLocalLoginReader {
                 None => "Kiro".to_string(),
             };
         }
-        snap.credential.cpa_provider = Some("kiro".to_string());
+        snap.credential.cpa_provider = Some(
+            crate::domain::oauth::LlmProviderOAuthFlow::KiroBuilderId
+                .llm_provider_code()
+                .to_string(),
+        );
         snap.credential.cpa_auth_json = Some(sanitized_auth_json);
         Ok(snap)
     }
@@ -843,6 +848,24 @@ fn aws_arn_region(arn: &str) -> Option<&str> {
     (!region.is_empty()).then_some(region)
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum CodexCredentialStoreMode {
+    File,
+    Keyring,
+    Auto,
+}
+
+impl CodexCredentialStoreMode {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "file" => Some(Self::File),
+            "keyring" => Some(Self::Keyring),
+            "auto" => Some(Self::Auto),
+            _ => None,
+        }
+    }
+}
+
 fn snapshot(
     provider: LocalLoginProvider,
     root: &Path,
@@ -852,16 +875,9 @@ fn snapshot(
     email: Option<String>,
     expires: u64,
 ) -> LocalLoginSnapshot {
-    let (llm_provider_code, channel_code, auth_mode) = match provider {
-        LocalLoginProvider::Codex => ("openai", "codex", "codex"),
-        LocalLoginProvider::Claude | LocalLoginProvider::ClaudeDesktop => {
-            ("anthropic", "claude_oauth", "claudeOAuth")
-        }
-        LocalLoginProvider::Antigravity => {
-            ("antigravity", "antigravity_oauth", "antigravity_oauth")
-        }
-        LocalLoginProvider::Kiro => ("kiro", "kiro_cpa", "kiroCpaOAuth"),
-    };
+    let llm_provider_code = provider.llm_provider_code();
+    let channel_code = provider.channel_code();
+    let auth_mode = provider.auth_mode().as_wire_name();
     LocalLoginSnapshot {
         source_id: digest(&format!("{}:{}", provider.key(), root.display())),
         identity,

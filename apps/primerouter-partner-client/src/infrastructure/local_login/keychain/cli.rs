@@ -1,4 +1,7 @@
-use super::SilentInteractionPolicy;
+use super::{
+    ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_NO_DEFAULT_KEYCHAIN, ERR_SEC_NO_SUCH_KEYCHAIN,
+    SilentInteractionPolicy,
+};
 use crate::domain::local_login::{LocalLoginReadError, LocalLoginReadMode};
 use core_foundation::{
     array::{CFArray, CFArrayRef},
@@ -155,7 +158,10 @@ fn preflight(service: &str, account: &str) -> Result<(), LocalLoginReadError> {
     };
     let mut item = std::ptr::null();
     let status = unsafe { SecItemCopyMatching(query.as_concrete_TypeRef(), &mut item) };
-    if matches!(status, -25300 | -25294 | -25307) {
+    if matches!(
+        status,
+        ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_NO_SUCH_KEYCHAIN | ERR_SEC_NO_DEFAULT_KEYCHAIN
+    ) {
         return Err(LocalLoginReadError::Missing);
     }
     if status != 0 || item.is_null() {

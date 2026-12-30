@@ -30,10 +30,10 @@ import {
 } from "../shared/api/client";
 import { ClientApiError, clientErrorPresentation, type ClientErrorPresentation } from "../shared/api/errors";
 import { BizCodes } from "../i18n/generated/biz-codes";
-import { CLIENT_UPDATE_PHASE } from "../shared/constants/domain";
+import { CLIENT_SECTION, CLIENT_UPDATE_PHASE, type ClientSection } from "../shared/constants/domain";
 import { UserClientWebErrorCode } from "../shared/constants/error-codes";
 import { desktopToolConfigAvailable } from "../shared/api/desktop-tool-config";
-import { AppShell, type ClientSection } from "../shared/ui/AppShell";
+import { AppShell } from "../shared/ui/AppShell";
 import { PlatformRoutingSkeleton } from "../features/platform-routing/PlatformRoutingSkeleton";
 import { PlatformRoutingPage } from "../features/platform-routing/PlatformRoutingPage";
 import { usePlatformRoutingSnapshot } from "../features/platform-routing/usePlatformRoutingSnapshot";
@@ -109,7 +109,7 @@ export function App() {
     initialSessionRef.current = readSessionSnapshot();
   }
   const initialSession = initialSessionRef.current;
-  const [activeSection, setActiveSection] = useState<ClientSection>("platformRouting");
+  const [activeSection, setActiveSection] = useState<ClientSection>(CLIENT_SECTION.PLATFORM_ROUTING);
   const [editingRouting, setEditingRouting] = useState(false);
   const [session, setSession] = useState<ClientSession | null | undefined>(() => initialSession ?? undefined);
   const [storedUsers, setStoredUsers] = useState<StoredClientUser[]>([]);
@@ -140,7 +140,7 @@ export function App() {
       isOrgLocallyConfirmed(enterpriseOrgId, teeTrustStatus.upstreamDomainPolicy)
   );
   const personalRouting = Boolean(localKeyRouteOptions && !enterprise?.managedByOrg);
-  const routing = usePlatformRoutingSnapshot(routingSessionKey, (activeSection === "platformRouting" || activeSection === "outboundAllowlist") && personalRouting);
+  const routing = usePlatformRoutingSnapshot(routingSessionKey, (activeSection === CLIENT_SECTION.PLATFORM_ROUTING || activeSection === CLIENT_SECTION.OUTBOUND_ALLOWLIST) && personalRouting);
   const trustCatalogChannels = useMemo<OutboundDomainCatalogChannel[]>(() => {
     const providers = routing.snapshot?.data?.options?.providers ?? [];
     return providers.flatMap((provider) =>
@@ -325,7 +325,7 @@ export function App() {
         storedClientUsers().then(setStoredUsers),
         getTeeTrustStatus().then(setTeeTrustStatus),
         getClientUpdate().then(setUpdateStatus),
-        refreshRouting && personalRouting && routingSessionKey && (routing.snapshot || activeSection === "platformRouting")
+        refreshRouting && personalRouting && routingSessionKey && (routing.snapshot || activeSection === CLIENT_SECTION.PLATFORM_ROUTING)
           ? routing.refresh(routingSessionKey)
           : null,
       ]);
@@ -483,7 +483,7 @@ export function App() {
   }
 
   function selectSection(section: ClientSection) {
-    if (section !== "platformRouting") setEditingRouting(false);
+    if (section !== CLIENT_SECTION.PLATFORM_ROUTING) setEditingRouting(false);
     setActiveSection(section);
   }
 
@@ -517,7 +517,7 @@ export function App() {
           </DropdownMenuContent>
         </DropdownMenu>
         <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" disabled={busy}
-          aria-label={t("localKeys.nativeAgent")} title={t("localKeys.nativeAgent")} onClick={() => selectSection("agents")}>
+          aria-label={t("localKeys.nativeAgent")} title={t("localKeys.nativeAgent")} onClick={() => selectSection(CLIENT_SECTION.AGENTS)}>
           <Monitor className="size-3.5" /><span className="hidden @min-[32rem]:inline">{t("localKeys.nativeAgent")}</span>
         </Button>
       </>}
@@ -531,10 +531,10 @@ export function App() {
 
   const section = (() => {
     switch (activeSection) {
-      case "agents":
+      case CLIENT_SECTION.AGENTS:
         if (!session) return null;
         return <AgentProvidersPanel key={session.apiKeyId} session={session} onImport={importToCcSwitch} />;
-      case "platformRouting":
+      case CLIENT_SECTION.PLATFORM_ROUTING:
         if (!session || !routingSessionKey) return null;
         if (!localKeyRouteOptions && busy) return <PlatformRoutingSkeleton />;
         if (!status?.apiKeyPresent) {
@@ -561,8 +561,8 @@ export function App() {
             trustStatus={teeTrustStatus}
             onOpenOrgConfirm={() => setConfirmOrgOpen(true)}
             onImportCcSwitch={importToCcSwitch}
-            onOpenNativeAgents={() => selectSection("agents")}
-            onOpenUsage={() => selectSection("requests")}
+            onOpenNativeAgents={() => selectSection(CLIENT_SECTION.AGENTS)}
+            onOpenUsage={() => selectSection(CLIENT_SECTION.REQUESTS)}
           />;
         }
         return <PlatformRoutingPage key={routingSessionKey}
@@ -573,10 +573,10 @@ export function App() {
             routing.updatePolicy(routingSessionKey, policy);
             void reloadCatalog();
           }} />;
-      case "requests":
+      case CLIENT_SECTION.REQUESTS:
         if (!localKeyRouteOptions) return <div className="h-40 animate-pulse rounded-xl bg-muted" />;
         return <UsageRecordsPage key={routingSessionKey} managed={!!enterprise?.managedByOrg} preferenceId={enterprise?.managedByOrg ? routingSessionKey! : session?.userId ?? "anonymous"} portalBaseUrl={status?.portalBaseUrl} routeOptions={localKeyRouteOptions?.routes ?? []} />;
-      case "trust":
+      case CLIENT_SECTION.TRUST:
         return (
           <TeeTrustPage
             busy={busy}
@@ -586,7 +586,7 @@ export function App() {
             onSavePolicy={saveTrustPolicy}
           />
         );
-      case "outboundAllowlist":
+      case CLIENT_SECTION.OUTBOUND_ALLOWLIST:
         return (
           <OutboundAllowlistPage
             busy={busy}

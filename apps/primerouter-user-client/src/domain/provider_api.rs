@@ -10,6 +10,22 @@ use std::collections::BTreeMap;
 pub(crate) const COMPLETION_REQUEST_BODY_CHUNK_SIZE: usize =
     primerouter_trust::crypto::MAX_NOISE_PLAINTEXT_BYTES;
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum ClientRequestKind {
+    Memory,
+    Prewarm,
+}
+
+impl ClientRequestKind {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "memory" => Some(Self::Memory),
+            "prewarm" => Some(Self::Prewarm),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct RelayCompletionResult {
     pub(crate) content: String,

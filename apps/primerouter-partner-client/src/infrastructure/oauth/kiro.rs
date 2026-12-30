@@ -625,7 +625,11 @@ pub(crate) fn resolve_kiro_provision_request(
         }
     }
 
-    request.cpa_provider = Some("kiro".to_string());
+    request.cpa_provider = Some(
+        crate::domain::oauth::LlmProviderOAuthFlow::KiroBuilderId
+            .llm_provider_code()
+            .to_string(),
+    );
     request.cpa_auth_json = Some(serde_json::to_string(&Value::Object(object)).map_err(
         |error| {
             PartnerClientError::new(
@@ -1203,8 +1207,12 @@ fn build_kiro_credential(
     })?;
     Ok(LlmProviderOAuthCredential {
         moderation,
-        llm_provider_code: "kiro".to_string(),
-        channel_code: "kiro_cpa".to_string(),
+        llm_provider_code: crate::domain::oauth::LlmProviderOAuthFlow::KiroBuilderId
+            .llm_provider_code()
+            .to_string(),
+        channel_code: crate::domain::oauth::LlmProviderOAuthFlow::KiroBuilderId
+            .channel_code()
+            .to_string(),
         label: oauth_account_display_name(label, email.as_deref(), &account_id),
         email,
         access_token,
@@ -1212,7 +1220,11 @@ fn build_kiro_credential(
         id_token: None,
         account_id: Some(account_id),
         auth_mode: primerouter_trust::PartnerCredentialAuthMode::KiroCpaOAuth,
-        cpa_provider: Some("kiro".to_string()),
+        cpa_provider: Some(
+            crate::domain::oauth::LlmProviderOAuthFlow::KiroBuilderId
+                .llm_provider_code()
+                .to_string(),
+        ),
         cpa_auth_json: Some(auth_json),
         organization_id: None,
         access_token_expires_at_unix: Some(expires_at),

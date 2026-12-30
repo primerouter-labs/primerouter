@@ -81,7 +81,8 @@ pub(crate) fn claude_desktop_files(
     let profile_id = claude_desktop_profile_id(source);
 
     let mut desktop_config = claude_desktop::object(existing_desktop_config)?;
-    desktop_config["deploymentMode"] = json!("3p");
+    desktop_config["deploymentMode"] =
+        json!(claude_desktop::ClaudeDesktopDeploymentMode::ThirdParty.as_str());
 
     let mut meta = claude_desktop::object(existing_meta)?;
     claude_desktop::register(&mut meta, profile_id, &source.label)?;

@@ -269,7 +269,11 @@ pub(crate) fn record_classified_http_observation(
         upstream_error_code: classified.upstream_error_code.clone(),
         upstream_status_code: classified.upstream_status_code,
         error_event_emitted: false,
-        terminal_event: Some("http_error".into()),
+        terminal_event: Some(
+            crate::domain::usage_receipt::ReceiptTerminalEvent::HttpError
+                .as_str()
+                .into(),
+        ),
     };
     source.recorder().record_classified_upstream_failure(
         outcome,
@@ -292,7 +296,11 @@ fn record_classified_stream_event_observation(
         upstream_error_code: classified.upstream_error_code.clone(),
         upstream_status_code: classified.upstream_status_code,
         error_event_emitted: false,
-        terminal_event: Some("error".into()),
+        terminal_event: Some(
+            crate::domain::usage_receipt::ReceiptTerminalEvent::Error
+                .as_str()
+                .into(),
+        ),
     };
     source.recorder().record_classified_upstream_failure(
         outcome,

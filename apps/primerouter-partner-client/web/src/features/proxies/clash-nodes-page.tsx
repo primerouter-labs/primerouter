@@ -1,5 +1,9 @@
 import { browserError } from "../../api";
-import { MIHOMO_NODE_PROBE_STATUS } from "../../constants/domain";
+import {
+  MIHOMO_NODE_PROBE_STATUS,
+  MIHOMO_PROBE_KIND,
+  type MihomoProbeKind,
+} from "../../constants/domain";
 import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { OperationFailureHistory } from "../operations/operation-failure-history";
 import { failureMessage } from "../../i18n/generated/resolve-error";
@@ -27,7 +31,7 @@ type Node = DesktopMihomoConfig["nodes"][number];
 type RemovalTarget = { nodeId: string; name: string; proxy: PartnerProxyView };
 type RemovalResult = { removed: number; total: number; errors: Array<{ name: string; message: string }> };
 const PROBE_CONCURRENCY = 20;
-type ProbeKind = "tcp" | "delay";
+type ProbeKind = MihomoProbeKind;
 type ProbeProgress = { completed: number; total: number };
 type NodeProbeResult = Omit<DesktopMihomoNodeProbe, "connectedIp"> & { connectedIp?: string | null };
 type ProbeTarget = { nodeId: string; revision: string | null; identity: string };
@@ -82,7 +86,10 @@ export function ClashNodesPage({ t, onSaved }: Props) {
   const [delayStates, setDelayStates] = useState<Record<string, NodeProbeState>>({});
   const [testingKind, setTestingKind] = useState<ProbeKind | null>(null);
   const testing = testingKind !== null;
-  const [probeProgress, setProbeProgress] = useState<Record<ProbeKind, ProbeProgress | null>>({ tcp: null, delay: null });
+  const [probeProgress, setProbeProgress] = useState<Record<ProbeKind, ProbeProgress | null>>({
+    [MIHOMO_PROBE_KIND.TCP]: null,
+    [MIHOMO_PROBE_KIND.DELAY]: null,
+  });
   const probeTargets = useRef(new Map<string, ProbeTarget>());
   const probeRun = useRef<object | null>(null);
   const operation = useRef(false);
@@ -246,7 +253,7 @@ export function ClashNodesPage({ t, onSaved }: Props) {
     const run = {};
     probeRun.current = run;
     const isCurrent = () => mounted.current && probeRun.current === run;
-    const setStates = kind === "tcp" ? setProbeStates : setDelayStates;
+    const setStates = kind === MIHOMO_PROBE_KIND.TCP ? setProbeStates : setDelayStates;
     const updateProgress = (completed: number) => setProbeProgress((current) => ({ ...current, [kind]: { completed, total: targets.length } }));
     setTestingKind(kind);
     updateProgress(0);
@@ -264,7 +271,7 @@ export function ClashNodesPage({ t, onSaved }: Props) {
           setStates((current) => ({ ...current, [target.nodeId]: { ...current[target.nodeId], target, status: LOCAL_NODE_PROBE_STATUS.RUNNING, elapsedMillis: null } }));
           let result: NodeProbeResult;
           try {
-            result = kind === "tcp" ? await probeDesktopMihomoNode(target.nodeId) : await probeDesktopMihomoDelay(target.nodeId);
+            result = kind === MIHOMO_PROBE_KIND.TCP ? await probeDesktopMihomoNode(target.nodeId) : await probeDesktopMihomoDelay(target.nodeId);
           } catch (error) {
             console.error(`Desktop Mihomo ${kind} probe failed for node ${target.nodeId}`, error);
             result = { nodeId: target.nodeId, status: MIHOMO_NODE_PROBE_STATUS.FAILED, elapsedMillis: null, connectedIp: null, checkedAtUnix: Math.floor(Date.now() / 1_000), revision: target.revision };
@@ -292,7 +299,7 @@ export function ClashNodesPage({ t, onSaved }: Props) {
     }
   }
 
-  function probeLabel(state: NodeProbeState | undefined, kind: ProbeKind = "tcp") {
+  function probeLabel(state: NodeProbeState | undefined, kind: ProbeKind = MIHOMO_PROBE_KIND.TCP) {
     if (!state) return t("proxies:mihomo.probe.untested");
     if (state.status === MIHOMO_NODE_PROBE_STATUS.SUCCESS && state.elapsedMillis !== null) return state.elapsedMillis < 1 ? "<1 ms" : `${Math.round(state.elapsedMillis)} ms`;
     switch (state.status) {
@@ -300,8 +307,8 @@ export function ClashNodesPage({ t, onSaved }: Props) {
       case LOCAL_NODE_PROBE_STATUS.RUNNING: return t("proxies:mihomo.probe.running");
       case MIHOMO_NODE_PROBE_STATUS.TIMEOUT: return t("proxies:mihomo.probe.timeout");
       case MIHOMO_NODE_PROBE_STATUS.DNS_FAILED: return t("proxies:mihomo.probe.dnsFailed");
-      case MIHOMO_NODE_PROBE_STATUS.UNAVAILABLE: return t(kind === "tcp" ? "proxies:mihomo.probe.unavailable" : "proxies:mihomo.delay.unavailable");
-      case MIHOMO_NODE_PROBE_STATUS.UNSUPPORTED: return t(kind === "tcp" ? "proxies:mihomo.probe.unsupported" : "proxies:mihomo.delay.unsupported");
+      case MIHOMO_NODE_PROBE_STATUS.UNAVAILABLE: return t(kind === MIHOMO_PROBE_KIND.TCP ? "proxies:mihomo.probe.unavailable" : "proxies:mihomo.delay.unavailable");
+      case MIHOMO_NODE_PROBE_STATUS.UNSUPPORTED: return t(kind === MIHOMO_PROBE_KIND.TCP ? "proxies:mihomo.probe.unsupported" : "proxies:mihomo.delay.unsupported");
       default: return t("proxies:mihomo.probe.failed");
     }
   }
@@ -367,6 +374,9 @@ export function ClashNodesPage({ t, onSaved }: Props) {
     }
   }
 
+  const tcpProgress = probeProgress[MIHOMO_PROBE_KIND.TCP];
+  const delayProgress = probeProgress[MIHOMO_PROBE_KIND.DELAY];
+
   return <TooltipProvider><section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border/70 bg-card shadow-sm">
     <div className="partner-list-controls shrink-0">
     <div className="shrink-0 space-y-3 border-b px-4 py-3">
@@ -384,10 +394,10 @@ export function ClashNodesPage({ t, onSaved }: Props) {
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/10 px-4 py-2.5">
       <div className="relative min-w-0 flex-1 sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} placeholder={t("proxies:mihomo.search")} aria-label={t("proxies:mihomo.search")} onChange={(event) => setSearch(event.currentTarget.value)} /></div>
       <span className="text-xs text-muted-foreground">{t("proxies:selectedCount", { count: selectedIds.length })}</span>
-      <Tooltip><TooltipTrigger asChild><span className="ml-auto inline-flex max-w-full"><Button size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={locked || loading || Boolean(loadError) || !testIds.length} onClick={() => void probeNodes(testIds, "tcp")}>{testingKind === "tcp" ? <Loader2 className="animate-spin" /> : <Gauge />}{t("proxies:mihomo.probe.test")}</Button></span></TooltipTrigger><TooltipContent>{t("proxies:mihomo.probe.batchDetails")}</TooltipContent></Tooltip>
-      {probeProgress.tcp ? <span role="status" aria-label={t("proxies:mihomo.probe.test")} className="text-xs tabular-nums text-muted-foreground">{t("proxies:mihomo.probe.progress", probeProgress.tcp)}</span> : null}
-      <Tooltip><TooltipTrigger asChild><span className="inline-flex max-w-full"><Button size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={locked || loading || Boolean(loadError) || !testIds.length} onClick={() => void probeNodes(testIds, "delay")}>{testingKind === "delay" ? <Loader2 className="animate-spin" /> : <Globe />}{t("proxies:mihomo.delay.test")}</Button></span></TooltipTrigger><TooltipContent><p>{t("proxies:mihomo.delay.details")}</p><p>{t("proxies:mihomo.probe.batchDetails")}</p></TooltipContent></Tooltip>
-      {probeProgress.delay ? <span role="status" aria-label={t("proxies:mihomo.delay.test")} className="text-xs tabular-nums text-muted-foreground">{t("proxies:mihomo.delay.progress", probeProgress.delay)}</span> : null}
+      <Tooltip><TooltipTrigger asChild><span className="ml-auto inline-flex max-w-full"><Button size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={locked || loading || Boolean(loadError) || !testIds.length} onClick={() => void probeNodes(testIds, MIHOMO_PROBE_KIND.TCP)}>{testingKind === MIHOMO_PROBE_KIND.TCP ? <Loader2 className="animate-spin" /> : <Gauge />}{t("proxies:mihomo.probe.test")}</Button></span></TooltipTrigger><TooltipContent>{t("proxies:mihomo.probe.batchDetails")}</TooltipContent></Tooltip>
+      {tcpProgress ? <span role="status" aria-label={t("proxies:mihomo.probe.test")} className="text-xs tabular-nums text-muted-foreground">{t("proxies:mihomo.probe.progress", tcpProgress)}</span> : null}
+      <Tooltip><TooltipTrigger asChild><span className="inline-flex max-w-full"><Button size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={locked || loading || Boolean(loadError) || !testIds.length} onClick={() => void probeNodes(testIds, MIHOMO_PROBE_KIND.DELAY)}>{testingKind === MIHOMO_PROBE_KIND.DELAY ? <Loader2 className="animate-spin" /> : <Globe />}{t("proxies:mihomo.delay.test")}</Button></span></TooltipTrigger><TooltipContent><p>{t("proxies:mihomo.delay.details")}</p><p>{t("proxies:mihomo.probe.batchDetails")}</p></TooltipContent></Tooltip>
+      {delayProgress ? <span role="status" aria-label={t("proxies:mihomo.delay.test")} className="text-xs tabular-nums text-muted-foreground">{t("proxies:mihomo.delay.progress", delayProgress)}</span> : null}
       <Button size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal text-destructive" disabled={locked || loading || !inventoryReady || !savedSelectedIds.length} onClick={() => confirmRemoval(savedSelectedIds)}><Trash2 />{t("proxies:mihomo.removeSelected")}</Button>
       <Button size="sm" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={saving || loading || testing || removing || removeTargets !== null || (!pending.length && !refreshFailed && (!unsavedSelectedIds.length || Boolean(loadError) || !inventoryReady))} onClick={() => void importSelected()}>{saving ? <Loader2 className="animate-spin" /> : pending.length || refreshFailed ? <RefreshCw /> : <Plus />}{t(saving ? "proxies:mihomo.saving" : pending.length ? "proxies:mihomo.retrySave" : refreshFailed ? "common:refresh" : "proxies:mihomo.addSelected")}</Button>
     </div>
@@ -426,7 +436,7 @@ export function ClashNodesPage({ t, onSaved }: Props) {
             <div className="flex items-center gap-2 text-xs">
               <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{probe?.status === LOCAL_NODE_PROBE_STATUS.RUNNING ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(probe)}</div>
               <Tooltip>
-                <TooltipTrigger asChild><span className="inline-flex shrink-0"><Button size="sm" variant="ghost" className="h-7 whitespace-nowrap px-1.5" disabled={locked || loading || Boolean(loadError) || missing} aria-label={t("proxies:mihomo.probe.retest", { name: node.name })} onClick={() => void probeNodes([node.id], "tcp")}><Gauge className="size-4" />{t("proxies:mihomo.probe.testOne")}</Button></span></TooltipTrigger>
+                <TooltipTrigger asChild><span className="inline-flex shrink-0"><Button size="sm" variant="ghost" className="h-7 whitespace-nowrap px-1.5" disabled={locked || loading || Boolean(loadError) || missing} aria-label={t("proxies:mihomo.probe.retest", { name: node.name })} onClick={() => void probeNodes([node.id], MIHOMO_PROBE_KIND.TCP)}><Gauge className="size-4" />{t("proxies:mihomo.probe.testOne")}</Button></span></TooltipTrigger>
                 <TooltipContent>{t("proxies:mihomo.probe.retest", { name: node.name })}</TooltipContent>
               </Tooltip>
             </div>
@@ -435,9 +445,9 @@ export function ClashNodesPage({ t, onSaved }: Props) {
           </TableCell>
           <TableCell className="min-w-52">
             <div className="flex items-center gap-2 text-xs">
-              <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{delay?.status === LOCAL_NODE_PROBE_STATUS.RUNNING ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(delay, "delay")}</div>
+              <div className="flex min-w-12 items-center gap-1.5 tabular-nums">{delay?.status === LOCAL_NODE_PROBE_STATUS.RUNNING ? <Loader2 className="size-3 animate-spin" /> : null}{probeLabel(delay, MIHOMO_PROBE_KIND.DELAY)}</div>
               <Tooltip>
-                <TooltipTrigger asChild><span className="inline-flex shrink-0"><Button size="sm" variant="ghost" className="h-7 whitespace-nowrap px-1.5" disabled={locked || loading || Boolean(loadError) || missing} aria-label={t("proxies:mihomo.delay.retest", { name: node.name })} onClick={() => void probeNodes([node.id], "delay")}><Globe className="size-4" />{t("proxies:mihomo.delay.testOne")}</Button></span></TooltipTrigger>
+                <TooltipTrigger asChild><span className="inline-flex shrink-0"><Button size="sm" variant="ghost" className="h-7 whitespace-nowrap px-1.5" disabled={locked || loading || Boolean(loadError) || missing} aria-label={t("proxies:mihomo.delay.retest", { name: node.name })} onClick={() => void probeNodes([node.id], MIHOMO_PROBE_KIND.DELAY)}><Globe className="size-4" />{t("proxies:mihomo.delay.testOne")}</Button></span></TooltipTrigger>
                 <TooltipContent><p>{t("proxies:mihomo.delay.retest", { name: node.name })}</p><p>{t("proxies:mihomo.delay.details")}</p></TooltipContent>
               </Tooltip>
             </div>

@@ -214,7 +214,11 @@ pub(super) fn track_completion_stream_outcome(
                     }
                     let facts = state.recorder.handle().snapshot();
                     if let Some(outcome) = facts.upstream_outcome()
-                        && outcome.terminal_event.as_deref() == Some("unexpected_eof")
+                        && outcome
+                            .terminal_event
+                            .as_deref()
+                            .and_then(crate::domain::usage_receipt::ReceiptTerminalEvent::parse)
+                            == Some(crate::domain::usage_receipt::ReceiptTerminalEvent::UnexpectedEof)
                         && outcome.status != UsageReceiptOutcomeStatus::Completed
                     {
                         return Some((

@@ -22,6 +22,23 @@ impl Tool {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ConfigDiffLabel {
+    Current,
+    Backup,
+    Profile,
+}
+
+impl ConfigDiffLabel {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "CURRENT",
+            Self::Backup => "BACKUP",
+            Self::Profile => "PROFILE",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DesktopCapabilityOperation {
     ClaudeMessages,
 }

@@ -244,7 +244,11 @@ impl UpstreamFactsRecorder {
                     upstream_error_code: None,
                     upstream_status_code: None,
                     error_event_emitted: false,
-                    terminal_event: Some("client_cancelled".into()),
+                    terminal_event: Some(
+                        super::usage_receipt::ReceiptTerminalEvent::ClientCancelled
+                            .as_str()
+                            .into(),
+                    ),
                 },
                 terminal_failure: None,
             });

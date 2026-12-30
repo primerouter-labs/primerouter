@@ -101,7 +101,7 @@ pub(super) async fn open(
         recoverable: |error| {
             primerouter_transport::grpc::metadata::RemoteGrpcBizError::from_status(error)
                 .is_some_and(|error| {
-                    error.error_code() == Some("PARTNER_UPSTREAM_AGENT_DISCONNECTED")
+                    error.error_code() == Some(primerouter_core::relay::PARTNER_UPSTREAM_AGENT_DISCONNECTED)
                 })
         },
         cancel: Box::new(move || close_frame(&cancel_id, "Worker original pipe stopped")),

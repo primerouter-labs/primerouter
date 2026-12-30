@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AlertTriangle, Circle, RefreshCcw } from "lucide-react";
 import { getClientNetworkHealth, type ClientNetworkHealth, type PartnerInstanceAccess, type PartnerProxyQualityItem } from "../../api";
 import {
+  EGRESS_WARNING_COUNTRY_CODE,
   PARTNER_INSTANCE_ACCESS,
   PROXY_QUALITY_CHECK_STATUS,
   PROXY_QUALITY_TARGET,
@@ -53,7 +54,7 @@ export function ClientNetworkStatus({
   const stale = Boolean(data && (error || now - data.checkedAtUnixMillis > 240_000));
   const openai = data?.targets.find(item => item.target === PROXY_QUALITY_TARGET.OPENAI);
   const anthropic = data?.targets.find(item => item.target === PROXY_QUALITY_TARGET.ANTHROPIC);
-  const mainlandChinaExit = !stale && data?.egress?.countryCode === "CN";
+  const mainlandChinaExit = !stale && data?.egress?.countryCode === EGRESS_WARNING_COUNTRY_CODE.CN;
   const effectiveControlStatus = instanceAccess ?? data?.controlStreamStatus ?? null;
   const controlUnavailable = effectiveControlStatus === PARTNER_INSTANCE_ACCESS.UNAVAILABLE;
   const unavailable = t(loading ? "common:networkChecking" : "common:networkUnknown");

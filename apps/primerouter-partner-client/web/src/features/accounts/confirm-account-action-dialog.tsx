@@ -6,18 +6,19 @@ import type {
   PartnerLlmAccountBatchDeleteItem,
   PartnerLlmAccountLifecycleView
 } from "../../api";
+import { ACCOUNT_CONFIRM_ACTION } from "../../constants/domain";
 import { accountDisplayName } from "../../domain/account-lifecycle";
 import type { Translate } from "../../domain/llm-provider";
 
 export type PendingAccountAction =
-  | { type: "enableRouting"; rows: PartnerLlmAccountLifecycleView[]; accountName: string; count: number }
-  | { type: "delete"; accountKey?: string; registrationId?: string; accountName: string }
-  | { type: "deleteBulk"; items: PartnerLlmAccountBatchDeleteItem[]; accountName: string; count: number }
+  | { type: typeof ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING; rows: PartnerLlmAccountLifecycleView[]; accountName: string; count: number }
+  | { type: typeof ACCOUNT_CONFIRM_ACTION.DELETE; accountKey?: string; registrationId?: string; accountName: string }
+  | { type: typeof ACCOUNT_CONFIRM_ACTION.DELETE_BULK; items: PartnerLlmAccountBatchDeleteItem[]; accountName: string; count: number }
   ;
 
 export function deleteAccountAction(account: OAuthAccountView): PendingAccountAction {
   return {
-    type: "delete",
+    type: ACCOUNT_CONFIRM_ACTION.DELETE,
     accountKey: account.accountKey,
     registrationId: account.credentialRegistrationId ?? undefined,
     accountName: accountDisplayName(account)
@@ -37,7 +38,7 @@ export function deleteSelectedAccountsAction(
     return null;
   }
   return {
-    type: "deleteBulk",
+    type: ACCOUNT_CONFIRM_ACTION.DELETE_BULK,
     items,
     accountName: t("accounts:selectedCount", { count: items.length }),
     count: items.length
@@ -51,7 +52,7 @@ export function deleteLifecycleAccountAction(
     return null;
   }
   return {
-    type: "delete",
+    type: ACCOUNT_CONFIRM_ACTION.DELETE,
     registrationId: row.remote.credentialRegistrationId,
     accountName: row.displayName
   };
@@ -79,7 +80,7 @@ export function ConfirmAccountActionDialog({
   const description = confirmAccountActionDescription(action, t);
   const confirmLabel = confirmAccountActionLabel(action, t);
   const destructive =
-    action.type === "delete" || action.type === "deleteBulk";
+    action.type === ACCOUNT_CONFIRM_ACTION.DELETE || action.type === ACCOUNT_CONFIRM_ACTION.DELETE_BULK;
 
   return (
     <Dialog
@@ -128,33 +129,33 @@ export function ConfirmAccountActionDialog({
 
 function confirmAccountActionTitle(action: PendingAccountAction, t: Translate) {
   switch (action.type) {
-    case "enableRouting":
+    case ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING:
       return t("accounts:confirmEnableRoutingTitle");
-    case "delete":
+    case ACCOUNT_CONFIRM_ACTION.DELETE:
       return t("accounts:confirmDeleteTitle");
-    case "deleteBulk":
+    case ACCOUNT_CONFIRM_ACTION.DELETE_BULK:
       return t("accounts:confirmBulkDeleteTitle");
   }
 }
 
 function confirmAccountActionDescription(action: PendingAccountAction, t: Translate) {
   switch (action.type) {
-    case "enableRouting":
+    case ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING:
       return t("accounts:routingMinimumOnlineWarning");
-    case "delete":
+    case ACCOUNT_CONFIRM_ACTION.DELETE:
       return t("accounts:confirmDeleteDescription");
-    case "deleteBulk":
+    case ACCOUNT_CONFIRM_ACTION.DELETE_BULK:
       return t("accounts:confirmBulkDeleteDescription", { count: action.count });
   }
 }
 
 function confirmAccountActionLabel(action: PendingAccountAction, t: Translate) {
   switch (action.type) {
-    case "enableRouting":
+    case ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING:
       return t("accounts:confirmEnableRouting");
-    case "delete":
+    case ACCOUNT_CONFIRM_ACTION.DELETE:
       return t("accounts:confirmDelete");
-    case "deleteBulk":
+    case ACCOUNT_CONFIRM_ACTION.DELETE_BULK:
       return t("accounts:confirmBulkDelete");
   }
 }

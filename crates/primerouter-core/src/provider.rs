@@ -55,4 +55,12 @@ impl LlmProviderCode {
     pub fn is_antigravity(&self) -> bool {
         self.0 == "antigravity"
     }
+
+    pub fn is_deepseek(&self) -> bool {
+        self.0 == "deepseek"
+    }
+
+    pub fn is_kiro(&self) -> bool {
+        matches!(self.0.as_str(), "kiro" | "kiro_cpa")
+    }
 }

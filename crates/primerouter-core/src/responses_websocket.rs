@@ -105,6 +105,8 @@ pub enum ResponsesServerEventKind {
     OutputItemAdded,
     OutputItemDone,
     OutputTextDelta,
+    /// Streaming reasoning text or reasoning summary delta.
+    ReasoningDelta,
     /// Any other streaming token/argument/output delta (`*.delta`, `response.output*`).
     OutputDelta,
     Terminal(ResponsesTerminalEvent),
@@ -112,6 +114,8 @@ pub enum ResponsesServerEventKind {
     /// Non-output informational event (e.g. `response.content_part.added`, `rate_limits.updated`).
     Other,
 }
+
+pub type ResponsesStreamEventKind = ResponsesServerEventKind;
 
 impl ResponsesServerEventKind {
     pub fn parse(raw: &str) -> Option<Self> {
@@ -126,6 +130,9 @@ impl ResponsesServerEventKind {
             "response.output_item.added" => Self::OutputItemAdded,
             "response.output_item.done" => Self::OutputItemDone,
             "response.output_text.delta" => Self::OutputTextDelta,
+            "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
+                Self::ReasoningDelta
+            }
             "response.completed" => Self::Terminal(ResponsesTerminalEvent::Completed),
             "response.done" => Self::Terminal(ResponsesTerminalEvent::Done),
             "response.incomplete" => Self::Terminal(ResponsesTerminalEvent::Incomplete),
@@ -195,6 +202,12 @@ pub enum ResponsesItemKind {
     ToolCall(ToolCallKind),
     ToolOutput(ToolOutputKind),
     ItemReference,
+    AdditionalTools,
+    Compaction,
+    ContextCompaction,
+    CompactionTrigger,
+    WebSearchCall,
+    ImageGenerationCall,
     Other,
 }
 
@@ -214,7 +227,40 @@ impl ResponsesItemKind {
             "custom_tool_call_output" => Self::ToolOutput(ToolOutputKind::CustomToolCallOutput),
             "mcp_tool_call_output" => Self::ToolOutput(ToolOutputKind::McpToolCallOutput),
             "item_reference" => Self::ItemReference,
+            "additional_tools" => Self::AdditionalTools,
+            "compaction" => Self::Compaction,
+            "context_compaction" => Self::ContextCompaction,
+            "compaction_trigger" => Self::CompactionTrigger,
+            "web_search_call" => Self::WebSearchCall,
+            "image_generation_call" => Self::ImageGenerationCall,
             _ => Self::Other,
+        }
+    }
+
+    pub const fn as_str(self) -> Option<&'static str> {
+        match self {
+            Self::Message => Some("message"),
+            Self::Reasoning => Some("reasoning"),
+            Self::ToolCall(ToolCallKind::ToolCall) => Some("tool_call"),
+            Self::ToolCall(ToolCallKind::FunctionCall) => Some("function_call"),
+            Self::ToolCall(ToolCallKind::LocalShellCall) => Some("local_shell_call"),
+            Self::ToolCall(ToolCallKind::ToolSearchCall) => Some("tool_search_call"),
+            Self::ToolCall(ToolCallKind::CustomToolCall) => Some("custom_tool_call"),
+            Self::ToolCall(ToolCallKind::McpToolCall) => Some("mcp_tool_call"),
+            Self::ToolOutput(ToolOutputKind::FunctionCallOutput) => Some("function_call_output"),
+            Self::ToolOutput(ToolOutputKind::ToolSearchOutput) => Some("tool_search_output"),
+            Self::ToolOutput(ToolOutputKind::CustomToolCallOutput) => {
+                Some("custom_tool_call_output")
+            }
+            Self::ToolOutput(ToolOutputKind::McpToolCallOutput) => Some("mcp_tool_call_output"),
+            Self::ItemReference => Some("item_reference"),
+            Self::AdditionalTools => Some("additional_tools"),
+            Self::Compaction => Some("compaction"),
+            Self::ContextCompaction => Some("context_compaction"),
+            Self::CompactionTrigger => Some("compaction_trigger"),
+            Self::WebSearchCall => Some("web_search_call"),
+            Self::ImageGenerationCall => Some("image_generation_call"),
+            Self::Other => None,
         }
     }
 
@@ -251,7 +297,15 @@ impl ResponsesItemKind {
                     && role == Some(MessageRole::Assistant)
                     && !incomplete_status
             }
-            Self::ToolOutput(_) | Self::ItemReference | Self::Other => false,
+            Self::ToolOutput(_)
+            | Self::ItemReference
+            | Self::AdditionalTools
+            | Self::Compaction
+            | Self::ContextCompaction
+            | Self::CompactionTrigger
+            | Self::WebSearchCall
+            | Self::ImageGenerationCall
+            | Self::Other => false,
         }
     }
 }
@@ -288,6 +342,8 @@ pub enum MessageRole {
     Other,
 }
 
+pub type ResponsesMessageRole = MessageRole;
+
 impl MessageRole {
     pub fn parse(raw: &str) -> Self {
         let trimmed = raw.trim();
@@ -301,6 +357,16 @@ impl MessageRole {
             Self::Developer
         } else {
             Self::Other
+        }
+    }
+
+    pub const fn as_str(self) -> Option<&'static str> {
+        match self {
+            Self::User => Some("user"),
+            Self::Assistant => Some("assistant"),
+            Self::System => Some("system"),
+            Self::Developer => Some("developer"),
+            Self::Other => None,
         }
     }
 }

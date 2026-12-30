@@ -43,8 +43,12 @@ pub(crate) fn is_codex_memory_request(
     let check_meta = |raw: &str| {
         serde_json::from_str::<serde_json::Value>(raw)
             .ok()
-            .and_then(|v| v.get("request_kind")?.as_str().map(|s| s == "memory"))
-            .unwrap_or(false)
+            .and_then(|v| {
+                v.get("request_kind")?
+                    .as_str()
+                    .and_then(crate::domain::provider_api::ClientRequestKind::parse)
+            })
+            == Some(crate::domain::provider_api::ClientRequestKind::Memory)
     };
     if let Some(raw) = headers.and_then(|h| {
         h.iter()

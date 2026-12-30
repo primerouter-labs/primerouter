@@ -15,12 +15,12 @@ pub(crate) fn preset_domains_for_provider(provider_code: &str) -> &'static [&'st
         &["openai.com", "chatgpt.com"]
     } else if code.is_google() {
         &["googleapis.com", "google.com"]
+    } else if code.is_deepseek() {
+        &["deepseek.com"]
+    } else if code.is_kiro() {
+        &["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"]
     } else {
-        match code.as_str() {
-            "deepseek" => &["deepseek.com"],
-            "kiro" | "kiro_cpa" => &["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
-            _ => &[],
-        }
+        &[]
     }
 }
 

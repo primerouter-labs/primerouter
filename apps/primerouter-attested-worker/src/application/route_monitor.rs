@@ -618,26 +618,30 @@ fn extract_sse_monitor_event(
             };
         }
         _ => {
-            let event_type = value.get("type").and_then(serde_json::Value::as_str);
-            if event_type == Some("response.output_text.delta") {
-                let piece = value
-                    .get("delta")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                return ParsedSseMonitorEvent {
-                    text: piece,
-                    thinking: false,
-                };
-            }
-            if matches!(
-                event_type,
-                Some("response.reasoning_summary_text.delta" | "response.reasoning_text.delta")
-            ) {
-                return ParsedSseMonitorEvent {
-                    text: String::new(),
-                    thinking: true,
-                };
+            use primerouter_core::responses_websocket::ResponsesStreamEventKind;
+            match value
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .and_then(ResponsesStreamEventKind::parse)
+            {
+                Some(ResponsesStreamEventKind::OutputTextDelta) => {
+                    let piece = value
+                        .get("delta")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    return ParsedSseMonitorEvent {
+                        text: piece,
+                        thinking: false,
+                    };
+                }
+                Some(ResponsesStreamEventKind::ReasoningDelta) => {
+                    return ParsedSseMonitorEvent {
+                        text: String::new(),
+                        thinking: true,
+                    };
+                }
+                _ => {}
             }
         }
     }
@@ -707,6 +711,12 @@ fn monitor_request(
         });
     let is_compact = command.api_mode == AccountConnectionTestMode::Compact;
     let effort = ReasoningEffort::parse(&command.reasoning_effort);
+    let user_role = primerouter_core::responses_websocket::ResponsesMessageRole::User
+        .as_str()
+        .expect("user role wire name");
+    let message_item = primerouter_core::responses_websocket::ResponsesItemKind::Message
+        .as_str()
+        .expect("message item wire name");
     let body_json = match inbound_operation {
         AttestedWorkerProviderEndpoint::ClaudeMessages => {
             let mut body = serde_json::json!({
@@ -714,7 +724,7 @@ fn monitor_request(
                 "max_tokens": 256,
                 "stream": true,
                 "messages": [{
-                    "role": "user",
+                    "role": user_role,
                     "content": command.prompt,
                 }],
             });
@@ -728,7 +738,7 @@ fn monitor_request(
                 "model": command.model,
                 "stream": true,
                 "messages": [{
-                    "role": "user",
+                    "role": user_role,
                     "content": command.prompt,
                 }],
             });
@@ -741,8 +751,8 @@ fn monitor_request(
             let mut body = serde_json::json!({
                 "model": command.model,
                 "input": [{
-                    "type": "message",
-                    "role": "user",
+                    "type": message_item,
+                    "role": user_role,
                     "content": [{
                         "type": "input_text",
                         "text": command.prompt,

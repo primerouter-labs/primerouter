@@ -12,7 +12,9 @@ fn guard(window: &WebviewWindow, server: &DesktopUserClientServer) -> Result<()>
     let origin =
         url::Url::parse(server.local_url()).map_err(|_| Error::new(ErrorCode::Forbidden))?;
     let current = window.url().map_err(|_| Error::new(ErrorCode::Forbidden))?;
-    if window.label() != "main" || current.origin() != origin.origin() {
+    if window.label() != primerouter_desktop_shell::MAIN_WINDOW_LABEL
+        || current.origin() != origin.origin()
+    {
         return Err(Error::new(ErrorCode::Forbidden));
     }
     Ok(())

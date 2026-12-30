@@ -16,6 +16,7 @@ use crate::application::provider_api::{ClientProviderApiService, usage_receipt_e
 use crate::application::provider_error::annotate_error_json;
 use crate::domain::client_config::ClientServiceConfig;
 use crate::domain::error::{UserClientApiStatus, UserClientError, UserClientResult};
+use crate::domain::error_codes;
 use crate::domain::provider_api::InboundOperation;
 use crate::domain::realtime::{
     ClassifiedUpstreamError, PrewarmMode, RelayErrorDisposition, TransportMode, UpstreamErrorKind,
@@ -2807,7 +2808,11 @@ fn session_start_error_allows_http_bridge_fallback(error: &UserClientError) -> b
         return matches!(
             RelayErrorDisposition::classify(remote.biz_code()),
             Some(RelayErrorDisposition::Retryable(_) | RelayErrorDisposition::HttpBridgeRequired)
-        ) || matches!(remote.biz_code(), 141005 | 141325);
+        ) || matches!(
+            remote.biz_code(),
+            error_codes::REALTIME_INBOUND_OPERATION_UNSUPPORTED
+                | error_codes::REALTIME_FRAME_PAYLOAD_TOO_LARGE
+        );
     }
     transport_error_is_retryable(error)
 }

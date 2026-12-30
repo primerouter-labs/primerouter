@@ -1,3 +1,4 @@
+use primerouter_core::responses_websocket::{ResponsesItemKind, ToolOutputKind};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -103,21 +104,12 @@ fn content_projection(value: &Value, media: &mut usize) -> Value {
                             *content = content_projection(content, media);
                         }
                     }
-                    Some("message" | "function_call_output" | "custom_tool_call_output") | None => {
+                    None => {
                         for field in ["content", "output"] {
                             if let Some(content) = object.get_mut(field) {
                                 *content = content_projection(content, media);
                             }
                         }
-                    }
-                    Some("image_generation_call") => {
-                        if object.remove("result").is_some_and(|value| !value.is_null()) {
-                            *media = media.saturating_add(1);
-                        }
-                    }
-                    Some("reasoning" | "compaction" | "context_compaction") => {
-                        object.remove("encrypted_content");
-                        object.remove("encryptedContent");
                     }
                     Some("thinking") => {
                         object.remove("signature");
@@ -125,7 +117,31 @@ fn content_projection(value: &Value, media: &mut usize) -> Value {
                     Some("redacted_thinking") => {
                         object.remove("data");
                     }
-                    _ => {}
+                    Some(raw_kind) => match ResponsesItemKind::parse(raw_kind) {
+                        ResponsesItemKind::Message
+                        | ResponsesItemKind::ToolOutput(
+                            ToolOutputKind::FunctionCallOutput
+                            | ToolOutputKind::CustomToolCallOutput,
+                        ) => {
+                            for field in ["content", "output"] {
+                                if let Some(content) = object.get_mut(field) {
+                                    *content = content_projection(content, media);
+                                }
+                            }
+                        }
+                        ResponsesItemKind::ImageGenerationCall => {
+                            if object.remove("result").is_some_and(|value| !value.is_null()) {
+                                *media = media.saturating_add(1);
+                            }
+                        }
+                        ResponsesItemKind::Reasoning
+                        | ResponsesItemKind::Compaction
+                        | ResponsesItemKind::ContextCompaction => {
+                            object.remove("encrypted_content");
+                            object.remove("encryptedContent");
+                        }
+                        _ => {}
+                    },
                 }
                 block
             })

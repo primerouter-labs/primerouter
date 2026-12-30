@@ -215,6 +215,9 @@ pub(crate) fn public_request_characteristics(
             _ => false,
         }
     }
+    use primerouter_core::responses_websocket::{
+        ResponsesItemKind, ResponsesMessageRole, ToolOutputKind,
+    };
     let input = body.get("input").and_then(|value| value.array());
     let images = body
         .get("tools")
@@ -222,11 +225,19 @@ pub(crate) fn public_request_characteristics(
         .is_some_and(|tools| tools.iter().any(image_tool))
         || input.as_ref().is_some_and(|items| {
             items.iter().any(|item| {
-                let kind = item.get("type").and_then(|value| value.as_str());
-                (kind.as_deref() == Some("tool_search_output")
-                    || (kind.as_deref() == Some("additional_tools")
-                        && item.get("role").and_then(|value| value.as_str()).as_deref()
-                            == Some("developer")))
+                let kind = item
+                    .get("type")
+                    .and_then(|value| value.as_str())
+                    .as_deref()
+                    .map(ResponsesItemKind::parse);
+                let role = item
+                    .get("role")
+                    .and_then(|value| value.as_str())
+                    .as_deref()
+                    .map(ResponsesMessageRole::parse);
+                (kind == Some(ResponsesItemKind::ToolOutput(ToolOutputKind::ToolSearchOutput))
+                    || (kind == Some(ResponsesItemKind::AdditionalTools)
+                        && role == Some(ResponsesMessageRole::Developer)))
                     && item
                         .get("tools")
                         .and_then(|value| value.array())
@@ -236,8 +247,11 @@ pub(crate) fn public_request_characteristics(
     let compaction = input.is_some_and(|items| {
         items.iter().any(|item| {
             matches!(
-                item.get("type").and_then(|value| value.as_str()).as_deref(),
-                Some("compaction" | "compaction_trigger")
+                item.get("type")
+                    .and_then(|value| value.as_str())
+                    .as_deref()
+                    .map(ResponsesItemKind::parse),
+                Some(ResponsesItemKind::Compaction | ResponsesItemKind::CompactionTrigger)
             )
         })
     });

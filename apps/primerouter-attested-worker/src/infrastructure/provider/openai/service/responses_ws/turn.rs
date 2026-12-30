@@ -38,7 +38,11 @@ pub(super) async fn record_turn_failure(
             upstream_error_code: classified.upstream_error_code.clone(),
             upstream_status_code: classified.upstream_status_code,
             error_event_emitted: false,
-            terminal_event: Some("error".into()),
+            terminal_event: Some(
+                crate::domain::usage_receipt::ReceiptTerminalEvent::Error
+                    .as_str()
+                    .into(),
+            ),
         };
         completion_request
             .observed_upstream

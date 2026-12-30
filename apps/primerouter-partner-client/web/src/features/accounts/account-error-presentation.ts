@@ -10,6 +10,7 @@ import {
   SERVING_REASON_DIMENSION,
   SERVING_REASON_EFFECT,
   SERVING_REASON_SOURCE,
+  SERVING_REASON_SUFFIX,
 } from "../../constants/domain";
 import { ACCOUNT_SERVING_REASON_CODE, ApiErrorCode } from "../../constants/error-codes";
 import { BizCodes } from "../../i18n/generated/biz-codes";
@@ -179,7 +180,7 @@ export function isSameText(left: string | null | undefined, right: string | null
 }
 
 export function isIdentityMissingCode(code: string | null | undefined): boolean {
-  return Boolean(code && code.endsWith("_ERROR_IDENTITY_MISSING"));
+  return Boolean(code && code.endsWith(SERVING_REASON_SUFFIX.ERROR_IDENTITY_MISSING));
 }
 
 function summarizeUpstreamBody(formattedBody: string | null): string | null {

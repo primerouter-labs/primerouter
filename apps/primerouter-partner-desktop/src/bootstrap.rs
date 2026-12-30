@@ -1,4 +1,5 @@
 use primerouter_desktop_shell::error::DesktopShellError;
+use primerouter_desktop_shell::{MAIN_WINDOW_LABEL, TrayMenuItemId};
 use primerouter_error_contract::ErrorContract;
 use std::fs;
 use std::io;
@@ -18,7 +19,6 @@ use tauri::{
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
-const MAIN_WINDOW_LABEL: &str = "main";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) fn background_mode() -> Option<i32> {
@@ -492,20 +492,32 @@ fn install_close_behavior(window: &WebviewWindow, lifecycle: Arc<DesktopLifecycl
 }
 
 fn install_tray(app: &AppHandle, lifecycle: Arc<DesktopLifecycle>) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Open PrimeRouter Partner", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let show = MenuItem::with_id(
+        app,
+        TrayMenuItemId::Show.as_str(),
+        "Open PrimeRouter Partner",
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(
+        app,
+        TrayMenuItemId::Quit.as_str(),
+        "Quit",
+        true,
+        None::<&str>,
+    )?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
     let mut tray = TrayIconBuilder::new()
         .tooltip("PrimeRouter Partner")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(move |app, event| match event.id.as_ref() {
-            "show" => show_main_window(app),
-            "quit" => {
+        .on_menu_event(move |app, event| match TrayMenuItemId::parse(event.id.as_ref()) {
+            Some(TrayMenuItemId::Show) => show_main_window(app),
+            Some(TrayMenuItemId::Quit) => {
                 lifecycle.quitting.store(true, Ordering::Release);
                 app.exit(0);
             }
-            _ => {}
+            None => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {

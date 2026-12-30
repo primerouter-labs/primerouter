@@ -1,3 +1,4 @@
+use crate::domain::error_codes;
 use uuid::Uuid;
 
 #[derive(Debug, serde::Deserialize)]
@@ -91,33 +92,91 @@ pub(crate) enum RecoverableRelayError {
 impl RecoverableRelayError {
     pub(crate) fn from_biz_code(biz_code: i32) -> Option<Self> {
         match biz_code {
-            140720 => Some(Self::PartnerAgentOnDifferentRelayInstance),
-            140725 => Some(Self::RelayInstanceNotActive),
-            140788 => Some(Self::FreshRouteRetryRequired),
-            140811 => Some(Self::RelayGrpcAuthUnavailable),
-            141118 => Some(Self::WorkerRealtimeStreamCallbackFailed),
-            141120 => Some(Self::WorkerRealtimeStreamOpenFailed),
-            141513 => Some(Self::RealtimeRecoveryFailed),
-            330209 => Some(Self::WorkerCredentialRefreshRequired),
-            330401 => Some(Self::WorkerUpstreamAuthFailed),
-            330402 => Some(Self::WorkerUpstreamQuotaExceeded),
-            330403 => Some(Self::WorkerUpstreamRateLimited),
-            330404 => Some(Self::WorkerUpstreamModelUnsupported),
-            330405 => Some(Self::WorkerUpstreamModelNotFound),
-            330406 => Some(Self::WorkerUpstreamConcurrencyLimited),
-            330407 => Some(Self::WorkerUpstreamErrorIdentityMissing),
-            330411 => Some(Self::WorkerProxyUnavailable),
-            330421 => Some(Self::WorkerUpstreamPermissionDenied),
-            330431 => Some(Self::WorkerUpstreamRegionUnavailable),
-            330436 => Some(Self::WorkerUpstreamPaymentRequired),
-            330437 => Some(Self::WorkerUpstreamWorkspaceDeactivated),
-            330458 => Some(Self::WorkerUpstreamTosViolation),
-            330439 => Some(Self::WorkerUpstreamServerFailed),
-            330440 => Some(Self::WorkerUpstreamModelCreditsRequired),
-            330441..=330449 | 330455 | 330456 => Some(Self::WorkerUpstreamCredentialFailed),
-            330451 => Some(Self::WorkerUpstreamServerOverloaded),
-            330453 => Some(Self::WorkerUpstreamWebSocketConnectionExpired),
-            330454 => Some(Self::WorkerUpstreamWebSocketServiceRestarted),
+            error_codes::PARTNER_UPSTREAM_AGENT_ON_DIFFERENT_RELAY_INSTANCE => {
+                Some(Self::PartnerAgentOnDifferentRelayInstance)
+            }
+            error_codes::RELAY_INSTANCE_NOT_ACTIVE => Some(Self::RelayInstanceNotActive),
+            error_codes::FRESH_ROUTE_RETRY_REQUIRED => Some(Self::FreshRouteRetryRequired),
+            error_codes::RELAY_GRPC_AUTH_SERVICE_UNAVAILABLE => {
+                Some(Self::RelayGrpcAuthUnavailable)
+            }
+            error_codes::ATTESTED_WORKER_REALTIME_STREAM_CALLBACK_FAILED => {
+                Some(Self::WorkerRealtimeStreamCallbackFailed)
+            }
+            error_codes::ATTESTED_WORKER_REALTIME_STREAM_OPEN_FAILED => {
+                Some(Self::WorkerRealtimeStreamOpenFailed)
+            }
+            error_codes::REALTIME_ORIGINAL_EXECUTION_RECOVERY_FAILED => {
+                Some(Self::RealtimeRecoveryFailed)
+            }
+            error_codes::ATTESTED_WORKER_CREDENTIAL_REFRESH_REQUIRED => {
+                Some(Self::WorkerCredentialRefreshRequired)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_AUTH_FAILED => {
+                Some(Self::WorkerUpstreamAuthFailed)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_QUOTA_EXCEEDED => {
+                Some(Self::WorkerUpstreamQuotaExceeded)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_RATE_LIMITED => {
+                Some(Self::WorkerUpstreamRateLimited)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_MODEL_UNSUPPORTED => {
+                Some(Self::WorkerUpstreamModelUnsupported)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_MODEL_NOT_FOUND => {
+                Some(Self::WorkerUpstreamModelNotFound)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_CONCURRENCY_LIMITED => {
+                Some(Self::WorkerUpstreamConcurrencyLimited)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_ERROR_IDENTITY_MISSING => {
+                Some(Self::WorkerUpstreamErrorIdentityMissing)
+            }
+            error_codes::ATTESTED_WORKER_PROXY_UNAVAILABLE => Some(Self::WorkerProxyUnavailable),
+            error_codes::ATTESTED_WORKER_UPSTREAM_PERMISSION_DENIED => {
+                Some(Self::WorkerUpstreamPermissionDenied)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_REGION_UNAVAILABLE => {
+                Some(Self::WorkerUpstreamRegionUnavailable)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_PAYMENT_REQUIRED => {
+                Some(Self::WorkerUpstreamPaymentRequired)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_WORKSPACE_DEACTIVATED => {
+                Some(Self::WorkerUpstreamWorkspaceDeactivated)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_TOS_VIOLATION => {
+                Some(Self::WorkerUpstreamTosViolation)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_SERVER_FAILED => {
+                Some(Self::WorkerUpstreamServerFailed)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_MODEL_CREDITS_REQUIRED => {
+                Some(Self::WorkerUpstreamModelCreditsRequired)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_CREDENTIAL_INVALID
+            | error_codes::ATTESTED_WORKER_UPSTREAM_CREDENTIAL_EXPIRED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_CREDENTIAL_REVOKED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_CREDENTIAL_INVALIDATED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_ACCESS_TOKEN_REFRESH_REQUIRED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_OAUTH_ORGANIZATION_NOT_ALLOWED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_API_KEY_AUTHENTICATION_DISABLED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_CLAUDE_SUBSCRIPTION_ACCESS_DISABLED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_MODEL_ACCESS_DENIED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_CLAUDE_IDENTITY_VERIFICATION_REQUIRED
+            | error_codes::ATTESTED_WORKER_UPSTREAM_IDENTITY_VERIFICATION_REQUIRED => {
+                Some(Self::WorkerUpstreamCredentialFailed)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_SERVER_OVERLOADED => {
+                Some(Self::WorkerUpstreamServerOverloaded)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_WEBSOCKET_CONNECTION_EXPIRED => {
+                Some(Self::WorkerUpstreamWebSocketConnectionExpired)
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_WEBSOCKET_SERVICE_RESTARTED => {
+                Some(Self::WorkerUpstreamWebSocketServiceRestarted)
+            }
             _ => None,
         }
     }
@@ -136,9 +195,15 @@ pub(crate) enum RelayErrorDisposition {
 impl RelayErrorDisposition {
     pub(crate) fn classify(biz_code: i32) -> Option<Self> {
         match biz_code {
-            330427 => Some(Self::Semantic(UpstreamErrorKind::InvalidEncryptedContent)),
-            330428 => Some(Self::Semantic(UpstreamErrorKind::PreviousResponseNotFound)),
-            330426 => Some(Self::HttpBridgeRequired),
+            error_codes::ATTESTED_WORKER_UPSTREAM_CONTINUATION_CONTENT_INVALID => {
+                Some(Self::Semantic(UpstreamErrorKind::InvalidEncryptedContent))
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_PREVIOUS_RESPONSE_NOT_FOUND => {
+                Some(Self::Semantic(UpstreamErrorKind::PreviousResponseNotFound))
+            }
+            error_codes::ATTESTED_WORKER_UPSTREAM_WEBSOCKET_UNSUPPORTED => {
+                Some(Self::HttpBridgeRequired)
+            }
             _ => RecoverableRelayError::from_biz_code(biz_code).map(Self::Retryable),
         }
     }

@@ -1,5 +1,6 @@
 import configUrl from "../../gen/agent-config.wasm?url";
 import { requestJson } from "../../shared/api/http";
+import { BROWSER_CONFIG_ERROR_CODE } from "../../shared/constants/domain";
 
 type Renderer = {
   memory: WebAssembly.Memory;
@@ -49,6 +50,6 @@ export async function codexCatalog(id: string) {
     "/_primerouter/client/codex-catalog",
   );
   if (data.apiKeyId !== id) throw new KeyChanged();
-  if (!data.catalog.models.length) throw new ConfigError("NoCodexModels");
+  if (!data.catalog.models.length) throw new ConfigError(BROWSER_CONFIG_ERROR_CODE.NO_CODEX_MODELS);
   return JSON.stringify(data.catalog, null, 2) + "\n";
 }

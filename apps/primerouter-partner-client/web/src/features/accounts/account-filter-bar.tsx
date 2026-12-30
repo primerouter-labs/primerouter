@@ -14,14 +14,21 @@ import {
   SelectTrigger,
   SelectValue
 } from "../../components/ui/select";
+import {
+  ACCOUNT_ISSUE_FILTER,
+  ACCOUNT_ROUTING_FILTER,
+  ACCOUNT_SCOPE_FILTER,
+  ACCOUNT_SORT,
+  FILTER_ALL,
+  type AccountIssueFilter,
+  type AccountRoutingFilter,
+  type AccountScopeFilter,
+  type AccountSort,
+} from "../../constants/domain";
 import { accountTierLabel, formatInteger, isApiKeyLifecycleAccount } from "../../domain/account-lifecycle";
 import {
   accountChannelFilterValue,
   type AccountCounts,
-  type AccountIssueFilter,
-  type AccountRoutingFilter,
-  type AccountScopeFilter,
-  type AccountSort
 } from "../../domain/account-workbench";
 import {
   accountProviderGroupCode,
@@ -103,39 +110,39 @@ export function AccountFilterBar({
   const channelOptions = accountChannelOptions(rows, providerChannels, providerFilter);
   const tierOptions = accountTierOptions(rows, providerFilter, channelFilter);
   const routingOptions: FilterOption[] = [
-    { value: "all", label: t("accounts:allRoutingStates") },
-    { value: "enabled", label: t("accounts:routingFilterEnabled") },
-    { value: "disabled", label: t("accounts:routingFilterDisabled") }
+    { value: ACCOUNT_ROUTING_FILTER.ALL, label: t("accounts:allRoutingStates") },
+    { value: ACCOUNT_ROUTING_FILTER.ENABLED, label: t("accounts:routingFilterEnabled") },
+    { value: ACCOUNT_ROUTING_FILTER.DISABLED, label: t("accounts:routingFilterDisabled") }
   ];
   const scopeOptions: FilterOption[] = [
-    { value: "all", label: t("accounts:allDeliveryScopes") },
-    { value: "official", label: t("accounts:scopeOfficialOnly") },
-    { value: "private", label: t("accounts:scopePrivateOnly") },
-    { value: "both", label: t("accounts:scopeOfficialAndPrivate") },
-    { value: "unassigned", label: t("accounts:scopeUnassigned") }
+    { value: ACCOUNT_SCOPE_FILTER.ALL, label: t("accounts:allDeliveryScopes") },
+    { value: ACCOUNT_SCOPE_FILTER.OFFICIAL, label: t("accounts:scopeOfficialOnly") },
+    { value: ACCOUNT_SCOPE_FILTER.PRIVATE, label: t("accounts:scopePrivateOnly") },
+    { value: ACCOUNT_SCOPE_FILTER.BOTH, label: t("accounts:scopeOfficialAndPrivate") },
+    { value: ACCOUNT_SCOPE_FILTER.UNASSIGNED, label: t("accounts:scopeUnassigned") }
   ];
   const privateSpaceOptions: FilterOption[] = privateSpaces
     .map((space) => ({ value: space.id, label: space.name }))
     .sort((left, right) => left.label.localeCompare(right.label));
   const issueOptions: FilterOption[] = [
-    { value: "all", label: t("accounts:allIssues"), count: counts.total },
-    { value: "healthy", label: t("accounts:issueHealthy"), count: counts.healthy },
-    { value: "attention", label: t("accounts:needsAttention"), count: counts.attention },
-    { value: "auth", label: t("accounts:issueAuth"), count: counts.authIssues },
-    { value: "quota", label: t("accounts:issueQuota"), count: counts.quotaIssues },
-    { value: "rateLimit", label: t("accounts:issueRateLimit"), count: counts.rateLimitIssues },
-    { value: "concurrency", label: t("accounts:issueConcurrency"), count: counts.concurrencyIssues },
-    { value: "probe", label: t("accounts:issueProbe"), count: counts.probeIssues },
-    { value: "health", label: t("accounts:issueHealth"), count: counts.healthIssues },
-    { value: "localOnly", label: t("accounts:localOnly"), count: counts.localOnly }
+    { value: ACCOUNT_ISSUE_FILTER.ALL, label: t("accounts:allIssues"), count: counts.total },
+    { value: ACCOUNT_ISSUE_FILTER.HEALTHY, label: t("accounts:issueHealthy"), count: counts.healthy },
+    { value: ACCOUNT_ISSUE_FILTER.ATTENTION, label: t("accounts:needsAttention"), count: counts.attention },
+    { value: ACCOUNT_ISSUE_FILTER.AUTH, label: t("accounts:issueAuth"), count: counts.authIssues },
+    { value: ACCOUNT_ISSUE_FILTER.QUOTA, label: t("accounts:issueQuota"), count: counts.quotaIssues },
+    { value: ACCOUNT_ISSUE_FILTER.RATE_LIMIT, label: t("accounts:issueRateLimit"), count: counts.rateLimitIssues },
+    { value: ACCOUNT_ISSUE_FILTER.CONCURRENCY, label: t("accounts:issueConcurrency"), count: counts.concurrencyIssues },
+    { value: ACCOUNT_ISSUE_FILTER.PROBE, label: t("accounts:issueProbe"), count: counts.probeIssues },
+    { value: ACCOUNT_ISSUE_FILTER.HEALTH, label: t("accounts:issueHealth"), count: counts.healthIssues },
+    { value: ACCOUNT_ISSUE_FILTER.LOCAL_ONLY, label: t("accounts:localOnly"), count: counts.localOnly }
   ];
   const sortOptions: FilterOption[] = [
-    { value: "attention", label: t("accounts:sortAttention") },
-    { value: "name", label: t("accounts:sortName") },
+    { value: ACCOUNT_SORT.ATTENTION, label: t("accounts:sortAttention") },
+    { value: ACCOUNT_SORT.NAME, label: t("accounts:sortName") },
     ...(!enterpriseMode && rows.some(row => !isApiKeyLifecycleAccount(row))
-      ? [{ value: "quota", label: t("accounts:sortQuota") }]
+      ? [{ value: ACCOUNT_SORT.QUOTA, label: t("accounts:sortQuota") }]
       : []),
-    { value: "updated", label: t("accounts:sortUpdated") }
+    { value: ACCOUNT_SORT.UPDATED, label: t("accounts:sortUpdated") }
   ];
   const activeFilters = [
     localClientOnly
@@ -145,58 +152,58 @@ export function AccountFilterBar({
           clear: () => onLocalClientOnlyChange(false)
         }
       : null,
-    providerFilter !== "all"
+    providerFilter !== FILTER_ALL
       ? {
           key: "provider",
           label: llmProviderLabel(providerFilter, t, providerChannels),
-          clear: () => onProviderFilterChange("all")
+          clear: () => onProviderFilterChange(FILTER_ALL)
         }
       : null,
-    channelFilter !== "all"
+    channelFilter !== FILTER_ALL
       ? {
           key: "channel",
           label: optionLabel(channelOptions, channelFilter),
-          clear: () => onChannelFilterChange("all")
+          clear: () => onChannelFilterChange(FILTER_ALL)
         }
       : null,
-    tierFilter !== "all"
+    tierFilter !== FILTER_ALL
       ? {
           key: "tier",
           label: optionLabel(tierOptions, tierFilter),
-          clear: () => onTierFilterChange("all")
+          clear: () => onTierFilterChange(FILTER_ALL)
         }
       : null,
-    routingFilter !== "all"
+    routingFilter !== ACCOUNT_ROUTING_FILTER.ALL
       ? {
           key: "routing",
           label: optionLabel(routingOptions, routingFilter),
-          clear: () => onRoutingFilterChange("all")
+          clear: () => onRoutingFilterChange(ACCOUNT_ROUTING_FILTER.ALL)
         }
       : null,
-    scopeFilter !== "all"
+    scopeFilter !== ACCOUNT_SCOPE_FILTER.ALL
       ? {
           key: "scope",
           label: optionLabel(scopeOptions, scopeFilter),
-          clear: () => onScopeFilterChange("all")
+          clear: () => onScopeFilterChange(ACCOUNT_SCOPE_FILTER.ALL)
         }
       : null,
-    privateSpaceFilter !== "all"
+    privateSpaceFilter !== FILTER_ALL
       ? {
           key: "privateSpace",
           label: privateSpaceOptions.find((option) => option.value === privateSpaceFilter)?.label
             ?? t("accounts:privateSpaceUnavailable"),
-          clear: () => onPrivateSpaceFilterChange("all")
+          clear: () => onPrivateSpaceFilterChange(FILTER_ALL)
         }
       : null,
-    issueFilter !== "all"
+    issueFilter !== ACCOUNT_ISSUE_FILTER.ALL
       ? {
           key: "issue",
           label: optionLabel(issueOptions, issueFilter),
-          clear: () => onIssueFilterChange("all")
+          clear: () => onIssueFilterChange(ACCOUNT_ISSUE_FILTER.ALL)
         }
       : null
   ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter));
-  const filtersActive = Boolean(search.trim() || activeFilters.length || sort !== "attention");
+  const filtersActive = Boolean(search.trim() || activeFilters.length || sort !== ACCOUNT_SORT.ATTENTION);
 
   return (
     <div className="border-b border-border bg-card">
@@ -215,7 +222,7 @@ export function AccountFilterBar({
           className="min-w-0 flex-1 lg:w-36 lg:flex-none"
           value={providerFilter}
           options={[
-            { value: "all", label: t("accounts:allProviders") },
+            { value: FILTER_ALL, label: t("accounts:allProviders") },
             ...Array.from(new Map([
               ...providerOptionsFromCatalog(providerChannels, t),
               ...rows.filter((row) => !providerChannels.some((provider) => provider.llmProviderCode === accountProviderGroupCode(row)))
@@ -231,7 +238,7 @@ export function AccountFilterBar({
           className="min-w-0 flex-1 lg:w-36 lg:flex-none"
           value={channelFilter}
           options={[
-            { value: "all", label: t("accounts:allChannels") },
+            { value: FILTER_ALL, label: t("accounts:allChannels") },
             ...channelOptions
           ]}
           onValueChange={onChannelFilterChange}
@@ -241,7 +248,7 @@ export function AccountFilterBar({
           className="w-full lg:w-36"
           value={tierFilter}
           options={[
-            { value: "all", label: t("accounts:allAccountTiers") },
+            { value: FILTER_ALL, label: t("accounts:allAccountTiers") },
             ...tierOptions
           ]}
           onValueChange={onTierFilterChange}
@@ -274,7 +281,7 @@ export function AccountFilterBar({
           className="w-full sm:w-48"
           value={privateSpaceFilter}
           options={[
-            { value: "all", label: t("accounts:allPrivateSpaces") },
+            { value: FILTER_ALL, label: t("accounts:allPrivateSpaces") },
             ...privateSpaceOptions
           ]}
           onValueChange={onPrivateSpaceFilterChange}
@@ -358,7 +365,7 @@ function accountChannelOptions(
   const options = new Map<string, string>();
   rows.forEach((row) => {
     if (
-      providerFilter !== "all" &&
+      providerFilter !== FILTER_ALL &&
       accountProviderGroupCode(row).trim().toLowerCase() !== providerFilter
     ) {
       return;
@@ -366,7 +373,7 @@ function accountChannelOptions(
     const value = accountChannelFilterValue(row);
     const channel = channelDisplayNameFromCatalog(row, providerChannels);
     const provider = providerDisplayNameFromCatalog(accountProviderGroupCode(row), providerChannels, undefined, row.remote?.llmProviderName);
-    options.set(value, providerFilter === "all" ? `${provider} / ${channel}` : channel);
+    options.set(value, providerFilter === FILTER_ALL ? `${provider} / ${channel}` : channel);
   });
   return Array.from(options, ([value, label]) => ({ value, label }))
     .sort((left, right) => left.label.localeCompare(right.label));
@@ -381,12 +388,12 @@ function accountTierOptions(
   rows.forEach((row) => {
     if (isApiKeyLifecycleAccount(row)) return;
     if (
-      providerFilter !== "all" &&
+      providerFilter !== FILTER_ALL &&
       accountProviderGroupCode(row).trim().toLowerCase() !== providerFilter
     ) {
       return;
     }
-    if (channelFilter !== "all" && accountChannelFilterValue(row) !== channelFilter) {
+    if (channelFilter !== FILTER_ALL && accountChannelFilterValue(row) !== channelFilter) {
       return;
     }
     const tier = row.remote?.accountTier?.trim();

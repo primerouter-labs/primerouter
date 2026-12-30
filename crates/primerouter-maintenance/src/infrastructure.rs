@@ -1,7 +1,7 @@
 //! Fixed-root, offline recovery. Never load configuration, a database or the network.
 mod paths;
 mod process;
-use crate::{Product, text};
+use crate::{LocalResetErrorCode, Product, text};
 use fs2::FileExt;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
@@ -24,7 +24,7 @@ pub fn acquire_runtime(product: Product) -> io::Result<RuntimeLease> {
     FileExt::try_lock_shared(&file).map_err(|_| {
         io::Error::new(
             io::ErrorKind::WouldBlock,
-            "LOCAL_RESET_BUSY: recovery owns this product",
+            format!("{}: recovery owns this product", LocalResetErrorCode::Busy),
         )
     })?;
     Ok(RuntimeLease { _file: file })
@@ -54,13 +54,13 @@ pub fn schedule_reset(product: Product, confirmation: &str, locale: &str) -> io:
     if confirmation != product.confirmation() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "LOCAL_RESET_CONFIRMATION_REQUIRED",
+            LocalResetErrorCode::ConfirmationRequired.as_str(),
         ));
     }
     if HANDOFF.swap(true, Ordering::AcqRel) {
         return Err(io::Error::new(
             io::ErrorKind::WouldBlock,
-            "LOCAL_RESET_ALREADY_SCHEDULED",
+            LocalResetErrorCode::AlreadyScheduled.as_str(),
         ));
     }
     let result = spawn_helper(product, locale, true);
@@ -88,7 +88,7 @@ fn spawn_helper(product: Product, locale: &str, restart: bool) -> io::Result<()>
         .current_dir(
             executable
                 .parent()
-                .ok_or_else(|| io::Error::other("LOCAL_RESET_PROGRAM_PARENT_MISSING"))?,
+                .ok_or_else(|| io::Error::other(LocalResetErrorCode::ProgramParentMissing.as_str()))?,
         );
     if restart {
         command.arg("--restart");
@@ -168,13 +168,15 @@ fn dispatch_inner(product: Product, args: &[String], locale: &str) -> io::Result
     if confirm.is_some() && confirm != Some(product.confirmation()) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "LOCAL_RESET_CONFIRMATION_MISMATCH",
+            LocalResetErrorCode::ConfirmationMismatch.as_str(),
         ));
     }
     let plan = planned_paths(product)?;
     if confirm.is_none() {
         if parent.is_some() {
-            return Err(io::Error::other("LOCAL_RESET_CONFIRMATION_REQUIRED"));
+            return Err(io::Error::other(
+                LocalResetErrorCode::ConfirmationRequired.as_str(),
+            ));
         }
         return Ok((
             format!(
@@ -200,7 +202,10 @@ fn dispatch_inner(product: Product, args: &[String], locale: &str) -> io::Result
     FileExt::try_lock_exclusive(&lock).map_err(|_| {
         io::Error::new(
             io::ErrorKind::WouldBlock,
-            "LOCAL_RESET_ACTIVE_INSTANCE: close other instances of this product",
+            format!(
+                "{}: close other instances of this product",
+                LocalResetErrorCode::ActiveInstance
+            ),
         )
     })?;
     process::wait_for_files_unused(&plan)?;
@@ -232,12 +237,13 @@ fn dispatch_inner(product: Product, args: &[String], locale: &str) -> io::Result
             .current_dir(
                 executable
                     .parent()
-                    .ok_or_else(|| io::Error::other("LOCAL_RESET_PROGRAM_PARENT_MISSING"))?,
+                    .ok_or_else(|| io::Error::other(LocalResetErrorCode::ProgramParentMissing.as_str()))?,
             )
             .spawn()
             .map_err(|error| {
                 io::Error::other(format!(
-                    "LOCAL_RESET_RESTART_FAILED: reopen the current program: {error}"
+                    "{}: reopen the current program: {error}",
+                    LocalResetErrorCode::RestartFailed
                 ))
             })?;
     }

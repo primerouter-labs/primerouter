@@ -11,7 +11,8 @@ impl ToolConfigService {
         let meta = desktop::object(file.bytes.as_deref())?;
         let normal = self.files.read(TOOL, Document::DesktopConfig)?;
         let mode = desktop::object(normal.bytes.as_deref())?;
-        let third_party = mode["deploymentMode"] == "3p";
+        let third_party = desktop::ClaudeDesktopDeploymentMode::from_config(&mode)
+            == Some(desktop::ClaudeDesktopDeploymentMode::ThirdParty);
         let mut providers = vec![desktop::official(!third_party)];
         let mut write_model_catalog = None;
         for (id, name) in desktop::profiles(&meta)? {
@@ -113,7 +114,9 @@ impl ToolConfigService {
                 Action::WriteModelCatalog { enabled } => {
                     let normal = self.files.read(TOOL, Document::DesktopConfig)?;
                     let normal_value = desktop::object(normal.bytes.as_deref())?;
-                    if normal_value["deploymentMode"] != "3p" {
+                    if desktop::ClaudeDesktopDeploymentMode::from_config(&normal_value)
+                        != Some(desktop::ClaudeDesktopDeploymentMode::ThirdParty)
+                    {
                         return Err(Error::new(ErrorCode::InvalidConfig));
                     }
                     let applied_id = meta["appliedId"]
@@ -141,7 +144,8 @@ impl ToolConfigService {
                     let normal = self.files.read(TOOL, Document::DesktopConfig)?;
                     let normal_value = desktop::object(normal.bytes.as_deref())?;
                     if matches!(request.action, Action::Delete { .. }) {
-                        if normal_value["deploymentMode"] == "3p"
+                        if desktop::ClaudeDesktopDeploymentMode::from_config(&normal_value)
+                            == Some(desktop::ClaudeDesktopDeploymentMode::ThirdParty)
                             && meta["appliedId"] == id.to_string()
                         {
                             return Err(Error::new(ErrorCode::InvalidConfig));
@@ -159,7 +163,7 @@ impl ToolConfigService {
                         let profile = self.files.read(TOOL, document)?;
                         changes.push(Change {
                             field: profile.path,
-                            before: Some("PROFILE".into()),
+                            before: Some(domain::ConfigDiffLabel::Profile.as_str().into()),
                             after: None,
                             secret: false,
                         });
@@ -199,14 +203,26 @@ impl ToolConfigService {
                             meta_file,
                             &meta,
                         )?;
-                        self.desktop_mode(&mut writes, &mut changes, normal, normal_value, "3p")?;
+                        self.desktop_mode(
+                            &mut writes,
+                            &mut changes,
+                            normal,
+                            normal_value,
+                            desktop::ClaudeDesktopDeploymentMode::ThirdParty,
+                        )?;
                         operation = Operation::Switch;
                     }
                 }
                 Action::Official => {
                     let normal = self.files.read(TOOL, Document::DesktopConfig)?;
                     let value = desktop::object(normal.bytes.as_deref())?;
-                    self.desktop_mode(&mut writes, &mut changes, normal, value, "1p")?;
+                    self.desktop_mode(
+                        &mut writes,
+                        &mut changes,
+                        normal,
+                        value,
+                        desktop::ClaudeDesktopDeploymentMode::FirstParty,
+                    )?;
                     operation = Operation::Switch;
                 }
                 _ => return Err(Error::new(ErrorCode::InvalidConfig)),
@@ -221,13 +237,13 @@ impl ToolConfigService {
         changes: &mut Vec<Change>,
         normal: Snapshot,
         mut value: Value,
-        mode: &str,
+        mode: desktop::ClaudeDesktopDeploymentMode,
     ) -> Result<()> {
-        value["deploymentMode"] = json!(mode);
+        value["deploymentMode"] = json!(mode.as_str());
         Self::desktop_json_write(writes, changes, Document::DesktopConfig, normal, &value)?;
         let third_party = self.files.read(TOOL, Document::DesktopThirdParty)?;
         let mut value = desktop::object(third_party.bytes.as_deref())?;
-        value["deploymentMode"] = json!(mode);
+        value["deploymentMode"] = json!(mode.as_str());
         Self::desktop_json_write(
             writes,
             changes,
@@ -362,8 +378,8 @@ impl ToolConfigService {
             }
             changes.push(Change {
                 field: file.path,
-                before: Some("CURRENT".into()),
-                after: Some("BACKUP".into()),
+                before: Some(domain::ConfigDiffLabel::Current.as_str().into()),
+                after: Some(domain::ConfigDiffLabel::Backup.as_str().into()),
                 secret: false,
             });
             writes.push(FileWrite {

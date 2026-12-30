@@ -241,15 +241,16 @@ impl ProviderErrorStream {
 }
 
 pub(crate) fn semantic_error_kind_from_value(value: &Value) -> Option<UpstreamErrorKind> {
+    use crate::domain::provider_error::upstream_error_codes;
     let code = value
         .pointer("/error/code")
         .or_else(|| value.pointer("/response/error/code"))
         .or_else(|| value.get("code"))
         .and_then(Value::as_str)
         .map(str::trim)?;
-    if code.eq_ignore_ascii_case("previous_response_not_found") {
+    if code.eq_ignore_ascii_case(upstream_error_codes::PREVIOUS_RESPONSE_NOT_FOUND) {
         Some(UpstreamErrorKind::PreviousResponseNotFound)
-    } else if code.eq_ignore_ascii_case("invalid_encrypted_content") {
+    } else if code.eq_ignore_ascii_case(upstream_error_codes::INVALID_ENCRYPTED_CONTENT) {
         Some(UpstreamErrorKind::InvalidEncryptedContent)
     } else {
         None

@@ -29,18 +29,19 @@ import { ModelSpeedSettings } from "../../features/local-keys/ModelSpeedSettings
 import { LanguageSelect } from "./LanguageSelect";
 import { ClientUpdateDialog, ClientUpdateTrigger, canCheckClientUpdate } from "../../features/update/ClientUpdateDialog";
 import { PrimeRouterMark } from "../../components/brand/PrimeRouterMark";
+import { CLIENT_SECTION, type ClientSection } from "../constants/domain";
 
-export type ClientSection = "platformRouting" | "requests" | "trust" | "outboundAllowlist" | "agents";
+export { CLIENT_SECTION, type ClientSection };
 
-const LOADING_ITEM = { id: "platformRouting", labelKey: "common.loading", descriptionKey: "common.loading", icon: Layers } as const;
-const WORKSPACE_ITEM = { id: "platformRouting", labelKey: "enterprise.workspaceTitle", descriptionKey: "enterprise.description", icon: Layers } as const;
+const LOADING_ITEM = { id: CLIENT_SECTION.PLATFORM_ROUTING, labelKey: "common.loading", descriptionKey: "common.loading", icon: Layers } as const;
+const WORKSPACE_ITEM = { id: CLIENT_SECTION.PLATFORM_ROUTING, labelKey: "enterprise.workspaceTitle", descriptionKey: "enterprise.description", icon: Layers } as const;
 
 const NAV_ITEMS: Array<{ id: ClientSection; labelKey: string; descriptionKey: string; icon: LucideIcon }> = [
-  { id: "platformRouting", labelKey: "platformRouting.title", descriptionKey: "platformRouting.description", icon: KeyRound },
-  { id: "agents", labelKey: "agentProviders.title", descriptionKey: "agentProviders.agents", icon: PlugZap },
-  { id: "requests", labelKey: "nav.requests", descriptionKey: "usage:description", icon: History },
-  { id: "trust", labelKey: "nav.trust", descriptionKey: "trust.description", icon: ShieldCheck },
-  { id: "outboundAllowlist", labelKey: "nav.outboundAllowlist", descriptionKey: "trust.outboundDomains.pageDescription", icon: Globe },
+  { id: CLIENT_SECTION.PLATFORM_ROUTING, labelKey: "platformRouting.title", descriptionKey: "platformRouting.description", icon: KeyRound },
+  { id: CLIENT_SECTION.AGENTS, labelKey: "agentProviders.title", descriptionKey: "agentProviders.agents", icon: PlugZap },
+  { id: CLIENT_SECTION.REQUESTS, labelKey: "nav.requests", descriptionKey: "usage:description", icon: History },
+  { id: CLIENT_SECTION.TRUST, labelKey: "nav.trust", descriptionKey: "trust.description", icon: ShieldCheck },
+  { id: CLIENT_SECTION.OUTBOUND_ALLOWLIST, labelKey: "nav.outboundAllowlist", descriptionKey: "trust.outboundDomains.pageDescription", icon: Globe },
 ];
 
 function navigationItems(managedByOrg?: boolean) {
@@ -226,7 +227,7 @@ export function AppShell({
         </header>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-2.5 py-3 sm:px-3 lg:px-4 xl:px-5">
-          <div className={cn("client-main-content mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col gap-3 overflow-hidden", activeSection !== "agents" && "max-w-[1680px]")}><ClientAnnouncements owner={session.userId}/>{children}</div>
+          <div className={cn("client-main-content mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col gap-3 overflow-hidden", activeSection !== CLIENT_SECTION.AGENTS && "max-w-[1680px]")}><ClientAnnouncements owner={session.userId}/>{children}</div>
         </main>
       </div>
     </div>

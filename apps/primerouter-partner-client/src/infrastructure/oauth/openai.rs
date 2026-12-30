@@ -25,7 +25,12 @@ pub fn generate_openai_codex_auth_url(
     config: &PartnerClientContext,
     request: LlmProviderOAuthAuthUrlRequest,
 ) -> PartnerClientResult<LlmProviderOAuthAuthUrlView> {
-    let (oauth, _) = fetch_oauth_client(config, "openai", &["codex", "chatgpt_oauth"], false)?;
+    let (oauth, _) = fetch_oauth_client(
+        config,
+        LlmProviderOAuthFlow::OpenAiCodex.llm_provider_code(),
+        &[LlmProviderOAuthFlow::OpenAiCodex.channel_code(), "chatgpt_oauth"],
+        false,
+    )?;
     let client_id = oauth.trimmed_client_id().ok_or_else(|| {
         PartnerClientError::new(
             PartnerClientApiStatus::RelayResponseDataMissing,

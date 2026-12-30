@@ -100,6 +100,9 @@ pub(super) fn group_windows(body: &str) -> AttestedWorkerResult<Vec<QuotaWindowS
     Ok(windows)
 }
 
+const MINUTES_PER_WEEK: u32 = 7 * 24 * 60;
+const MINUTES_PER_5H: u32 = 5 * 60;
+
 fn push_bucket_window(
     windows: &mut Vec<QuotaWindowSnapshot>,
     bucket: QuotaBucket,
@@ -110,8 +113,8 @@ fn push_bucket_window(
     }
     let normalized = bucket.window.trim().to_ascii_lowercase();
     let (code, duration_minutes) = match normalized.as_str() {
-        "weekly" | "7d" => ("7d", Some(10080)),
-        "5h" => ("5h", Some(300)),
+        "weekly" | "7d" => ("7d", Some(MINUTES_PER_WEEK)),
+        "5h" => ("5h", Some(MINUTES_PER_5H)),
         other if !other.is_empty() => (other, None),
         _ => ("unknown", None),
     };

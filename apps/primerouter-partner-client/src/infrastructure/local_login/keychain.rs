@@ -14,6 +14,13 @@ use std::sync::Mutex;
 
 mod cli;
 
+pub(super) const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+pub(super) const ERR_SEC_NO_SUCH_KEYCHAIN: i32 = -25294;
+pub(super) const ERR_SEC_NO_DEFAULT_KEYCHAIN: i32 = -25307;
+const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
+const ERR_SEC_AUTH_FAILED: i32 = -25293;
+const ERR_SEC_USER_CANCELED: i32 = -128;
+
 static READ_GATE: Mutex<()> = Mutex::new(());
 
 struct SilentInteractionPolicy {
@@ -102,8 +109,12 @@ pub(super) fn read(
     let status = unsafe { SecItemCopyMatching(query.as_concrete_TypeRef(), &mut result) };
     if status != 0 {
         return Err(match status {
-            -25300 | -25294 | -25307 => LocalLoginReadError::Missing,
-            -25308 | -25293 | -128 => LocalLoginReadError::AuthorizationRequired,
+            ERR_SEC_ITEM_NOT_FOUND | ERR_SEC_NO_SUCH_KEYCHAIN | ERR_SEC_NO_DEFAULT_KEYCHAIN => {
+                LocalLoginReadError::Missing
+            }
+            ERR_SEC_INTERACTION_NOT_ALLOWED | ERR_SEC_AUTH_FAILED | ERR_SEC_USER_CANCELED => {
+                LocalLoginReadError::AuthorizationRequired
+            }
             _ => LocalLoginReadError::Unavailable,
         });
     }

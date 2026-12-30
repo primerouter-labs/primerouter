@@ -423,8 +423,14 @@ fn deletion_ack_event(
         PartnerAccountDeletionResult::Rejected { status } => {
             let failure =
                 FailureRecord::new(status.descriptor().identity()).context(OperationContext {
-                    operation: "ACCOUNT_DELETION".into(),
-                    phase: Some("REJECT".into()),
+                    operation: crate::domain::account_command::PartnerOperationKind::AccountDeletion
+                        .as_str()
+                        .into(),
+                    phase: Some(
+                        crate::domain::account_command::PartnerOperationPhase::Reject
+                            .as_str()
+                            .into(),
+                    ),
                     request_id: None,
                     attempt_id: None,
                 });

@@ -1,6 +1,33 @@
+use primerouter_desktop_shell::MAIN_WINDOW_LABEL;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{Manager, State, WebviewWindow, ipc::CapabilityBuilder};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NativeItCheckpointStage {
+    Applied,
+    Restored,
+    Failed,
+}
+
+impl NativeItCheckpointStage {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "applied" => Some(Self::Applied),
+            "restored" => Some(Self::Restored),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Applied => "applied",
+            Self::Restored => "restored",
+            Self::Failed => "failed",
+        }
+    }
+}
 
 pub(super) struct FixtureScript(pub String);
 pub(super) struct FixturePaths {
@@ -26,7 +53,7 @@ pub(super) fn install(app: &tauri::AppHandle, data: &Path, origin: &str) -> std:
     });
     app.add_capability(
         CapabilityBuilder::new("native-integration-fixture")
-            .window("main")
+            .window(MAIN_WINDOW_LABEL)
             .local(false)
             .remote(format!("{}/*", origin.trim_end_matches('/')))
             .permission("allow-desktop-tool-config-it-checkpoint"),
@@ -43,15 +70,18 @@ pub(super) async fn desktop_tool_config_it_checkpoint(
     checks: serde_json::Value,
     finish: bool,
 ) -> Result<(), String> {
-    if window.label() != "main" || !matches!(stage.as_str(), "applied" | "restored" | "failed") {
+    if window.label() != MAIN_WINDOW_LABEL {
         return Err("fixture denied".to_string());
     }
+    let Some(stage) = NativeItCheckpointStage::parse(&stage) else {
+        return Err("fixture denied".to_string());
+    };
     let url = window.url().map_err(|_| "fixture URL unavailable")?;
     let expected = url::Url::parse(&fixture.origin).map_err(|_| "fixture origin invalid")?;
     if url.origin() != expected.origin() {
         return Err("fixture denied".to_string());
     }
-    let output = fixture.data.join("checkpoints").join(&stage);
+    let output = fixture.data.join("checkpoints").join(stage.as_str());
     fs::create_dir_all(&output).map_err(|_| "fixture output unavailable")?;
     for (name, relative) in [
         ("codex.toml", ".codex/config.toml"),
@@ -69,7 +99,11 @@ pub(super) async fn desktop_tool_config_it_checkpoint(
     )
     .map_err(|_| "fixture result failed")?;
     if finish {
-        app.exit(if stage == "failed" { 2 } else { 0 });
+        app.exit(if stage == NativeItCheckpointStage::Failed {
+            2
+        } else {
+            0
+        });
     }
     Ok(())
 }

@@ -7,6 +7,8 @@ use primerouter_proto::attested_worker_coordinator::WorkerTelemetryEvent;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::Channel;
 
+const WORKER_TELEMETRY_POLICY_INVALID_ERROR_CODE: &str = "WORKER_TELEMETRY_POLICY_INVALID";
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub(crate) enum TelemetryEventKind {
     Hello,
@@ -96,7 +98,7 @@ async fn session(config: &AttestedWorkerConfig, relay: &Channel) -> Result<(), (
                         "Relay telemetry policy was rejected");
                 }
                 sender.send(event(config, if valid { TelemetryEventKind::Ack } else { TelemetryEventKind::Nack }, &value.policy_id,
-                    if valid { "" } else { "WORKER_TELEMETRY_POLICY_INVALID" })).await.map_err(|error| {
+                    if valid { "" } else { WORKER_TELEMETRY_POLICY_INVALID_ERROR_CODE })).await.map_err(|error| {
                         tracing::warn!(target: crate::application::observation::TARGET,
                             stage = "sync.telemetry.ack", error = %error, "Telemetry policy acknowledgement could not be queued");
                     })?;

@@ -42,14 +42,17 @@ import { formatLocaleDateTime } from "../../i18n/format";
 
 import {
   TEE_PROFILE_KIND,
+  FILTER_ALL,
   TEE_REGISTRY_ERROR_CODE,
   TEE_TRUST_MODE,
   TEE_TRUST_PROFILE_STATE,
+  TEE_TRUST_TAB,
   TRUST_RELEASE_HISTORY_KIND,
   TRUST_RELEASE_STATUS,
   type TeeTrustProfileState,
+  type TeeTrustTab,
 } from "../../constants/domain";
-import { CpaReleaseInfoDialog, ReleaseInfoDialog, TeeTrustOverview, type StalePolicySummary, type TeeTrustTab } from "./TeeTrustOverview";
+import { CpaReleaseInfoDialog, ReleaseInfoDialog, TeeTrustOverview, type StalePolicySummary } from "./TeeTrustOverview";
 
 type Props = { t: Translate; onError: (error: unknown) => void };
 type TrustState = TeeTrustProfileState;
@@ -72,7 +75,7 @@ type CpaDetailTarget = {
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
 export function TeeTrustView({ t, onError }: Props) {
-  const [activeTab, setActiveTab] = useState<TeeTrustTab>("runtime");
+  const [activeTab, setActiveTab] = useState<TeeTrustTab>(TEE_TRUST_TAB.RUNTIME);
   const [status, setStatus] = useState<TeeTrustStatus | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [clearingStale, setClearingStale] = useState(false);
@@ -107,7 +110,7 @@ export function TeeTrustView({ t, onError }: Props) {
   }, [refreshStatus]);
 
   useEffect(() => {
-    if (activeTab !== "history") return;
+    if (activeTab !== TEE_TRUST_TAB.HISTORY) return;
     let cancelled = false;
     setHistoryLoading(true);
     void teeTrustReleaseHistory({
@@ -276,7 +279,7 @@ export function TeeTrustView({ t, onError }: Props) {
   }
 
   function handleRefresh() {
-    if (activeTab === "history") {
+    if (activeTab === TEE_TRUST_TAB.HISTORY) {
       setHistoryRefreshKey((value) => value + 1);
     } else {
       void refreshStatus();
@@ -328,7 +331,7 @@ export function TeeTrustView({ t, onError }: Props) {
   }, [cpaRuntime?.state, cpaHasMismatch, cpaMatched, activeCpaSha, observedCpaSha, t]);
 
   const CpaAlignmentIcon = cpaAlignmentBadge.icon;
-  const activeTabBusy = activeTab === "history" ? historyLoading : statusBusy;
+  const activeTabBusy = activeTab === TEE_TRUST_TAB.HISTORY ? historyLoading : statusBusy;
 
   const historyTotal = historyPage?.total ?? 0;
   const historyTotalPages = Math.max(1, historyPage?.totalPages ?? 1);
@@ -349,7 +352,7 @@ export function TeeTrustView({ t, onError }: Props) {
         onRefresh={handleRefresh}
       />
 
-      {activeTab === "runtime" ? (
+      {activeTab === TEE_TRUST_TAB.RUNTIME ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {!status && statusBusy ? (
             <div className="grid place-items-center py-20">
@@ -876,7 +879,7 @@ export function TeeTrustView({ t, onError }: Props) {
                   ] as const
                 ).map((option) => (
                   <button
-                    key={option.value || "all"}
+                    key={option.value || FILTER_ALL}
                     type="button"
                     onClick={() => {
                       setHistoryStatus(option.value);

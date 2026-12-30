@@ -9,7 +9,7 @@
     {
       "id": "primerouter",
       "revision": "0000000000000000000000000000000000000000",
-      "sha256": "2d2a6e30b7deb451bb86de885a8cef16282831c635eaedcdfcd95ecb8a128c18"
+      "sha256": "0273f1633cba73ff378d8a738bfad05c33e396973699e5327d280e1ded465cf0"
     }
   ],
   "errorCount": 2728,
@@ -81,7 +81,7 @@
       },
       {
         "path": "apps/primerouter-user-desktop/src/domain/tool_config.rs",
-        "sha256": "d9f5807ca0334f2db91a88f98bf5208dc147dc630c4a24ea8da502b4bc335140"
+        "sha256": "08b3989ac5df9c83dddb1ea6eeda1faa0d2aff7e61b5c424005674eabcad2ebd"
       },
       {
         "path": "crates/primerouter-compat-runtime/src/lib.rs",
@@ -109,11 +109,11 @@
       },
       {
         "path": "crates/primerouter-update/src/installer.rs",
-        "sha256": "0f18a23b1e083897d3ec0011d1da243c901da6ad1b625d2b6d04a089c9466b67"
+        "sha256": "2013d8f0f673a111ba529e4c0c798c122e3fdf4dc371063a3f598b97103ae9bb"
       },
       {
         "path": "crates/primerouter-update/src/lib.rs",
-        "sha256": "66f5d18682c650ee97b4eeb067e548c58e8d22a020dce930b09af50003a0d2f9"
+        "sha256": "1206da0ab1107850b3b480d90141afb453aff43c3c6c45069c0d2091f0997390"
       }
     ],
     "root": "../../../../../.."

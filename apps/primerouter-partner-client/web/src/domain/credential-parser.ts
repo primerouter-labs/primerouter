@@ -1,9 +1,14 @@
 import {
   ACCOUNT_EGRESS_SOURCE,
+  API_KEY_ENDPOINT_AUTH,
   CREDENTIAL_AUTH_MODE,
+  CREDENTIAL_AUTH_MODE_ALIAS,
+  CREDENTIAL_IMPORT_ACCOUNT_TYPE,
+  CREDENTIAL_SETUP_METHOD,
   CREDENTIAL_SOURCE_TYPE,
   PARTNER_ACCOUNT_DATA_FORMAT,
   PROVIDER_CODE,
+  PROVIDER_CODE_ALIAS,
   SUBSCRIPTION_CHANNEL_CODE,
   type PartnerCredentialAuthMode,
 } from "../constants/domain";
@@ -157,7 +162,7 @@ function requestFromRecord(
   if (accountType && !isSupportedImportAccountType(accountType)) {
     return null;
   }
-  if (accountType === "setup-token" && llmProviderCode !== PROVIDER_CODE.ANTHROPIC) {
+  if (accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN && llmProviderCode !== PROVIDER_CODE.ANTHROPIC) {
     return null;
   }
   const apiKey = !isOAuthAccountType(accountType)
@@ -252,7 +257,7 @@ function requestFromRecord(
   if (!accessToken && !refreshToken) {
     return null;
   }
-  if (accountType === "setup-token" && !accessToken) {
+  if (accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN && !accessToken) {
     return null;
   }
   const idToken =
@@ -268,7 +273,7 @@ function requestFromRecord(
     llmProviderCode === PROVIDER_CODE.ANTIGRAVITY && rawAccountId?.includes("@")
       ? undefined
       : rawAccountId;
-  const authMode: PartnerCredentialAuthMode = accountType === "setup-token"
+  const authMode: PartnerCredentialAuthMode = accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN
     ? CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN
     : llmProviderCode === PROVIDER_CODE.ANTHROPIC
       ? CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH
@@ -315,7 +320,7 @@ function isCodexPat(
   ]
     .filter((value): value is string => Boolean(value))
     .map((value) => value.toLowerCase());
-  if (modes.some((mode) => mode === "personal_access_token" || mode === CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase())) {
+  if (modes.some((mode) => mode === CREDENTIAL_AUTH_MODE_ALIAS.PERSONAL_ACCESS_TOKEN || mode === CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase())) {
     return true;
   }
   return !refreshToken && Boolean(accessToken?.startsWith("at-"));
@@ -386,7 +391,7 @@ const emailKeys = [
 
 function accessTokenFields(accountType: string | undefined) {
   const fields = ["accessToken", "access_token", "access", "token"];
-  if (accountType === "setup-token") {
+  if (accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN) {
     return [...fields, "setupToken", "setup_token"];
   }
   return fields;
@@ -464,16 +469,16 @@ function normalizeProviderName(value: string): LlmProviderCode | undefined {
   if (!normalized) {
     return undefined;
   }
-  if (normalized === PROVIDER_CODE.ANTHROPIC || normalized === "claude") {
+  if (normalized === PROVIDER_CODE.ANTHROPIC || normalized === PROVIDER_CODE_ALIAS.CLAUDE) {
     return PROVIDER_CODE.ANTHROPIC;
   }
-  if (normalized === PROVIDER_CODE.OPENAI || normalized === "chatgpt" || normalized === SUBSCRIPTION_CHANNEL_CODE.CODEX) {
+  if (normalized === PROVIDER_CODE.OPENAI || normalized === PROVIDER_CODE_ALIAS.CHATGPT || normalized === SUBSCRIPTION_CHANNEL_CODE.CODEX) {
     return PROVIDER_CODE.OPENAI;
   }
   if (normalized === PROVIDER_CODE.ANTIGRAVITY) {
     return PROVIDER_CODE.ANTIGRAVITY;
   }
-  if (normalized === PROVIDER_CODE.GOOGLE || normalized === "gemini") {
+  if (normalized === PROVIDER_CODE.GOOGLE || normalized === PROVIDER_CODE_ALIAS.GEMINI) {
     return PROVIDER_CODE.GOOGLE;
   }
   if (normalized === PROVIDER_CODE.KIRO) {
@@ -496,7 +501,7 @@ function llmProviderCodeFromRecord(record: JsonRecord, tokenRecord: JsonRecord):
   if (accountType === SUBSCRIPTION_CHANNEL_CODE.CODEX) {
     return PROVIDER_CODE.OPENAI;
   }
-  if (accountType === "claude") {
+  if (accountType === PROVIDER_CODE_ALIAS.CLAUDE) {
     return PROVIDER_CODE.ANTHROPIC;
   }
   if (accountType === PROVIDER_CODE.ANTIGRAVITY) {
@@ -564,16 +569,16 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
   }
 
   if (
-    accountType === "claude" ||
+    accountType === PROVIDER_CODE_ALIAS.CLAUDE ||
     getRecord(record, "claudeAiOauth") ||
-    accountType === "setup-token" ||
+    accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN ||
     "account_uuid" in record ||
     "organization_uuid" in record ||
     "ANTHROPIC_API_KEY" in record ||
     "anthropicApiKey" in record ||
     "ANTHROPIC_API_KEY" in tokenRecord ||
     "anthropicApiKey" in tokenRecord ||
-    authMode.includes("claude") ||
+    authMode.includes(PROVIDER_CODE_ALIAS.CLAUDE) ||
     apiKey?.toLowerCase().startsWith("sk-ant-") ||
     accessToken?.toLowerCase().startsWith("sk-ant-") ||
     refreshToken?.toLowerCase().startsWith("sk-ant-")
@@ -600,9 +605,9 @@ function inferLlmProviderCode(record: JsonRecord, tokenRecord: JsonRecord): LlmP
       "chatgptUserId",
       "chatgpt_user_id"
     ]) ||
-    authMode.includes("chatgpt") ||
+    authMode.includes(PROVIDER_CODE_ALIAS.CHATGPT) ||
     authMode.includes(SUBSCRIPTION_CHANNEL_CODE.CODEX) ||
-    authMode === "personal_access_token" ||
+    authMode === CREDENTIAL_AUTH_MODE_ALIAS.PERSONAL_ACCESS_TOKEN ||
     accessToken?.startsWith("at-") ||
     apiKey?.toLowerCase().startsWith("sk-proj-") ||
     (apiKey?.toLowerCase().startsWith("sk-") && !apiKey.toLowerCase().startsWith("sk-ant-"))
@@ -621,29 +626,29 @@ function normalizedAccountType(record: JsonRecord, tokenRecord: JsonRecord) {
     (getString(record, ["setupToken", "setup_token"]) ||
       getString(tokenRecord, ["setupToken", "setup_token"]))
   ) {
-    return "setup-token";
+    return CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN;
   }
   return raw?.trim().toLowerCase().replace(/_/g, "-");
 }
 
 function isSupportedImportAccountType(accountType: string) {
-  return accountType === "oauth"
-    || accountType === "setup-token"
-    || accountType === "apikey"
-    || accountType === "api-key"
-    || accountType === "codex"
-    || accountType === "claude"
-    || accountType === "antigravity"
-    || accountType === "kiro";
+  return accountType === CREDENTIAL_SETUP_METHOD.OAUTH
+    || accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN
+    || accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.APIKEY
+    || accountType === API_KEY_ENDPOINT_AUTH.API_KEY
+    || accountType === SUBSCRIPTION_CHANNEL_CODE.CODEX
+    || accountType === PROVIDER_CODE_ALIAS.CLAUDE
+    || accountType === PROVIDER_CODE.ANTIGRAVITY
+    || accountType === PROVIDER_CODE.KIRO;
 }
 
 function isOAuthAccountType(accountType: string | undefined) {
-  return accountType === "oauth"
-    || accountType === "setup-token"
-    || accountType === "codex"
-    || accountType === "claude"
-    || accountType === "antigravity"
-    || accountType === "kiro";
+  return accountType === CREDENTIAL_SETUP_METHOD.OAUTH
+    || accountType === CREDENTIAL_IMPORT_ACCOUNT_TYPE.SETUP_TOKEN
+    || accountType === SUBSCRIPTION_CHANNEL_CODE.CODEX
+    || accountType === PROVIDER_CODE_ALIAS.CLAUDE
+    || accountType === PROVIDER_CODE.ANTIGRAVITY
+    || accountType === PROVIDER_CODE.KIRO;
 }
 
 function getLabel(record: JsonRecord) {

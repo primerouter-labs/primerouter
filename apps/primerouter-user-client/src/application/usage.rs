@@ -259,7 +259,8 @@ pub(crate) fn local_request_record(
         "status": primerouter_core::relay::RelayRequestStatus::Received.as_str(),
         "requestType": request_type.as_wire_name(),
         "recordSource": UsageRecordSource::Local.as_str(),
-        "clientRequestSource":"UNKNOWN", "reasoningEffort":"DEFAULT",
+        "clientRequestSource": primerouter_compat_contract::agent::UNKNOWN_AGENT,
+        "reasoningEffort": crate::domain::usage::USAGE_DEFAULT_REASONING_EFFORT,
         "inboundEndpoint":"", "upstreamEndpoint":"",
         "routeSource":{"type": UsageRouteSourceType::Unknown.as_str()}
     })

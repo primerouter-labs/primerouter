@@ -47,7 +47,10 @@ const sourceFiles = await collectSourceFiles(sourceRoot);
 // Serving decisions cross the Relay/client boundary as symbolic codes.
 const servingContract = path.join(sourceRoot, "i18n/relay-serving-codes.json");
 const errorPresentation = await readFile(path.join(sourceRoot, "domain/partner-web-errors.ts"), "utf8");
-const mappedErrorCodes = new Set([...errorPresentation.matchAll(/^\s+([A-Z][A-Z0-9_]+):\s*"/gm)].map((match) => match[1]));
+const mappedErrorCodes = new Set(
+  [...errorPresentation.matchAll(/^\s+(?:\[ACCOUNT_SERVING_REASON_CODE\.([A-Z][A-Z0-9_]+)\]|([A-Z][A-Z0-9_]+)):\s*"/gm)]
+    .map((match) => match[1] ?? match[2]),
+);
 for (const code of Object.keys(JSON.parse(await readFile(path.join(root, "src/i18n/generated/symbols.json"), "utf8")))) mappedErrorCodes.add(code);
 const serving = JSON.parse(await readFile(servingContract, "utf8"));
 for (const code of serving.codes) {

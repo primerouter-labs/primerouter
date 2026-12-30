@@ -104,10 +104,15 @@ pub(crate) async fn require_supported_upload_exit(
     provider: &str,
     auth_mode: PartnerCredentialAuthMode,
 ) -> PartnerClientResult<()> {
-    let url = match (provider, auth_mode) {
-        ("openai", PartnerCredentialAuthMode::Codex) => CODEX_TRACE_URL,
-        ("openai", _) => OPENAI_TRACE_URL,
-        ("anthropic", _) => ANTHROPIC_TRACE_URL,
+    let url = match (
+        primerouter_core::protocol::ProviderId::parse(provider),
+        auth_mode,
+    ) {
+        (Some(primerouter_core::protocol::ProviderId::OpenAi), PartnerCredentialAuthMode::Codex) => {
+            CODEX_TRACE_URL
+        }
+        (Some(primerouter_core::protocol::ProviderId::OpenAi), _) => OPENAI_TRACE_URL,
+        (Some(primerouter_core::protocol::ProviderId::Anthropic), _) => ANTHROPIC_TRACE_URL,
         _ => return Ok(()),
     };
     let trace = model_trace(&direct_client()?, url).await?;

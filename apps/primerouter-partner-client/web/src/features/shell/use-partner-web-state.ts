@@ -1,6 +1,11 @@
 import { applyAccountLifecycleSnapshot, applyAccountLifecycleUpdate, emptyAccountLifecycleProjection } from "../../domain/account-lifecycle-updates";
 import { browserError } from "../../api";
-import { PARTNER_INSTANCE_ACCESS, PARTNER_SSE_EVENT } from "../../constants/domain";
+import {
+  PARTNER_INSTANCE_ACCESS,
+  PARTNER_SSE_EVENT,
+  SESSION_CHECK_STATE,
+  type SessionCheckState,
+} from "../../constants/domain";
 import { PartnerWebErrorCode } from "../../constants/error-codes";
 import { organizationAccountCatalog } from "../../domain/llm-provider-channel-catalog";
 import { useEffect, useRef, useState } from "react";
@@ -41,7 +46,7 @@ import { receiveProbeProgress, clearProbeProgress, setProbeConnected } from "../
 import type { Translate } from "../../domain/llm-provider";
 import type { ShellNotice } from "./partner-shell";
 
-export type SessionCheckState = "loading" | "missing" | "checking" | "checkingVersion" | "valid" | "invalid" | "networkError" | "versionError" | "instanceError";
+export { SESSION_CHECK_STATE, type SessionCheckState };
 
 const PARTNER_SESSION_SNAPSHOT_KEY = "partner_web_session_snapshot_v1";
 
@@ -133,7 +138,7 @@ export function usePartnerWebState({
   const [updateRequired, setUpdateRequired] = useState(false);
   const [streamReconnectKey, setStreamReconnectKey] = useState(0);
   const [sessionCheckState, setSessionCheckState] = useState<SessionCheckState>(() =>
-    initialSnapshot?.status.authenticated ? "valid" : "loading"
+    initialSnapshot?.status.authenticated ? SESSION_CHECK_STATE.VALID : SESSION_CHECK_STATE.LOADING
   );
   const [sessionCheckError, setSessionCheckError] = useState<string | null>(null);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
@@ -306,7 +311,7 @@ export function usePartnerWebState({
       clearPartnerSnapshot();
       setUpdateRequired(false);
       setPartnerSession(null);
-      setSessionCheckState("missing");
+      setSessionCheckState(SESSION_CHECK_STATE.MISSING);
       setSessionCheckError(null);
       setInitialLoading(false);
       clearAuthenticatedPartnerState();
@@ -354,14 +359,14 @@ export function usePartnerWebState({
 
   function expirePartnerSession(displayMessage: string) {
     clearPartnerSnapshot();
-    beginSessionCheck("invalid");
+    beginSessionCheck(SESSION_CHECK_STATE.INVALID);
     setSessionCheckError(displayMessage);
     setInitialLoading(false);
     onNoticeRef.current({ tone: "destructive", text: displayMessage });
     void logoutPartnerSession().catch(() => {});
   }
 
-  function beginSessionCheck(state: SessionCheckState = "loading") {
+  function beginSessionCheck(state: SessionCheckState = SESSION_CHECK_STATE.LOADING) {
     const epoch = ++sessionCheckEpoch.current;
     accountStreamClosed.current = false;
     streamCloseCheck.current = null;
@@ -376,7 +381,7 @@ export function usePartnerWebState({
   async function loadInitialStatus() {
     const hasAuthenticatedShell = Boolean(statusRef.current?.authenticated);
     if (!hasAuthenticatedShell) {
-      setSessionCheckState("loading");
+      setSessionCheckState(SESSION_CHECK_STATE.LOADING);
       setSessionCheckError(null);
     }
     setInitialLoading(true);
@@ -387,7 +392,7 @@ export function usePartnerWebState({
         clearPartnerSnapshot();
         setUpdateRequired(false);
         setPartnerSession(null);
-        setSessionCheckState("missing");
+        setSessionCheckState(SESSION_CHECK_STATE.MISSING);
         setSessionCheckError(null);
         setInitialLoading(false);
         clearAuthenticatedPartnerState();
@@ -401,13 +406,13 @@ export function usePartnerWebState({
         clearAuthenticatedPartnerState();
       }
       writePartnerSnapshot(nextStatus, sameUserSession);
-      setSessionCheckState("valid");
+      setSessionCheckState(SESSION_CHECK_STATE.VALID);
       setSessionCheckError(null);
       await validatePartnerSession(nextStatus);
     } catch (error) {
       setInitialLoading(false);
       if (!statusRef.current) {
-        setSessionCheckState("networkError");
+        setSessionCheckState(SESSION_CHECK_STATE.NETWORK_ERROR);
         setSessionCheckError(displayApiErrorMessage(error));
         onErrorRef.current(error);
       } else {
@@ -423,7 +428,7 @@ export function usePartnerWebState({
     streamCloseCheck.current = null;
     setSessionCheckError(null);
     if (knownStatus?.authenticated) {
-      setSessionCheckState("valid");
+      setSessionCheckState(SESSION_CHECK_STATE.VALID);
     }
     try {
       const versionPromise = checkClientRoutingPolicy()
@@ -461,7 +466,7 @@ export function usePartnerWebState({
       } else if (versionResult.required) {
         setUpdateRequired(true);
         clearAuthenticatedPartnerState();
-        setSessionCheckState("valid");
+        setSessionCheckState(SESSION_CHECK_STATE.VALID);
         setInitialLoading(false);
         return true;
       } else {
@@ -479,13 +484,13 @@ export function usePartnerWebState({
         }
         const displayMessage = displayApiErrorMessage(remoteResult.error);
         setLifecycleError(displayMessage);
-        setSessionCheckState("valid");
+        setSessionCheckState(SESSION_CHECK_STATE.VALID);
         setInitialLoading(false);
         return false;
       }
 
       applyRemotePartnerState(remoteResult.state);
-      setSessionCheckState("valid");
+      setSessionCheckState(SESSION_CHECK_STATE.VALID);
       setInitialLoading(false);
       if (versionResult.ok) {
         onNoticeRef.current(null);
@@ -634,7 +639,7 @@ export function usePartnerWebState({
   }, [instanceAccess, status?.authenticated]);
 
   useEffect(() => {
-    if (sessionCheckState !== "valid" || updateRequired || !status?.authenticated || !partnerSession?.userId || partnerSession.isOrgPartnerKey) {
+    if (sessionCheckState !== SESSION_CHECK_STATE.VALID || updateRequired || !status?.authenticated || !partnerSession?.userId || partnerSession.isOrgPartnerKey) {
       return;
     }
     let closed = false;
@@ -678,7 +683,7 @@ export function usePartnerWebState({
   }, [partnerSession?.userId, partnerSession?.isOrgPartnerKey, sessionCheckState, status?.authenticated, streamReconnectKey, updateRequired]);
 
   useEffect(() => {
-    if (sessionCheckState !== "valid" || updateRequired || !status?.authenticated || !partnerSession?.userId) {
+    if (sessionCheckState !== SESSION_CHECK_STATE.VALID || updateRequired || !status?.authenticated || !partnerSession?.userId) {
       return;
     }
     let closed = false;

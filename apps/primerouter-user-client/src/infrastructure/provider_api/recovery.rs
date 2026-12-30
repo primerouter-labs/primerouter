@@ -1,5 +1,7 @@
 //! Client/Relay delivery recovery. Noise and provider protocol handling stay in application code.
 use super::*;
+use crate::domain::error_codes;
+use primerouter_error_contract::ApiStatus;
 use crate::infrastructure::relay::{
     grpc_transport_evidence, is_grpc_transport_status, relay_grpc_status_error,
 };
@@ -856,7 +858,11 @@ impl Driver {
                     .map_err(|error| protocol(&error.to_string()))?;
                 if !matches!(
                     identity.biz_code(),
-                    141439 | 141440 | 141441 | 141447 | 141314
+                    error_codes::COMPLETION_REQUEST_BODY_START_TIMEOUT
+                        | error_codes::COMPLETION_REQUEST_BODY_IDLE_TIMEOUT
+                        | error_codes::COMPLETION_CLIENT_STREAM_DISCONNECTED
+                        | error_codes::COMPLETION_HEARTBEAT_TIMED_OUT
+                        | error_codes::CLIENT_STREAM_OUTBOUND_BACKPRESSURE_EXCEEDED
                 ) {
                     return Err(UserClientError::from_relay_error(
                         Some(identity),
@@ -1202,9 +1208,18 @@ fn valid_ready(ready: &UserCompletionReady) -> bool {
 
 fn retryable(error: &UserClientError) -> bool {
     match error.remote_error() {
-        Some(identity) => matches!(identity.biz_code(), 141449 | 141452 | 141308 | 141331),
+        Some(identity) => matches!(
+            identity.biz_code(),
+            error_codes::COMPLETION_RECOVERY_OWNER_UNAVAILABLE
+                | error_codes::COMPLETION_RECOVERY_OWNER_STATE_FAILED
+                | error_codes::CLIENT_STREAM_LIMIT_EXCEEDED
+                | error_codes::CLIENT_STREAM_RATE_LIMIT_EXCEEDED
+        ),
         None => {
-            if !matches!(error.biz_code(), 310324 | 310338) {
+            let biz_code = error.biz_code();
+            if biz_code != UserClientApiStatus::CompletionGrpcConnectFailed.biz_code()
+                && biz_code != UserClientApiStatus::CompletionRequestBodySendTimedOut.biz_code()
+            {
                 return false;
             }
             let mut cause = std::error::Error::source(error);

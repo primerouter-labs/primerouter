@@ -1,4 +1,6 @@
-use primerouter_update::{BuildInfo, DistributionKind, Product, UpdateConfig, UpdateManager};
+use primerouter_update::{
+    BuildInfo, DistributionKind, Product, UpdateConfig, UpdateManager, target_arch, target_os,
+};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -13,7 +15,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() == Some("--internal-update") {
         let product = parse_product(
             &std::env::var("PRIMEROUTER_PROBE_PRODUCT")
-                .unwrap_or_else(|_| "USER_CLIENT".to_string()),
+                .unwrap_or_else(|_| Product::UserClient.wire_name().to_string()),
         )?;
         primerouter_update::run_internal_update_mode(product);
         return Ok(());
@@ -21,13 +23,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let relay_base_url = required(&mut args, "Relay base URL")?;
     let product = parse_product(&required(&mut args, "product")?)?;
-    let distribution_kind = match required(&mut args, "distribution")?.as_str() {
-        "STANDALONE" => DistributionKind::Standalone,
-        "DESKTOP" => DistributionKind::Desktop,
-        "DOCKER_COMPOSE" => DistributionKind::DockerCompose,
-        "SOURCE_BUILD" => DistributionKind::SourceBuild,
-        value => return Err(format!("unsupported distribution: {value}").into()),
-    };
+    let raw_distribution = required(&mut args, "distribution")?;
+    let distribution_kind = DistributionKind::parse(&raw_distribution)
+        .ok_or_else(|| format!("unsupported distribution: {raw_distribution}"))?;
     let version = required(&mut args, "current version")?;
     let state_dir = PathBuf::from(required(&mut args, "state directory")?);
     let install_root = PathBuf::from(required(&mut args, "install root")?);
@@ -65,29 +63,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn parse_product(value: &str) -> Result<Product, String> {
-    match value {
-        "USER_CLIENT" => Ok(Product::UserClient),
-        "PARTNER_CLIENT" => Ok(Product::PartnerClient),
-        _ => Err(format!("unsupported product: {value}")),
-    }
+    Product::parse(value).ok_or_else(|| format!("unsupported product: {value}"))
 }
 
 fn required(args: &mut impl Iterator<Item = String>, name: &str) -> Result<String, String> {
     args.next().ok_or_else(|| format!("{name} is required"))
-}
-
-fn target_os() -> &'static str {
-    match std::env::consts::OS {
-        "macos" => "macos",
-        "windows" => "windows",
-        _ => "linux",
-    }
-}
-
-fn target_arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "amd64",
-        "aarch64" => "arm64",
-        value => value,
-    }
 }

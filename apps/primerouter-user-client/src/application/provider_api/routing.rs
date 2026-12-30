@@ -2,6 +2,9 @@ use super::{
     InboundOperation, RequestCharacteristic, UserClientApiStatus, UserClientError, UserClientResult,
 };
 use crate::ports::response_store::ResponseHistoryReader;
+use primerouter_core::responses_websocket::{
+    ResponsesItemKind, ResponsesMessageRole, ToolOutputKind,
+};
 use primerouter_public_api::PublicCompletionEndpoint;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -88,7 +91,11 @@ fn scan_responses_conversation_characteristics(
             if *has_image_generation && *has_compaction {
                 return;
             }
-            if item.get("type").and_then(Value::as_str) == Some("item_reference")
+            if item
+                .get("type")
+                .and_then(Value::as_str)
+                .map(ResponsesItemKind::parse)
+                == Some(ResponsesItemKind::ItemReference)
                 && let Some(id) = item.get("id").and_then(Value::as_str)
                 && let Some(record) =
                     response_reader.and_then(|reader| reader.response_for_item(id))
@@ -282,7 +289,10 @@ pub(crate) fn is_background_title_request(operation: InboundOperation, body: &Va
             match source.get("input") {
                 Some(Value::String(text)) => contains_ascii_ci(text, CODEX_TITLE_PROMPT_NEEDLE),
                 Some(Value::Array(items)) => items.iter().any(|item| {
-                    item.get("role").and_then(Value::as_str) == Some("user")
+                    item.get("role")
+                        .and_then(Value::as_str)
+                        .map(ResponsesMessageRole::parse)
+                        == Some(ResponsesMessageRole::User)
                         && content_contains_ascii_ci(item.get("content"), CODEX_TITLE_PROMPT_NEEDLE)
                 }),
                 _ => false,
@@ -294,7 +304,11 @@ pub(crate) fn is_background_title_request(operation: InboundOperation, body: &Va
                 .and_then(Value::as_array)
                 .is_some_and(|messages| {
                     messages.iter().any(|message| {
-                        message.get("role").and_then(Value::as_str) == Some("user")
+                        message
+                            .get("role")
+                            .and_then(Value::as_str)
+                            .map(ResponsesMessageRole::parse)
+                            == Some(ResponsesMessageRole::User)
                             && content_contains_ascii_ci(
                                 message.get("content"),
                                 CLAUDE_USER_TITLE_PROMPT_NEEDLE,
@@ -545,9 +559,17 @@ fn tool_uses_image_generation(tool: &Value) -> bool {
 }
 
 fn item_uses_image_generation(item: &Value) -> bool {
-    (item.get("type").and_then(Value::as_str) == Some("tool_search_output")
-        || (item.get("type").and_then(Value::as_str) == Some("additional_tools")
-            && item.get("role").and_then(Value::as_str) == Some("developer")))
+    let kind = item
+        .get("type")
+        .and_then(Value::as_str)
+        .map(ResponsesItemKind::parse);
+    let role = item
+        .get("role")
+        .and_then(Value::as_str)
+        .map(ResponsesMessageRole::parse);
+    (kind == Some(ResponsesItemKind::ToolOutput(ToolOutputKind::ToolSearchOutput))
+        || (kind == Some(ResponsesItemKind::AdditionalTools)
+            && role == Some(ResponsesMessageRole::Developer)))
         && item
             .get("tools")
             .and_then(Value::as_array)
@@ -556,7 +578,9 @@ fn item_uses_image_generation(item: &Value) -> bool {
 
 fn item_uses_compaction(item: &Value) -> bool {
     matches!(
-        item.get("type").and_then(Value::as_str),
-        Some("compaction" | "compaction_trigger")
+        item.get("type")
+            .and_then(Value::as_str)
+            .map(ResponsesItemKind::parse),
+        Some(ResponsesItemKind::Compaction | ResponsesItemKind::CompactionTrigger)
     )
 }

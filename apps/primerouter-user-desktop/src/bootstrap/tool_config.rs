@@ -70,7 +70,7 @@ pub(super) fn install(
     )?;
     app.add_capability(
         CapabilityBuilder::new("desktop-tool-config")
-            .window("main")
+            .window(primerouter_desktop_shell::MAIN_WINDOW_LABEL)
             .local(false)
             .remote(format!("{}/*", server.local_url().trim_end_matches('/')))
             .permission("allow-desktop-tool-provider-catalog")

@@ -10,12 +10,12 @@ use uuid::Uuid;
 use crate::application::config::PartnerStorageDriver;
 use crate::domain::credential::ProvisionCredentialRequest;
 use crate::domain::credential_key::{
-    CredentialKind, credential_display_hint, credential_identity, credential_kind,
+    credential_display_hint, credential_identity, credential_kind,
     credential_secret_fingerprint, normalize_request_expiry, partner_llm_account_key,
     upstream_account_id_from_request,
 };
 use crate::domain::error::{PartnerClientApiStatus, PartnerClientError};
-use crate::domain::local_login::{LocalLoginAccountSource, LocalLoginProvider};
+use crate::domain::local_login::LocalLoginAccountSource;
 use crate::domain::oauth_account::{
     CredentialImportRecovery, LocalAccountIntent, OAuthAccountView, RuntimeConfigRevisionAction,
     StoredOAuthAccount,
@@ -150,16 +150,11 @@ impl OAuthAccountStore {
             }
             let matching = |binding: &&crate::domain::local_login::LocalLoginBinding| {
                 binding.account_key == view.account_key
-                    && matches!(
-                        (binding.provider, view.auth_mode.as_deref()),
-                        (LocalLoginProvider::Codex, Some("codex"))
-                            | (
-                                LocalLoginProvider::Claude | LocalLoginProvider::ClaudeDesktop,
-                                Some("claudeOAuth")
-                            )
-                            | (LocalLoginProvider::Antigravity, Some("antigravity_oauth"))
-                            | (LocalLoginProvider::Kiro, Some("kiroCpaOAuth"))
-                    )
+                    && view
+                        .auth_mode
+                        .as_deref()
+                        .and_then(primerouter_trust::PartnerCredentialAuthMode::from_wire_name)
+                        == Some(binding.provider.auth_mode())
             };
             view.local_login = bindings
                 .iter()
@@ -214,16 +209,11 @@ impl OAuthAccountStore {
                 .map_err(partner_client_input_error)?;
             let matching = |binding: &&crate::domain::local_login::LocalLoginBinding| {
                 binding.account_key == view.account_key
-                    && matches!(
-                        (binding.provider, view.auth_mode.as_deref()),
-                        (LocalLoginProvider::Codex, Some("codex"))
-                            | (
-                                LocalLoginProvider::Claude | LocalLoginProvider::ClaudeDesktop,
-                                Some("claudeOAuth")
-                            )
-                            | (LocalLoginProvider::Antigravity, Some("antigravity_oauth"))
-                            | (LocalLoginProvider::Kiro, Some("kiroCpaOAuth"))
-                    )
+                    && view
+                        .auth_mode
+                        .as_deref()
+                        .and_then(primerouter_trust::PartnerCredentialAuthMode::from_wire_name)
+                        == Some(binding.provider.auth_mode())
             };
             view.local_login = bindings
                 .iter()
@@ -1368,14 +1358,9 @@ async fn persist_account(
         initial_public_route_enabled: account.credential.initial_public_route_enabled,
     };
     let credential_json = serde_json::to_string(&secret).map_err(json_error)?;
-    let credential_type = if credential_kind(&account.credential)
+    let credential_type = credential_kind(&account.credential)
         .map_err(partner_client_input_error)?
-        == CredentialKind::ApiKey
-    {
-        "API_KEY"
-    } else {
-        "OAUTH"
-    };
+        .as_storage_type();
     let revision = to_i64(account.runtime_config_revision)?;
     let token_revision = to_i64(account.token_revision)?;
     let expires_at = to_i64(account.access_token_expires_at_unix)?;

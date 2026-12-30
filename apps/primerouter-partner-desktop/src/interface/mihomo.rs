@@ -15,7 +15,9 @@ fn guard(window: &WebviewWindow, state: &DesktopMihomo) -> Result<()> {
     let current = window.url().map_err(|error| {
         Error::new(crate::domain::mihomo::MihomoStatus::Unavailable).with_source(error)
     })?;
-    if window.label() != "main" || current.origin().ascii_serialization() != state.origin {
+    if window.label() != primerouter_desktop_shell::MAIN_WINDOW_LABEL
+        || current.origin().ascii_serialization() != state.origin
+    {
         return Err(Error::new(crate::domain::mihomo::MihomoStatus::Unavailable));
     }
     Ok(())

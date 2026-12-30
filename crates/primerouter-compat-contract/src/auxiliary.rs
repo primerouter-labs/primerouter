@@ -461,6 +461,17 @@ pub enum QuotaWindowStatus {
     Exhausted,
 }
 
+impl QuotaWindowStatus {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "exhausted" | "rejected" => Some(Self::Exhausted),
+            "warning" | "allowed_warning" => Some(Self::Warning),
+            "ok" | "allowed" => Some(Self::Ok),
+            _ => None,
+        }
+    }
+}
+
 /// Scoped rate-limit target aligned 1:1 with `upstream_failure.proto`'s `RateLimitTarget`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

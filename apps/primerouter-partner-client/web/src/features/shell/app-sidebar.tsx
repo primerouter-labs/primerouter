@@ -15,7 +15,7 @@ import { NavLink } from "react-router-dom";
 import type { Translate } from "../../domain/llm-provider";
 import { cn } from "../../lib/utils";
 import { ClientUpdateDialog } from "../update/client-update-dialog";
-import { appViewPath, type AppView } from "./app-route";
+import { APP_VIEW, appViewPath, type AppView } from "./app-route";
 import { PrimeRouterMark } from "../../components/brand/PrimeRouterMark";
 import { desktopMihomoAvailable } from "../../api/desktop-mihomo";
 
@@ -24,11 +24,11 @@ const navigationItems: Array<{
   labelKey: string;
   icon: LucideIcon;
 }> = [
-  { view: "accounts", labelKey: "nav:accounts", icon: Database },
-  { view: "errors", labelKey: "nav:errors", icon: CircleAlert },
-  { view: "proxies", labelKey: "nav:proxies", icon: Network },
-  { view: "clash-nodes", labelKey: "proxies:mihomo.title", icon: Waypoints },
-  { view: "trust", labelKey: "nav:trust", icon: ShieldCheck }
+  { view: APP_VIEW.ACCOUNTS, labelKey: "nav:accounts", icon: Database },
+  { view: APP_VIEW.ERRORS, labelKey: "nav:errors", icon: CircleAlert },
+  { view: APP_VIEW.PROXIES, labelKey: "nav:proxies", icon: Network },
+  { view: APP_VIEW.CLASH_NODES, labelKey: "proxies:mihomo.title", icon: Waypoints },
+  { view: APP_VIEW.TRUST, labelKey: "nav:trust", icon: ShieldCheck }
 ];
 
 type AppSidebarProps = {
@@ -85,7 +85,7 @@ export function AppSidebar({
       </div>
 
       <nav className="mt-5 flex-1 space-y-1 overflow-x-hidden overflow-y-auto pr-1">
-        {navigationItems.filter((item) => item.view !== "clash-nodes" || desktopMihomoAvailable()).map((item) => {
+        {navigationItems.filter((item) => item.view !== APP_VIEW.CLASH_NODES || desktopMihomoAvailable()).map((item) => {
           const Icon = item.icon;
           return (
             <NavLink

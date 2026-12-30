@@ -3,30 +3,47 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/ui/button";
 import type { DesktopTool } from "../../shared/api/desktop-tool-config";
-import { BROWSER_FOLDER_SLOT, CC_SWITCH_APP, DESKTOP_TOOL, type BrowserFolderSlot } from "../../shared/constants/domain";
+import {
+  BROWSER_DIRECTORY_SUPPORT,
+  BROWSER_FOLDER_SLOT,
+  CC_SWITCH_APP,
+  CLAUDE_DESKTOP_FOLDER_NAME,
+  CLIENT_PLATFORM_OS,
+  DESKTOP_TOOL,
+  FOLDER_ACTION,
+  type BrowserFolderSlot,
+  type ClientPlatformOs,
+  type FolderAction,
+} from "../../shared/constants/domain";
 import type { CcSwitchApp } from "../../shared/lib/cc-switch";
 import { directorySupport, type Grant } from "./browser-files";
 
 export type Slot = BrowserFolderSlot;
 export type Entry = { grant: Grant; allowed: boolean };
-export type FolderAction = "choose" | "renew" | "unlink";
+export { FOLDER_ACTION, type FolderAction };
 const tools: Record<DesktopTool, string> = {
   [DESKTOP_TOOL.CODEX]: "Codex",
   [DESKTOP_TOOL.CLAUDE]: "Claude Code",
   [DESKTOP_TOOL.CLAUDE_DESKTOP]: "Claude Desktop",
 };
 const platform = (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform || navigator.platform;
-const os = /Win/i.test(platform) ? "windows" : /Mac/i.test(platform) ? "mac" : /Linux/i.test(platform) ? "linux" : "other";
+const os: ClientPlatformOs = /Win/i.test(platform)
+  ? CLIENT_PLATFORM_OS.WINDOWS
+  : /Mac/i.test(platform)
+    ? CLIENT_PLATFORM_OS.MAC
+    : /Linux/i.test(platform)
+      ? CLIENT_PLATFORM_OS.LINUX
+      : CLIENT_PLATFORM_OS.OTHER;
 
 function defaultPath(slot: Slot) {
   if (slot === BROWSER_FOLDER_SLOT.CODEX || slot === BROWSER_FOLDER_SLOT.CLAUDE) {
     const folder = slot === BROWSER_FOLDER_SLOT.CODEX ? ".codex" : ".claude";
-    return os === "windows" ? `%USERPROFILE%\\${folder}` : `~/${folder}`;
+    return os === CLIENT_PLATFORM_OS.WINDOWS ? `%USERPROFILE%\\${folder}` : `~/${folder}`;
   }
-  const folder = slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? "Claude-3p" : "Claude";
-  if (os === "windows") return `%LOCALAPPDATA%\\${folder}`;
-  if (os === "mac") return `~/Library/Application Support/${folder}`;
-  return os === "linux" ? `~/.config/${folder}` : folder;
+  const folder = slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE_3P : CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE;
+  if (os === CLIENT_PLATFORM_OS.WINDOWS) return `%LOCALAPPDATA%\\${folder}`;
+  if (os === CLIENT_PLATFORM_OS.MAC) return `~/Library/Application Support/${folder}`;
+  return os === CLIENT_PLATFORM_OS.LINUX ? `~/.config/${folder}` : folder;
 }
 
 export function ImportSwitch({ tool, onImport }: { tool: DesktopTool; onImport: (app: CcSwitchApp) => void }) {
@@ -48,7 +65,7 @@ export function FolderGuide({ tool, slots, entries, disabled, update, onImport }
   const { t } = useTranslation("app");
   const claudeDesktop = tool === DESKTOP_TOOL.CLAUDE_DESKTOP;
   const ready = slots.every(slot => entries[slot]?.allowed);
-  const supported = directorySupport === "supported";
+  const supported = directorySupport === BROWSER_DIRECTORY_SUPPORT.SUPPORTED;
   const needsFolder = slots.some(slot => !entries[slot]);
   async function copy(path: string) {
     try {
@@ -79,10 +96,10 @@ export function FolderGuide({ tool, slots, entries, disabled, update, onImport }
         {slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP && !ready && <p className="text-xs text-muted-foreground">{t("webAgent.thirdPartyHint")}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:max-w-60 sm:justify-end">
-        {entry && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => void update(slot, "unlink")}>{t("webAgent.unlink")}</Button>}
-        {renew && <Button size="sm" disabled={disabled} onClick={() => void update(slot, "renew")}>{t("webAgent.renew")}</Button>}
+        {entry && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => void update(slot, FOLDER_ACTION.UNLINK)}>{t("webAgent.unlink")}</Button>}
+        {renew && <Button size="sm" disabled={disabled} onClick={() => void update(slot, FOLDER_ACTION.RENEW)}>{t("webAgent.renew")}</Button>}
         <Button size="sm" variant={entry ? "outline" : "default"} disabled={disabled}
-          aria-label={t(entry ? "webAgent.replace" : "webAgent.select") + " " + label} onClick={() => void update(slot, "choose")}>
+          aria-label={t(entry ? "webAgent.replace" : "webAgent.select") + " " + label} onClick={() => void update(slot, FOLDER_ACTION.CHOOSE)}>
           {t(entry ? "webAgent.replace" : "webAgent.select")}
         </Button>
       </div>

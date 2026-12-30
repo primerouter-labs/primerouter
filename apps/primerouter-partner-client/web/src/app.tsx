@@ -50,16 +50,24 @@ import { desktopMihomoAvailable } from "./api/desktop-mihomo";
 import { saveJsonFile } from "./api/save-json-file";
 import { TeeTrustView } from "./features/trust/tee-trust-view";
 import {
+  ACCOUNT_CONFIRM_ACTION,
   ACCOUNT_EGRESS_SOURCE,
+  ACCOUNT_ISSUE_FILTER,
   ACCOUNT_PURPOSE,
+  ACCOUNT_ROUTING_FILTER,
+  ACCOUNT_SCOPE_FILTER,
+  ACCOUNT_SORT,
+  APP_VIEW,
   CREDENTIAL_IMPORT_FORMAT,
   CREDENTIAL_SETUP_METHOD,
   CREDENTIAL_SOURCE_TYPE,
+  FILTER_ALL,
   MAINTENANCE_OWNER,
   OAUTH_LOGIN_SESSION_STATUS,
   PARTNER_INSTANCE_ACCESS,
   PROVIDER_CODE,
   REFRESH_OWNER,
+  SESSION_CHECK_STATE,
 } from "./constants/domain";
 import { PartnerWebErrorCode } from "./constants/error-codes";
 import { BizCodes } from "./i18n/generated/biz-codes";
@@ -169,21 +177,21 @@ export function App() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const activeView = appViewForPath(location.pathname) ?? "accounts";
+  const activeView = appViewForPath(location.pathname) ?? APP_VIEW.ACCOUNTS;
   const [notice, setNotice] = useState<ShellNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const accountActionLocks = useRef(new Set<string>());
   const [accountActionIds, setAccountActionIds] = useState<Set<string>>(new Set());
   const [accountSearch, setAccountSearch] = useState("");
   const [localClientOnly, setLocalClientOnly] = useState(false);
-  const [accountProviderFilter, setAccountProviderFilter] = useState<LlmProviderFilter>("all");
-  const [accountChannelFilter, setAccountChannelFilter] = useState("all");
-  const [accountTierFilter, setAccountTierFilter] = useState("all");
-  const [accountRoutingFilter, setAccountRoutingFilter] = useState<AccountRoutingFilter>("all");
-  const [accountScopeFilter, setAccountScopeFilter] = useState<AccountScopeFilter>("all");
-  const [accountPrivateSpaceFilter, setAccountPrivateSpaceFilter] = useState("all");
-  const [accountIssueFilter, setAccountIssueFilter] = useState<AccountIssueFilter>("all");
-  const [accountSort, setAccountSort] = useState<AccountSort>("attention");
+  const [accountProviderFilter, setAccountProviderFilter] = useState<LlmProviderFilter>(FILTER_ALL);
+  const [accountChannelFilter, setAccountChannelFilter] = useState<string>(FILTER_ALL);
+  const [accountTierFilter, setAccountTierFilter] = useState<string>(FILTER_ALL);
+  const [accountRoutingFilter, setAccountRoutingFilter] = useState<AccountRoutingFilter>(ACCOUNT_ROUTING_FILTER.ALL);
+  const [accountScopeFilter, setAccountScopeFilter] = useState<AccountScopeFilter>(ACCOUNT_SCOPE_FILTER.ALL);
+  const [accountPrivateSpaceFilter, setAccountPrivateSpaceFilter] = useState<string>(FILTER_ALL);
+  const [accountIssueFilter, setAccountIssueFilter] = useState<AccountIssueFilter>(ACCOUNT_ISSUE_FILTER.ALL);
+  const [accountSort, setAccountSort] = useState<AccountSort>(ACCOUNT_SORT.ATTENTION);
   const [pendingAction, setPendingAction] = useState<PendingAccountAction | null>(null);
   const [accountBulkEditOpen, setAccountBulkEditOpen] = useState(false);
   const [accountComposerOpen, setAccountComposerOpen] = useState(false);
@@ -247,11 +255,11 @@ export function App() {
   const accountComposer = useAccountComposer(t, providerChannels);
   const enterpriseMode = Boolean(partnerSession?.isOrgPartnerKey);
   useEffect(() => {
-    setAccountTierFilter("all");
-    setAccountScopeFilter("all");
-    setAccountPrivateSpaceFilter("all");
-    setAccountProviderFilter("all");
-    setAccountChannelFilter("all");
+    setAccountTierFilter(FILTER_ALL);
+    setAccountScopeFilter(ACCOUNT_SCOPE_FILTER.ALL);
+    setAccountPrivateSpaceFilter(FILTER_ALL);
+    setAccountProviderFilter(FILTER_ALL);
+    setAccountChannelFilter(FILTER_ALL);
     setLocalClientOnly(false);
   }, [partnerSession?.userId]);
   const {
@@ -392,9 +400,9 @@ export function App() {
   async function switchPartner() {
     await runAction(async () => {
       await logoutPartnerSession();
-      beginSessionCheck("missing");
+      beginSessionCheck(SESSION_CHECK_STATE.MISSING);
       await refresh({ loadRemoteState: false });
-      navigateToView("accounts", true);
+      navigateToView(APP_VIEW.ACCOUNTS, true);
       setNotice(null);
     });
   }
@@ -406,9 +414,9 @@ export function App() {
       setPendingAction(null);
       setAccountEditLifecycleKey(null);
       setAccountPrivateSpacesLifecycleKey(null);
-      beginSessionCheck("missing");
+      beginSessionCheck(SESSION_CHECK_STATE.MISSING);
       await refresh({ loadRemoteState: false });
-      navigateToView("accounts", true);
+      navigateToView(APP_VIEW.ACCOUNTS, true);
       setNotice(null);
     });
   }
@@ -1038,7 +1046,7 @@ export function App() {
       return;
     }
     if (routingEnabled && !confirmed && rows.some((row) => row.remote && !row.remote.routingPolicyEnabled && row.actions.updateRouting)) {
-      setPendingAction({ type: "enableRouting", rows, accountName: t("accounts:selectedCount", { count: rows.length }), count: rows.length });
+      setPendingAction({ type: ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING, rows, accountName: t("accounts:selectedCount", { count: rows.length }), count: rows.length });
       return;
     }
     await runAction(async () => {
@@ -1222,7 +1230,7 @@ export function App() {
       return;
     }
     if (routingEnabled && !row.remote.routingPolicyEnabled && !confirmed) {
-      setPendingAction({ type: "enableRouting", rows: [row], accountName: row.displayName, count: 1 });
+      setPendingAction({ type: ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING, rows: [row], accountName: row.displayName, count: 1 });
       return;
     }
     const credentialRegistrationId = row.remote.credentialRegistrationId;
@@ -1320,18 +1328,18 @@ export function App() {
       return;
     }
     setPendingAction(null);
-    if (enterpriseMode && (action.type === "delete" || action.type === "deleteBulk")) {
-      const ids = action.type === "delete" ? [action.registrationId].filter((id): id is string => Boolean(id))
+    if (enterpriseMode && (action.type === ACCOUNT_CONFIRM_ACTION.DELETE || action.type === ACCOUNT_CONFIRM_ACTION.DELETE_BULK)) {
+      const ids = action.type === ACCOUNT_CONFIRM_ACTION.DELETE ? [action.registrationId].filter((id): id is string => Boolean(id))
         : action.items.map((item) => item.credentialRegistrationId).filter((id): id is string => Boolean(id));
       await runAction(async () => { for (const id of ids) await deletePartnerByokAccount(id); await refresh(); accountSelection.clearSelection(); });
       return;
     }
-    if (action.type === "enableRouting") {
+    if (action.type === ACCOUNT_CONFIRM_ACTION.ENABLE_ROUTING) {
       if (action.rows.length === 1) await setAccountRouting(action.rows[0], true, true);
       else await updateSelectedAccountRouting(true, true, action.rows);
       return;
     }
-    if (action.type === "delete") {
+    if (action.type === ACCOUNT_CONFIRM_ACTION.DELETE) {
       if (action.accountKey) {
         await deleteSaved(action.accountKey);
         return;
@@ -1345,7 +1353,7 @@ export function App() {
       }
       return;
     }
-    if (action.type === "deleteBulk") {
+    if (action.type === ACCOUNT_CONFIRM_ACTION.DELETE_BULK) {
       await runAction(async () => {
         const result = await batchDeletePartnerLlmAccounts(action.items);
         await refresh();
@@ -1378,12 +1386,12 @@ export function App() {
   function renderWorkspace() {
     return (
       <Routes>
-        <Route path={appViewPath("accounts")} element={renderAccountsView()} />
-        <Route path={appViewPath("errors")} element={<AccountErrorHistoryView enterpriseMode={enterpriseMode} accounts={lifecycleRows} t={t} />} />
-        <Route path={appViewPath("trust")} element={<TeeTrustView t={t} onError={showError} />} />
-        <Route path={appViewPath("clash-nodes")} element={desktopMihomoAvailable() ? <ClashNodesPage t={t} onSaved={async () => { await refresh(); }} /> : <Navigate replace to={appViewPath("proxies")} />} />
+        <Route path={appViewPath(APP_VIEW.ACCOUNTS)} element={renderAccountsView()} />
+        <Route path={appViewPath(APP_VIEW.ERRORS)} element={<AccountErrorHistoryView enterpriseMode={enterpriseMode} accounts={lifecycleRows} t={t} />} />
+        <Route path={appViewPath(APP_VIEW.TRUST)} element={<TeeTrustView t={t} onError={showError} />} />
+        <Route path={appViewPath(APP_VIEW.CLASH_NODES)} element={desktopMihomoAvailable() ? <ClashNodesPage t={t} onSaved={async () => { await refresh(); }} /> : <Navigate replace to={appViewPath(APP_VIEW.PROXIES)} />} />
         <Route
-          path={appViewPath("proxies")}
+          path={appViewPath(APP_VIEW.PROXIES)}
           element={(
             <ProxyManagementView
               proxies={proxies}
@@ -1391,7 +1399,7 @@ export function App() {
               busy={busy}
               t={t}
               onAdd={() => setProxyDialogTarget(null)}
-              onMihomo={() => { if (desktopMihomoAvailable()) navigate(appViewPath("clash-nodes")); }}
+              onMihomo={() => { if (desktopMihomoAvailable()) navigate(appViewPath(APP_VIEW.CLASH_NODES)); }}
               onDataImport={() => setProxyDataImportOpen(true)}
               onDataExport={(items) => void exportProxyData(items)}
               onCopy={(proxy) => void openProxyCopy(proxy)}
@@ -1411,7 +1419,7 @@ export function App() {
         />
         <Route
           path="*"
-          element={<Navigate replace to={appViewPath("accounts")} />}
+          element={<Navigate replace to={appViewPath(APP_VIEW.ACCOUNTS)} />}
         />
       </Routes>
     );
@@ -1601,11 +1609,11 @@ export function App() {
   }
 
   function renderSessionCheckOverlay() {
-    const instanceCheckFailed = sessionCheckState === "instanceError";
+    const instanceCheckFailed = sessionCheckState === SESSION_CHECK_STATE.INSTANCE_ERROR;
     return (
       <SessionCheckOverlay
-        failed={sessionCheckState === "networkError" || sessionCheckState === "versionError" || instanceCheckFailed}
-        checkingVersion={sessionCheckState === "checkingVersion" || sessionCheckState === "versionError"}
+        failed={sessionCheckState === SESSION_CHECK_STATE.NETWORK_ERROR || sessionCheckState === SESSION_CHECK_STATE.VERSION_ERROR || instanceCheckFailed}
+        checkingVersion={sessionCheckState === SESSION_CHECK_STATE.CHECKING_VERSION || sessionCheckState === SESSION_CHECK_STATE.VERSION_ERROR}
         instanceCheckFailed={instanceCheckFailed}
         error={sessionCheckError}
         clientVersion={status?.clientVersion}
@@ -1816,12 +1824,12 @@ export function App() {
         onLocalClientOnlyChange={setLocalClientOnly}
         onProviderFilterChange={(value) => {
           setAccountProviderFilter(value);
-          setAccountChannelFilter("all");
-          setAccountTierFilter("all");
+          setAccountChannelFilter(FILTER_ALL);
+          setAccountTierFilter(FILTER_ALL);
         }}
         onChannelFilterChange={(value) => {
           setAccountChannelFilter(value);
-          setAccountTierFilter("all");
+          setAccountTierFilter(FILTER_ALL);
         }}
         onTierFilterChange={setAccountTierFilter}
         onRoutingFilterChange={setAccountRoutingFilter}
@@ -1832,14 +1840,14 @@ export function App() {
         onClearFilters={() => {
           setAccountSearch("");
           setLocalClientOnly(false);
-          setAccountProviderFilter("all");
-          setAccountChannelFilter("all");
-          setAccountTierFilter("all");
-          setAccountRoutingFilter("all");
-          setAccountScopeFilter("all");
-          setAccountPrivateSpaceFilter("all");
-          setAccountIssueFilter("all");
-          setAccountSort("attention");
+          setAccountProviderFilter(FILTER_ALL);
+          setAccountChannelFilter(FILTER_ALL);
+          setAccountTierFilter(FILTER_ALL);
+          setAccountRoutingFilter(ACCOUNT_ROUTING_FILTER.ALL);
+          setAccountScopeFilter(ACCOUNT_SCOPE_FILTER.ALL);
+          setAccountPrivateSpaceFilter(FILTER_ALL);
+          setAccountIssueFilter(ACCOUNT_ISSUE_FILTER.ALL);
+          setAccountSort(ACCOUNT_SORT.ATTENTION);
         }}
         onBulkUpload={uploadSelectedAccounts}
         onBulkEnableRouting={() => {
@@ -1887,7 +1895,7 @@ export function App() {
   }
 
   if (!status) {
-    if (sessionCheckState === "networkError" || sessionCheckState === "versionError" || sessionCheckState === "instanceError") {
+    if (sessionCheckState === SESSION_CHECK_STATE.NETWORK_ERROR || sessionCheckState === SESSION_CHECK_STATE.VERSION_ERROR || sessionCheckState === SESSION_CHECK_STATE.INSTANCE_ERROR) {
       return renderSessionCheckOverlay();
     }
     return (
@@ -1897,7 +1905,7 @@ export function App() {
     );
   }
 
-  if (!status.authenticated || sessionCheckState === "missing" || sessionCheckState === "invalid") {
+  if (!status.authenticated || sessionCheckState === SESSION_CHECK_STATE.MISSING || sessionCheckState === SESSION_CHECK_STATE.INVALID) {
     return renderApiKeyGate();
   }
 

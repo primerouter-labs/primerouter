@@ -16,6 +16,32 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 pub(super) const PREFIX: &str = "primerouter-mihomo-";
+const MIHOMO_OPERATION: &str = "MIHOMO";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum MihomoOperationPhase {
+    Engine,
+    Scan,
+    Load,
+    Import,
+    Ensure,
+    Reconcile,
+    Persist,
+}
+
+impl MihomoOperationPhase {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Engine => "ENGINE",
+            Self::Scan => "SCAN",
+            Self::Load => "LOAD",
+            Self::Import => "IMPORT",
+            Self::Ensure => "ENSURE",
+            Self::Reconcile => "RECONCILE",
+            Self::Persist => "PERSIST",
+        }
+    }
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct Saved {
@@ -225,7 +251,7 @@ impl Managed {
                 let error_changed = self.error.as_ref().map(|e| e.identity().biz_code())
                     != Some(error.identity().biz_code());
                 if was_running || error_changed {
-                    self.record_outcome("ENGINE", Some(error));
+                    self.record_outcome(MihomoOperationPhase::Engine, Some(error));
                 } else {
                     self.error = Some(error);
                 }
@@ -274,7 +300,7 @@ impl Managed {
                 let persisted_change =
                     source_path_changed || had_failure || persistence_failure.is_some();
                 if self.writable && persisted_change {
-                    self.record_outcome("SCAN", persistence_failure);
+                    self.record_outcome(MihomoOperationPhase::Scan, persistence_failure);
                 } else {
                     self.error = persistence_failure;
                 }
@@ -285,7 +311,7 @@ impl Managed {
                 let error_changed = self.error.as_ref().map(|e| e.identity().biz_code())
                     != Some(error.identity().biz_code());
                 if had_source || error_changed {
-                    self.record_outcome("SCAN", Some(error));
+                    self.record_outcome(MihomoOperationPhase::Scan, Some(error));
                     true
                 } else {
                     self.error = Some(error);
@@ -298,7 +324,7 @@ impl Managed {
     pub async fn load(&mut self, path: Option<String>) -> Result<Snapshot> {
         let result = self.load_impl(path).await;
         self.record_outcome(
-            "LOAD",
+            MihomoOperationPhase::Load,
             result.as_ref().err().cloned().or(self.error.clone()),
         );
         result.map(|mut snapshot| {
@@ -364,7 +390,7 @@ impl Managed {
 
     pub async fn import(&mut self, ids: Vec<String>) -> Result<Vec<Proxy>> {
         let result = self.import_impl(ids).await;
-        self.record_outcome("IMPORT", result.as_ref().err().cloned());
+        self.record_outcome(MihomoOperationPhase::Import, result.as_ref().err().cloned());
         result
     }
 
@@ -420,7 +446,7 @@ impl Managed {
 
     pub async fn ensure(&mut self, proxy: &PartnerProxyConfig) -> Result<()> {
         let result = self.ensure_impl(proxy).await;
-        self.record_outcome("ENSURE", result.as_ref().err().cloned());
+        self.record_outcome(MihomoOperationPhase::Ensure, result.as_ref().err().cloned());
         result
     }
 
@@ -441,7 +467,7 @@ impl Managed {
         if let Err(error) = self.update_engine().await {
             self.warming.remove(&id);
             self.stop();
-            self.record_outcome("ENGINE", Some(error.clone()));
+            self.record_outcome(MihomoOperationPhase::Engine, Some(error.clone()));
             return Err(error);
         }
         Ok(())
@@ -453,7 +479,7 @@ impl Managed {
             Ok(changed) => {
                 let recovered = self.last_reconcile_error.take().is_some();
                 if *changed || recovered {
-                    self.record_outcome("RECONCILE", None);
+                    self.record_outcome(MihomoOperationPhase::Reconcile, None);
                 }
             }
             Err(error) => {
@@ -462,7 +488,7 @@ impl Managed {
                     || self.saved.operation_history.current_failure_attempt_id.is_none();
                 self.last_reconcile_error = Some(code);
                 if error_changed {
-                    self.record_outcome("RECONCILE", Some(error.clone()));
+                    self.record_outcome(MihomoOperationPhase::Reconcile, Some(error.clone()));
                 } else {
                     self.error = Some(error.clone());
                 }
@@ -809,16 +835,18 @@ impl Managed {
         }
         self.loaded_hash.clear();
     }
-    fn record_outcome(&mut self, phase: &str, error: Option<Error>) {
+    fn record_outcome(&mut self, phase: MihomoOperationPhase, error: Option<Error>) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
         let operation_id = uuid::Uuid::now_v7().to_string();
-        let id = self
-            .saved
-            .operation_history
-            .begin(&operation_id, "MIHOMO", phase, now);
+        let id = self.saved.operation_history.begin(
+            &operation_id,
+            MIHOMO_OPERATION,
+            phase.as_str(),
+            now,
+        );
         self.saved.operation_history.finish(
             &id,
             if error.is_some() {
@@ -831,10 +859,12 @@ impl Managed {
         );
         self.error = error;
         if let Err(error) = self.persist() {
-            let id = self
-                .saved
-                .operation_history
-                .begin(&operation_id, "MIHOMO", "PERSIST", now);
+            let id = self.saved.operation_history.begin(
+                &operation_id,
+                MIHOMO_OPERATION,
+                MihomoOperationPhase::Persist.as_str(),
+                now,
+            );
             self.saved.operation_history.finish(
                 &id,
                 Outcome::Failed,

@@ -936,8 +936,9 @@ fn enforce_cpa_route_trust(
     let _route_ver = route_cpa_version
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let is_cpa_provider =
-        selected_provider_code.trim().eq_ignore_ascii_case("kiro") || route_sha.is_some();
+    let is_cpa_provider = primerouter_core::provider::LlmProviderCode::new(selected_provider_code)
+        .is_ok_and(|code| code.is_kiro())
+        || route_sha.is_some();
     let Some(statement) = document.cpa_attestation.as_ref() else {
         if is_cpa_provider {
             return Err(UserClientError::new(

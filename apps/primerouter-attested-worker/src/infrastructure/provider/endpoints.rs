@@ -12,24 +12,23 @@ use primerouter_compat_contract::{
 };
 
 pub(crate) fn provider_id_for_code(provider: &str) -> AttestedWorkerResult<ProviderId> {
+    if let Some(id) = ProviderId::parse(provider) {
+        return Ok(id);
+    }
     match provider.trim().to_ascii_lowercase().as_str() {
-        "openai" | "open_ai" => Ok(ProviderId::OpenAi),
-        "anthropic" | "claude" => Ok(ProviderId::Anthropic),
-        "google" => Ok(ProviderId::Google),
-        "antigravity" => Ok(ProviderId::Antigravity),
-        "compatible" | "custom" => Ok(ProviderId::Compatible),
+        "claude" => Ok(ProviderId::Anthropic),
+        "custom" => Ok(ProviderId::Compatible),
         _ => Err(missing()),
     }
 }
 
 pub(crate) fn channel_kind_for_code(channel: &str) -> AttestedWorkerResult<ChannelKind> {
-    match channel.trim().to_ascii_lowercase().as_str() {
-        "codex" => Ok(ChannelKind::Codex),
-        "claude_oauth" => Ok(ChannelKind::ClaudeOauth),
-        "antigravity_oauth" => Ok(ChannelKind::AntigravityOauth),
-        "api_key" | "openai_api_key" | "claude_api_key" | "protocol_api_key" | "byok_custom" => {
-            Ok(ChannelKind::ApiKey)
-        }
+    let normalized = channel.trim().to_ascii_lowercase();
+    if let Some(kind) = ChannelKind::parse(&normalized) {
+        return Ok(kind);
+    }
+    match normalized.as_str() {
+        "openai_api_key" | "claude_api_key" | "byok_custom" => Ok(ChannelKind::ApiKey),
         _ => Err(missing()),
     }
 }

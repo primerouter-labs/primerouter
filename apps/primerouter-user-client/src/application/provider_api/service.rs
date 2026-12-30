@@ -7,7 +7,7 @@ use crate::ports::response_store::{ResponseHistoryReader, ResponseHistoryStore};
 use primerouter_agent_context::directory::ContextAlgorithms;
 use primerouter_agent_context::directory::codex::CodexThreadAlgorithms;
 use primerouter_core::responses_websocket::{
-    ResponsesItemKind, ResponsesServerEventKind, ResponsesTerminalEvent,
+    ResponsesItemKind, ResponsesMessageRole, ResponsesServerEventKind, ResponsesTerminalEvent,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -605,6 +605,7 @@ fn detect_inline_responses_semantic_error(body: &[u8]) -> Option<UpstreamErrorKi
             }
             Some(
                 ResponsesServerEventKind::OutputTextDelta
+                | ResponsesServerEventKind::ReasoningDelta
                 | ResponsesServerEventKind::OutputDelta
                 | ResponsesServerEventKind::Terminal(_),
             ) => {
@@ -983,15 +984,23 @@ pub(crate) fn conversation_prefix_cache_session_key_from_json(
         if let Some(items) = input.as_array() {
             let mut leading_users = Vec::new();
             for item in items {
-                let item_type = item.get("type").and_then(serde_json::Value::as_str);
-                let role = item.get("role").and_then(serde_json::Value::as_str);
+                let item_kind = item
+                    .get("type")
+                    .and_then(serde_json::Value::as_str)
+                    .map(ResponsesItemKind::parse);
+                let role = item
+                    .get("role")
+                    .and_then(serde_json::Value::as_str)
+                    .map(ResponsesMessageRole::parse);
                 if leading_users.is_empty()
-                    && (matches!(role, Some("system" | "developer"))
-                        || item_type == Some("additional_tools"))
+                    && (matches!(
+                        role,
+                        Some(ResponsesMessageRole::System | ResponsesMessageRole::Developer)
+                    ) || item_kind == Some(ResponsesItemKind::AdditionalTools))
                 {
                     continue;
                 }
-                if role == Some("user") {
+                if role == Some(ResponsesMessageRole::User) {
                     leading_users.push(item.get("content").unwrap_or(item));
                 } else {
                     break;
@@ -1010,8 +1019,11 @@ pub(crate) fn conversation_prefix_cache_session_key_from_json(
     if let Some(contents) = contents {
         let mut leading_users = Vec::new();
         for turn in contents {
-            let role = turn.get("role").and_then(serde_json::Value::as_str);
-            if !matches!(role, None | Some("user")) {
+            let role = turn
+                .get("role")
+                .and_then(serde_json::Value::as_str)
+                .map(ResponsesMessageRole::parse);
+            if !matches!(role, None | Some(ResponsesMessageRole::User)) {
                 break;
             }
             let Some(parts) = turn.get("parts") else {

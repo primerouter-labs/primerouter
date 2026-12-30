@@ -38,6 +38,70 @@ pub const UPDATE_OPERATION_ID_ENV: &str = "PRIMEROUTER_UPDATE_OPERATION_ID";
 pub const UPDATE_READY_FILE_ENV: &str = "PRIMEROUTER_UPDATE_READY_FILE";
 pub const BUILD_DISTRIBUTION: Option<&str> = option_env!("PRIMEROUTER_DISTRIBUTION");
 pub const UPDATE_PUBLIC_KEY_B64: &str = "vU/bAyr429A5O/T1tulf0YrzS0QjC4Yzi6EYd7zoOiY=";
+pub const TARGET_WILDCARD: &str = "any";
+pub const TARGET_ARCH_UNIVERSAL: &str = "universal";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackageFormat {
+    TarGz,
+}
+
+impl PackageFormat {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TarGz => "tar.gz",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "tar.gz" => Some(Self::TarGz),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateOperationKind {
+    Update,
+    UpdateCheck,
+    UpdateInstall,
+}
+
+impl UpdateOperationKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Update => "UPDATE",
+            Self::UpdateCheck => "UPDATE_CHECK",
+            Self::UpdateInstall => "UPDATE_INSTALL",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateOperationPhase {
+    Resolve,
+    Prepare,
+    Download,
+    Verify,
+    Install,
+    Result,
+    Persist,
+}
+
+impl UpdateOperationPhase {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Resolve => "RESOLVE",
+            Self::Prepare => "PREPARE",
+            Self::Download => "DOWNLOAD",
+            Self::Verify => "VERIFY",
+            Self::Install => "INSTALL",
+            Self::Result => "RESULT",
+            Self::Persist => "PERSIST",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -47,6 +111,14 @@ pub enum Product {
 }
 
 impl Product {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "USER_CLIENT" => Some(Self::UserClient),
+            "PARTNER_CLIENT" => Some(Self::PartnerClient),
+            _ => None,
+        }
+    }
+
     pub fn wire_name(self) -> &'static str {
         match self {
             Self::UserClient => "USER_CLIENT",
@@ -72,6 +144,16 @@ pub enum DistributionKind {
 }
 
 impl DistributionKind {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "SOURCE_BUILD" => Some(Self::SourceBuild),
+            "STANDALONE" => Some(Self::Standalone),
+            "DESKTOP" => Some(Self::Desktop),
+            "DOCKER_COMPOSE" => Some(Self::DockerCompose),
+            _ => None,
+        }
+    }
+
     pub fn wire_name(self) -> &'static str {
         match self {
             Self::SourceBuild => "SOURCE_BUILD",
@@ -95,12 +177,9 @@ impl DistributionKind {
     }
 
     pub fn from_build_stamp() -> Self {
-        match BUILD_DISTRIBUTION.unwrap_or("SOURCE_BUILD") {
-            "STANDALONE" => Self::Standalone,
-            "DESKTOP" => Self::Desktop,
-            "DOCKER_COMPOSE" => Self::DockerCompose,
-            _ => Self::SourceBuild,
-        }
+        BUILD_DISTRIBUTION
+            .and_then(Self::parse)
+            .unwrap_or(Self::SourceBuild)
     }
 }
 
@@ -818,7 +897,11 @@ impl UpdateManager {
         }
         self.ensure_install_not_active()?;
         let operation_id = uuid::Uuid::now_v7().to_string();
-        self.start_stage(&operation_id, "UPDATE_CHECK", "RESOLVE")?;
+        self.start_stage(
+            &operation_id,
+            UpdateOperationKind::UpdateCheck,
+            UpdateOperationPhase::Resolve,
+        )?;
         self.mutate_state(|state| {
             state.phase = UpdatePhase::Checking;
         })?;
@@ -889,7 +972,11 @@ impl UpdateManager {
             })));
         }
         let operation_id = uuid::Uuid::now_v7().to_string();
-        self.start_stage(&operation_id, "UPDATE_INSTALL", "RESOLVE")?;
+        self.start_stage(
+            &operation_id,
+            UpdateOperationKind::UpdateInstall,
+            UpdateOperationPhase::Resolve,
+        )?;
         let result = (|| {
             self.mutate_state(|state| {
                 state.phase = UpdatePhase::Checking;
@@ -951,7 +1038,11 @@ impl UpdateManager {
                 self.finish_stage(Outcome::Superseded, None)?;
                 return Ok(self.snapshot());
             }
-            self.start_stage(&operation_id, "UPDATE_INSTALL", "PREPARE")?;
+            self.start_stage(
+                &operation_id,
+                UpdateOperationKind::UpdateInstall,
+                UpdateOperationPhase::Prepare,
+            )?;
             let mut canceled = false;
             self.mutate_state(|state| {
                 if automatic && !state.auto_update_enabled {
@@ -999,7 +1090,7 @@ impl UpdateManager {
             .append_pair(
                 "distributionKind",
                 match self.runtime.config.build.distribution_kind {
-                    DistributionKind::SourceBuild => "STANDALONE",
+                    DistributionKind::SourceBuild => DistributionKind::Standalone.wire_name(),
                     value => value.wire_name(),
                 },
             )
@@ -1068,7 +1159,11 @@ impl UpdateManager {
         validate_artifact_file_name(&artifact.file_name)?;
         let package_path = download_dir.join(&artifact.file_name);
         self.download_with_fallback(version, artifact, &package_path)?;
-        self.start_stage(operation_id, "UPDATE_INSTALL", "INSTALL")?;
+        self.start_stage(
+            operation_id,
+            UpdateOperationKind::UpdateInstall,
+            UpdateOperationPhase::Install,
+        )?;
         self.mutate_state(|state| state.phase = UpdatePhase::ReadyToInstall)?;
         let request = InstallRequest {
             operation_id: operation_id.to_string(),
@@ -1209,13 +1304,21 @@ impl UpdateManager {
                     "download operation identity is missing",
                 ))
             })?;
-            self.start_stage(&operation_id, "UPDATE_INSTALL", "DOWNLOAD")?;
+            self.start_stage(
+                &operation_id,
+                UpdateOperationKind::UpdateInstall,
+                UpdateOperationPhase::Download,
+            )?;
             self.mutate_state(|state| state.active_source = Some(source.name.clone()))?;
             let partial = source_partial_path(destination, &source);
             let attempt = self
                 .download_source(&source, artifact.size_bytes, destination, &partial)
                 .and_then(|()| {
-                    self.start_stage(&operation_id, "UPDATE_INSTALL", "VERIFY")?;
+                    self.start_stage(
+                        &operation_id,
+                        UpdateOperationKind::UpdateInstall,
+                        UpdateOperationPhase::Verify,
+                    )?;
                     self.mutate_state(|state| state.phase = UpdatePhase::Verifying)?;
                     verify_artifact(
                         self.runtime.config.build.product,
@@ -1427,8 +1530,8 @@ impl UpdateManager {
     fn start_stage(
         &self,
         operation_id: &str,
-        operation: &str,
-        phase: &str,
+        operation: UpdateOperationKind,
+        phase: UpdateOperationPhase,
     ) -> Result<(), UpdateError> {
         self.mutate_state(|state| {
             if let Some(id) = state
@@ -1440,9 +1543,12 @@ impl UpdateManager {
                     .operation_history
                     .finish(&id, Outcome::Succeeded, None, unix_millis());
             }
-            state
-                .operation_history
-                .begin(operation_id, operation, phase, unix_millis());
+            state.operation_history.begin(
+                operation_id,
+                operation.as_str(),
+                phase.as_str(),
+                unix_millis(),
+            );
         })
     }
 
@@ -1486,14 +1592,17 @@ impl UpdateManager {
                 Some(attempt) => {
                     let operation_id = attempt.operation_id.clone();
                     let operation = attempt.operation.clone();
-                    state
-                        .operation_history
-                        .begin(&operation_id, &operation, "RESULT", now)
+                    state.operation_history.begin(
+                        &operation_id,
+                        &operation,
+                        UpdateOperationPhase::Result.as_str(),
+                        now,
+                    )
                 }
                 None => state.operation_history.begin(
                     &uuid::Uuid::now_v7().to_string(),
-                    "UPDATE",
-                    "RESULT",
+                    UpdateOperationKind::Update.as_str(),
+                    UpdateOperationPhase::Result.as_str(),
                     now,
                 ),
             };
@@ -1537,9 +1646,12 @@ impl UpdateManager {
                     .caused_by(error.failure_record()),
                 now,
             );
-            let id = state
-                .operation_history
-                .begin(&operation_id, "UPDATE", "PERSIST", now);
+            let id = state.operation_history.begin(
+                &operation_id,
+                UpdateOperationKind::Update.as_str(),
+                UpdateOperationPhase::Persist.as_str(),
+                now,
+            );
             state
                 .operation_history
                 .finish(&id, Outcome::Failed, Some(error.failure_record()), now);
@@ -2001,11 +2113,11 @@ fn validate_artifact_file_name(value: &str) -> Result<(), UpdateError> {
 }
 
 pub fn target_os_compatible(artifact: &str, host: &str) -> bool {
-    artifact == host || artifact == "any"
+    artifact == host || artifact == TARGET_WILDCARD
 }
 
 pub fn target_arch_compatible(artifact: &str, host: &str) -> bool {
-    artifact == host || matches!(artifact, "any" | "universal")
+    artifact == host || matches!(artifact, TARGET_WILDCARD | TARGET_ARCH_UNIVERSAL)
 }
 
 fn default_auto_update_enabled() -> bool {
@@ -2157,8 +2269,8 @@ fn apply_install_result(state: &mut UpdateSnapshot, state_dir: &Path) -> Option<
         .unwrap_or_else(|| {
             state.operation_history.begin(
                 &operation_id,
-                "UPDATE_INSTALL",
-                "INSTALL",
+                UpdateOperationKind::UpdateInstall.as_str(),
+                UpdateOperationPhase::Install.as_str(),
                 result.completed_at,
             )
         });
@@ -2449,7 +2561,7 @@ fn unix_millis() -> u64 {
         .unwrap_or(0)
 }
 
-fn target_os() -> &'static str {
+pub fn target_os() -> &'static str {
     match std::env::consts::OS {
         "macos" => "macos",
         "windows" => "windows",
@@ -2457,7 +2569,7 @@ fn target_os() -> &'static str {
     }
 }
 
-fn target_arch() -> &'static str {
+pub fn target_arch() -> &'static str {
     match std::env::consts::ARCH {
         "x86_64" => "amd64",
         "aarch64" => "arm64",

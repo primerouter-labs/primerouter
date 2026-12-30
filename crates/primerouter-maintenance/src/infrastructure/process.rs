@@ -1,3 +1,4 @@
+use super::LocalResetErrorCode;
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -34,9 +35,10 @@ fn ensure_files_unused(paths: &[std::path::PathBuf]) -> io::Result<()> {
     let roots = match_roots(paths);
     let cwd = std::env::current_dir()?;
     if roots.iter().any(|root| cwd.starts_with(root)) {
-        return Err(io::Error::other(
-            "LOCAL_RESET_WORKING_DIRECTORY: leave the product data directory first",
-        ));
+        return Err(io::Error::other(format!(
+            "{}: leave the product data directory first",
+            LocalResetErrorCode::WorkingDirectory
+        )));
     }
     open_files_unused(paths)
 }
@@ -73,7 +75,8 @@ fn open_files_unused(paths: &[std::path::PathBuf]) -> io::Result<()> {
             };
             if roots.iter().any(|root| path.starts_with(root)) {
                 return Err(io::Error::other(format!(
-                    "LOCAL_RESET_OPEN_DIRECTORY_OR_PROGRAM: PID {pid}; close the process first"
+                    "{}: PID {pid}; close the process first",
+                    LocalResetErrorCode::OpenDirectoryOrProgram
                 )));
             }
         }
@@ -90,7 +93,8 @@ fn open_files_unused(paths: &[std::path::PathBuf]) -> io::Result<()> {
             };
             if roots.iter().any(|root| path.starts_with(root)) {
                 return Err(io::Error::other(format!(
-                    "LOCAL_RESET_OPEN_FILES: PID {pid}; close the process before recovery"
+                    "{}: PID {pid}; close the process before recovery",
+                    LocalResetErrorCode::OpenFiles
                 )));
             }
         }
@@ -113,18 +117,20 @@ fn open_files_unused(paths: &[std::path::PathBuf]) -> io::Result<()> {
         // macOS `lsof` can emit benign stderr warnings for unrelated FUSE or
         // mounted filesystems even when inspecting the target path succeeded.
         if !matches!(output.status.code(), Some(0 | 1)) {
-            return Err(io::Error::other(
-                "LOCAL_RESET_OPEN_FILE_INSPECTION_FAILED; no data deleted",
-            ));
+            return Err(io::Error::other(format!(
+                "{}; no data deleted",
+                LocalResetErrorCode::OpenFileInspectionFailed
+            )));
         }
         if output
             .stdout
             .split(|v| *v == b'\n')
             .any(|line| line.first() == Some(&b'p'))
         {
-            return Err(io::Error::other(
-                "LOCAL_RESET_OPEN_FILES; close programs using the product data first",
-            ));
+            return Err(io::Error::other(format!(
+                "{}; close programs using the product data first",
+                LocalResetErrorCode::OpenFiles
+            )));
         }
     }
     Ok(())
@@ -162,7 +168,9 @@ fn linux_process_alive(pid: u32) -> bool {
 pub(super) fn wait_for_parent(pid: u32) -> io::Result<()> {
     // A child can only wait for the actual launching parent, never an arbitrary user-supplied PID.
     if pid == 0 {
-        return Err(io::Error::other("LOCAL_RESET_PARENT_MISMATCH"));
+        return Err(io::Error::other(
+            LocalResetErrorCode::ParentMismatch.as_str(),
+        ));
     }
     let parent = unsafe { libc::getppid() } as u32;
     let adopted_after_exit = parent == 1 || {
@@ -178,14 +186,19 @@ pub(super) fn wait_for_parent(pid: u32) -> io::Result<()> {
         }
     };
     if parent != pid && !adopted_after_exit {
-        return Err(io::Error::other("LOCAL_RESET_PARENT_MISMATCH"));
+        return Err(io::Error::other(
+            LocalResetErrorCode::ParentMismatch.as_str(),
+        ));
     }
     let until = Instant::now() + Duration::from_secs(45);
     while unsafe { libc::getppid() } as u32 == pid {
         if Instant::now() >= until {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "LOCAL_RESET_PARENT_STILL_RUNNING; nothing deleted",
+                format!(
+                    "{}; nothing deleted",
+                    LocalResetErrorCode::ParentStillRunning
+                ),
             ));
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -229,10 +242,12 @@ pub(super) fn wait_for_parent(pid: u32) -> io::Result<()> {
     let parent = entries()?
         .into_iter()
         .find(|entry| entry.th32ProcessID == std::process::id())
-        .ok_or_else(|| io::Error::other("LOCAL_RESET_PARENT_UNKNOWN"))?
+        .ok_or_else(|| io::Error::other(LocalResetErrorCode::ParentUnknown.as_str()))?
         .th32ParentProcessID;
     if parent != pid {
-        return Err(io::Error::other("LOCAL_RESET_PARENT_MISMATCH"));
+        return Err(io::Error::other(
+            LocalResetErrorCode::ParentMismatch.as_str(),
+        ));
     }
     unsafe {
         // Retain the process handle while waiting; PID reuse cannot make an active parent look closed.
@@ -250,7 +265,10 @@ pub(super) fn wait_for_parent(pid: u32) -> io::Result<()> {
         if status != WAIT_OBJECT_0 {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "LOCAL_RESET_PARENT_STILL_RUNNING; nothing deleted",
+                format!(
+                    "{}; nothing deleted",
+                    LocalResetErrorCode::ParentStillRunning
+                ),
             ));
         }
     }

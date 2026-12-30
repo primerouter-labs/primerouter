@@ -60,6 +60,29 @@ const DESKTOP_BLOCKED_TOKENS: &[&str] = &[
     "dpsk",
 ];
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ClaudeDesktopDeploymentMode {
+    FirstParty,
+    ThirdParty,
+}
+
+impl ClaudeDesktopDeploymentMode {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::FirstParty => "1p",
+            Self::ThirdParty => "3p",
+        }
+    }
+
+    pub(crate) fn from_config(config: &Value) -> Option<Self> {
+        match config["deploymentMode"].as_str()? {
+            "1p" => Some(Self::FirstParty),
+            "3p" => Some(Self::ThirdParty),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Undo {
     pub operation_id: Uuid,

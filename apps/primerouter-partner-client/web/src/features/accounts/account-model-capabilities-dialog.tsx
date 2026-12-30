@@ -29,7 +29,11 @@ import {
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { ModelIdCopy } from "../../components/ui/model-id-copy";
-import { MODEL_CAPABILITY_STATUS } from "../../constants/domain";
+import {
+  CAPABILITY_FILTER,
+  MODEL_CAPABILITY_STATUS,
+  type CapabilityFilter,
+} from "../../constants/domain";
 import { formatIsoTime } from "../../domain/account-lifecycle";
 import type { Translate } from "../../domain/llm-provider";
 import {
@@ -51,8 +55,6 @@ import {
   resolveModelErrorPresentation,
   type ModelErrorPresentation
 } from "./account-error-presentation";
-
-type CapabilityFilter = "all" | "verified" | "restricted" | "discovered";
 
 type VerificationOutcome = {
   successful: boolean;
@@ -81,7 +83,7 @@ export function AccountModelCapabilitiesDialog({
   onClose
 }: AccountModelCapabilitiesDialogProps) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<CapabilityFilter>("all");
+  const [filter, setFilter] = useState<CapabilityFilter>(CAPABILITY_FILTER.ALL);
   const [options, setOptions] = useState<PartnerLlmAccountConnectionTestOptions | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -767,18 +769,18 @@ function capabilityCounts(models: PartnerLlmAccountModelCapabilityView[]) {
 }
 
 function matchesFilter(model: PartnerLlmAccountModelCapabilityView, filter: CapabilityFilter) {
-  if (filter === "verified") return model.status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE;
-  if (filter === "restricted") return isRestrictedModel(model);
-  if (filter === "discovered") return model.status === MODEL_CAPABILITY_STATUS.DISCOVERED;
+  if (filter === CAPABILITY_FILTER.VERIFIED) return model.status === MODEL_CAPABILITY_STATUS.VERIFIED_AVAILABLE;
+  if (filter === CAPABILITY_FILTER.RESTRICTED) return isRestrictedModel(model);
+  if (filter === CAPABILITY_FILTER.DISCOVERED) return model.status === MODEL_CAPABILITY_STATUS.DISCOVERED;
   return true;
 }
 
 function capabilityFilters(t: Translate): Array<{ value: CapabilityFilter; label: string }> {
   return [
-    { value: "all", label: t("accounts:modelCapabilitiesFilterAll") },
-    { value: "verified", label: t("accounts:modelCapabilitiesFilterVerified") },
-    { value: "restricted", label: t("accounts:modelCapabilitiesFilterRestricted") },
-    { value: "discovered", label: t("accounts:modelCapabilitiesFilterDiscovered") }
+    { value: CAPABILITY_FILTER.ALL, label: t("accounts:modelCapabilitiesFilterAll") },
+    { value: CAPABILITY_FILTER.VERIFIED, label: t("accounts:modelCapabilitiesFilterVerified") },
+    { value: CAPABILITY_FILTER.RESTRICTED, label: t("accounts:modelCapabilitiesFilterRestricted") },
+    { value: CAPABILITY_FILTER.DISCOVERED, label: t("accounts:modelCapabilitiesFilterDiscovered") }
   ];
 }
 

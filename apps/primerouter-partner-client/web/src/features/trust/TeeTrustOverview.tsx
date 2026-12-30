@@ -15,11 +15,11 @@ import {
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import type { CpaReleaseHistoryEntry, TeeTrustStatus } from "../../api";
-import { TEE_REGISTRY_ERROR_CODE } from "../../constants/domain";
+import { TEE_REGISTRY_ERROR_CODE, TEE_TRUST_TAB, type TeeTrustTab } from "../../constants/domain";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-export type TeeTrustTab = "runtime" | "history";
+export { TEE_TRUST_TAB, type TeeTrustTab };
 
 export type StalePolicySummary = {
   totalCount: number;
@@ -161,10 +161,10 @@ export function TeeTrustOverview({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "runtime"}
-            onClick={() => onTabChange("runtime")}
+            aria-selected={activeTab === TEE_TRUST_TAB.RUNTIME}
+            onClick={() => onTabChange(TEE_TRUST_TAB.RUNTIME)}
             className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors ${
-              activeTab === "runtime"
+              activeTab === TEE_TRUST_TAB.RUNTIME
                 ? "border-primary text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
@@ -175,10 +175,10 @@ export function TeeTrustOverview({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "history"}
-            onClick={() => onTabChange("history")}
+            aria-selected={activeTab === TEE_TRUST_TAB.HISTORY}
+            onClick={() => onTabChange(TEE_TRUST_TAB.HISTORY)}
             className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors ${
-              activeTab === "history"
+              activeTab === TEE_TRUST_TAB.HISTORY
                 ? "border-primary text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}

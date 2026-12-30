@@ -6,6 +6,8 @@ import {
   LOCAL_LOGIN_PROVIDER,
   LOCAL_LOGIN_RENEWAL_STATUS,
   LOCAL_LOGIN_STATUS,
+  LOCAL_LOGIN_SUPPLY_STATUS,
+  type LocalLoginSupplyStatus,
 } from "../../constants/domain";
 import { AccountEgressFields, needsProxy } from "./account-egress-fields";
 import { OutboundDomainNotice } from "./outbound-domain-notice";
@@ -293,11 +295,11 @@ export function LocalLoginDialog({
                 : null;
               const accountDisplay = localLoginAccountDisplay(row, account);
               const providerNoticeKey = localLoginProviderNoticeKey(row.provider);
-              const supplyStatus = !account?.remote
-                ? "unknown"
+              const supplyStatus: LocalLoginSupplyStatus = !account?.remote
+                ? LOCAL_LOGIN_SUPPLY_STATUS.UNKNOWN
                 : !account.remote.routingPolicyEnabled || (!account.remote.publicRouteEnabled && !account.remote.privateSpaceIds.length)
-                  ? "disabled"
-                  : account.availability.effective ? "ready" : "unavailable";
+                  ? LOCAL_LOGIN_SUPPLY_STATUS.DISABLED
+                  : account.availability.effective ? LOCAL_LOGIN_SUPPLY_STATUS.READY : LOCAL_LOGIN_SUPPLY_STATUS.UNAVAILABLE;
               return <div key={row.provider} className="flex items-start gap-3 py-3">
                 <ClientMark provider={row.provider} />
                 <div className="min-w-0 flex-1 space-y-1">
@@ -325,7 +327,7 @@ export function LocalLoginDialog({
                   {providerNoticeKey && (ready || waiting || row.binding?.enabled) ? <p className="text-xs leading-5 text-muted-foreground">{t(providerNoticeKey)}</p> : null}
                   {row.binding ? <dl className="flex flex-wrap gap-x-2 gap-y-1 text-xs leading-5">
                     <dt className="text-muted-foreground">{t("accounts:localLogin.supplyStatus")}</dt>
-                    <dd className={supplyStatus === "ready" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{t(`accounts:localLogin.supply.${supplyStatus}`)}</dd>
+                    <dd className={supplyStatus === LOCAL_LOGIN_SUPPLY_STATUS.READY ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{t(`accounts:localLogin.supply.${supplyStatus}`)}</dd>
                   </dl> : null}
                   {row.binding && row.binding.pendingStops.length > 0 ? <p className="text-xs leading-5 text-muted-foreground">{t("accounts:localLogin.supplyPausePending")}</p> : null}
                   {row.expiresAt && (ready || waiting) ? <p className="text-xs leading-5 text-muted-foreground">{t("accounts:localLogin.expiry")}: <span className="tabular-nums">{new Date(row.expiresAt * 1000).toLocaleString()}</span></p> : null}

@@ -860,3 +860,173 @@ export const PARTNER_SSE_EVENT = {
   ACCOUNT_SYNC_REQUIRED: "accountSyncRequired",
 } as const;
 export type PartnerSseEvent = (typeof PARTNER_SSE_EVENT)[keyof typeof PARTNER_SSE_EVENT];
+
+export const PROVIDER_CODE_ALIAS = {
+  CLAUDE: "claude",
+  CHATGPT: "chatgpt",
+  GEMINI: "gemini",
+} as const;
+export type ProviderCodeAlias = (typeof PROVIDER_CODE_ALIAS)[keyof typeof PROVIDER_CODE_ALIAS];
+
+export const CREDENTIAL_IMPORT_ACCOUNT_TYPE = {
+  SETUP_TOKEN: "setup-token",
+  APIKEY: "apikey",
+} as const;
+export type CredentialImportAccountType =
+  (typeof CREDENTIAL_IMPORT_ACCOUNT_TYPE)[keyof typeof CREDENTIAL_IMPORT_ACCOUNT_TYPE];
+
+export const CREDENTIAL_AUTH_MODE_ALIAS = {
+  PERSONAL_ACCESS_TOKEN: "personal_access_token",
+} as const;
+export type CredentialAuthModeAlias =
+  (typeof CREDENTIAL_AUTH_MODE_ALIAS)[keyof typeof CREDENTIAL_AUTH_MODE_ALIAS];
+
+export const EGRESS_WARNING_COUNTRY_CODE = {
+  CN: "CN",
+} as const;
+export type EgressWarningCountryCode =
+  (typeof EGRESS_WARNING_COUNTRY_CODE)[keyof typeof EGRESS_WARNING_COUNTRY_CODE];
+
+export const SERVING_REASON_SUFFIX = {
+  ERROR_IDENTITY_MISSING: "_ERROR_IDENTITY_MISSING",
+} as const;
+export type ServingReasonSuffix =
+  (typeof SERVING_REASON_SUFFIX)[keyof typeof SERVING_REASON_SUFFIX];
+
+export const DESKTOP_MIHOMO_PROXY_USERNAME_PREFIX = "primerouter-mihomo-" as const;
+
+export const EFFECTIVE_PROXY_KIND = {
+  PROXY: "proxy",
+  DIRECT: "direct",
+  UNAVAILABLE: "unavailable",
+} as const;
+export type EffectiveProxyKind =
+  (typeof EFFECTIVE_PROXY_KIND)[keyof typeof EFFECTIVE_PROXY_KIND];
+
+export const WORKER_CREDENTIAL_LOAD_STATE = {
+  NOT_DEPLOYED: "notDeployed",
+  LOADED: "loaded",
+  UNCONFIRMED: "unconfirmed",
+  PENDING: "pending",
+  MISSING: "missing",
+  SUPERSEDED: "superseded",
+  DELETING: "deleting",
+  REMOVED: "removed",
+} as const;
+export type WorkerCredentialLoadState =
+  (typeof WORKER_CREDENTIAL_LOAD_STATE)[keyof typeof WORKER_CREDENTIAL_LOAD_STATE];
+
+export const SESSION_CHECK_STATE = {
+  LOADING: "loading",
+  MISSING: "missing",
+  CHECKING: "checking",
+  CHECKING_VERSION: "checkingVersion",
+  VALID: "valid",
+  INVALID: "invalid",
+  NETWORK_ERROR: "networkError",
+  VERSION_ERROR: "versionError",
+  INSTANCE_ERROR: "instanceError",
+} as const;
+export type SessionCheckState = (typeof SESSION_CHECK_STATE)[keyof typeof SESSION_CHECK_STATE];
+
+export const ACCOUNT_CONFIRM_ACTION = {
+  ENABLE_ROUTING: "enableRouting",
+  DELETE: "delete",
+  DELETE_BULK: "deleteBulk",
+} as const;
+export type AccountConfirmAction =
+  (typeof ACCOUNT_CONFIRM_ACTION)[keyof typeof ACCOUNT_CONFIRM_ACTION];
+
+export const FILTER_ALL = "all" as const;
+
+export const ACCOUNT_ROUTING_FILTER = {
+  ALL: FILTER_ALL,
+  ENABLED: "enabled",
+  DISABLED: "disabled",
+} as const;
+export type AccountRoutingFilter =
+  (typeof ACCOUNT_ROUTING_FILTER)[keyof typeof ACCOUNT_ROUTING_FILTER];
+
+export const ACCOUNT_SCOPE_FILTER = {
+  ALL: FILTER_ALL,
+  OFFICIAL: "official",
+  PRIVATE: "private",
+  BOTH: "both",
+  UNASSIGNED: "unassigned",
+} as const;
+export type AccountScopeFilter =
+  (typeof ACCOUNT_SCOPE_FILTER)[keyof typeof ACCOUNT_SCOPE_FILTER];
+
+export const ACCOUNT_ISSUE_FILTER = {
+  ALL: FILTER_ALL,
+  HEALTHY: "healthy",
+  ATTENTION: "attention",
+  AUTH: "auth",
+  QUOTA: "quota",
+  RATE_LIMIT: "rateLimit",
+  CONCURRENCY: "concurrency",
+  PROBE: "probe",
+  HEALTH: "health",
+  LOCAL_ONLY: "localOnly",
+} as const;
+export type AccountIssueFilter =
+  (typeof ACCOUNT_ISSUE_FILTER)[keyof typeof ACCOUNT_ISSUE_FILTER];
+
+export const ACCOUNT_SORT = {
+  ATTENTION: "attention",
+  NAME: "name",
+  QUOTA: "quota",
+  UPDATED: "updated",
+} as const;
+export type AccountSort = (typeof ACCOUNT_SORT)[keyof typeof ACCOUNT_SORT];
+
+export const CAPABILITY_FILTER = {
+  ALL: FILTER_ALL,
+  VERIFIED: "verified",
+  RESTRICTED: "restricted",
+  DISCOVERED: "discovered",
+} as const;
+export type CapabilityFilter = (typeof CAPABILITY_FILTER)[keyof typeof CAPABILITY_FILTER];
+
+export const CLASH_IMPORT_ISSUE = {
+  UNSUPPORTED: "unsupported",
+  INVALID: "invalid",
+  DUPLICATE: "duplicate",
+} as const;
+export type ClashImportIssue = (typeof CLASH_IMPORT_ISSUE)[keyof typeof CLASH_IMPORT_ISSUE];
+
+export const MIHOMO_PROBE_KIND = {
+  TCP: "tcp",
+  DELAY: "delay",
+} as const;
+export type MihomoProbeKind = (typeof MIHOMO_PROBE_KIND)[keyof typeof MIHOMO_PROBE_KIND];
+
+export const TEE_TRUST_TAB = {
+  RUNTIME: "runtime",
+  HISTORY: "history",
+} as const;
+export type TeeTrustTab = (typeof TEE_TRUST_TAB)[keyof typeof TEE_TRUST_TAB];
+
+export const APP_VIEW = {
+  ACCOUNTS: "accounts",
+  ERRORS: "errors",
+  PROXIES: "proxies",
+  CLASH_NODES: "clash-nodes",
+  TRUST: "trust",
+} as const;
+export type AppView = (typeof APP_VIEW)[keyof typeof APP_VIEW];
+
+export const LOCAL_LOGIN_SUPPLY_STATUS = {
+  UNKNOWN: "unknown",
+  DISABLED: "disabled",
+  READY: "ready",
+  UNAVAILABLE: "unavailable",
+} as const;
+export type LocalLoginSupplyStatus =
+  (typeof LOCAL_LOGIN_SUPPLY_STATUS)[keyof typeof LOCAL_LOGIN_SUPPLY_STATUS];
+
+export const CLIENT_CONTENT_LINK_ID = {
+  DOCS: "docs",
+} as const;
+export type ClientContentLinkId =
+  (typeof CLIENT_CONTENT_LINK_ID)[keyof typeof CLIENT_CONTENT_LINK_ID];

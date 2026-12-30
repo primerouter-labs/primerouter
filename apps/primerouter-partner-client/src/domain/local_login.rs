@@ -25,6 +25,39 @@ impl LocalLoginProvider {
     pub fn supports_cli_renewal(self) -> bool {
         matches!(self, Self::Codex | Self::Claude | Self::Antigravity)
     }
+
+    pub const fn auth_mode(self) -> primerouter_trust::PartnerCredentialAuthMode {
+        match self {
+            Self::Codex => primerouter_trust::PartnerCredentialAuthMode::Codex,
+            Self::Claude | Self::ClaudeDesktop => {
+                primerouter_trust::PartnerCredentialAuthMode::ClaudeOAuth
+            }
+            Self::Antigravity => primerouter_trust::PartnerCredentialAuthMode::AntigravityOAuth,
+            Self::Kiro => primerouter_trust::PartnerCredentialAuthMode::KiroCpaOAuth,
+        }
+    }
+
+    pub fn llm_provider_code(self) -> &'static str {
+        use crate::domain::oauth::LlmProviderOAuthFlow;
+        match self {
+            Self::Codex => LlmProviderOAuthFlow::OpenAiCodex.llm_provider_code(),
+            Self::Claude | Self::ClaudeDesktop => {
+                LlmProviderOAuthFlow::ClaudeCode.llm_provider_code()
+            }
+            Self::Antigravity => LlmProviderOAuthFlow::AntigravityNative.llm_provider_code(),
+            Self::Kiro => LlmProviderOAuthFlow::KiroBuilderId.llm_provider_code(),
+        }
+    }
+
+    pub fn channel_code(self) -> &'static str {
+        use crate::domain::oauth::LlmProviderOAuthFlow;
+        match self {
+            Self::Codex => LlmProviderOAuthFlow::OpenAiCodex.channel_code(),
+            Self::Claude | Self::ClaudeDesktop => LlmProviderOAuthFlow::ClaudeCode.channel_code(),
+            Self::Antigravity => LlmProviderOAuthFlow::AntigravityNative.channel_code(),
+            Self::Kiro => LlmProviderOAuthFlow::KiroBuilderId.channel_code(),
+        }
+    }
 }
 
 pub struct LocalLoginSnapshot {

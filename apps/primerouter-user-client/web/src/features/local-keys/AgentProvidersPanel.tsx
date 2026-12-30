@@ -24,6 +24,7 @@ import {
   DESKTOP_TOOL_ENDPOINT_KIND,
   DESKTOP_TOOL_LAUNCH_AGENT,
   DESKTOP_TOOL_LAUNCH_STATUS,
+  DESKTOP_TOOL_SETTING_LABEL,
   PROVIDER_CODE,
 } from "../../shared/constants/domain";
 import { ApiErrorCode } from "../../shared/constants/error-codes";
@@ -501,10 +502,10 @@ function ProviderIcon({ provider }: { provider: NativeProvider }) {
 function CodexSettingsSummary({ settings }: { settings: CodexSettings }) {
   const { t, i18n } = useTranslation("app");
   const fields = [
-    { label: "contextWindow", key: "model_context_window", value: settings.contextWindow, tokens: true },
-    { label: "compactThreshold", key: "model_auto_compact_token_limit", value: settings.compactThreshold, tokens: true },
-    { label: "model", key: "model", value: settings.model, tokens: false },
-    { label: "reasoningEffort", key: "model_reasoning_effort", value: settings.reasoningEffort, tokens: false },
+    { label: DESKTOP_TOOL_SETTING_LABEL.CONTEXT_WINDOW, key: "model_context_window", value: settings.contextWindow, tokens: true },
+    { label: DESKTOP_TOOL_SETTING_LABEL.COMPACT_THRESHOLD, key: "model_auto_compact_token_limit", value: settings.compactThreshold, tokens: true },
+    { label: DESKTOP_TOOL_SETTING_LABEL.MODEL, key: "model", value: settings.model, tokens: false },
+    { label: DESKTOP_TOOL_SETTING_LABEL.REASONING_EFFORT, key: "model_reasoning_effort", value: settings.reasoningEffort, tokens: false },
   ];
   return <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t px-3 py-4 lg:grid-cols-4">
     {fields.map(field => <div key={field.key} className="min-w-0"><dt className="text-xs text-muted-foreground" title={field.key}>{t(`agentProviders.settings.${field.label}`)}</dt><dd className={cn("mt-1.5 break-all", field.value === null ? "text-xs text-muted-foreground" : "font-mono text-sm font-medium")}>
@@ -521,16 +522,20 @@ const PROTOCOL_NAMES: Record<string, string> = {
 
 function ClaudeSettingsSummary({ settings }: { settings: NativeSetting[] }) {
   const { t, i18n } = useTranslation("app");
-  const primary = settings.filter(s => ["contextWindow", "compactThreshold", "model"].includes(s.label));
+  const primary = settings.filter(s => ([
+    DESKTOP_TOOL_SETTING_LABEL.CONTEXT_WINDOW,
+    DESKTOP_TOOL_SETTING_LABEL.COMPACT_THRESHOLD,
+    DESKTOP_TOOL_SETTING_LABEL.MODEL,
+  ] as readonly string[]).includes(s.label));
   const extra = settings.filter(s => !primary.includes(s) && s.value !== null);
   const numbers = new Intl.NumberFormat(i18n.resolvedLanguage);
 
   function display({ label, value }: NativeSetting) {
     if (value === null) return t("agentProviders.settings.claudeDefault");
-    if ((label === "contextWindow" || label === "compactThreshold") && /^\d+$/.test(value)) {
+    if ((label === DESKTOP_TOOL_SETTING_LABEL.CONTEXT_WINDOW || label === DESKTOP_TOOL_SETTING_LABEL.COMPACT_THRESHOLD) && /^\d+$/.test(value)) {
       return <>{numbers.format(BigInt(value))}<span className="ml-1.5 font-sans text-[11px] font-normal text-muted-foreground">tokens</span></>;
     }
-    if (label === "disable1m") {
+    if (label === DESKTOP_TOOL_SETTING_LABEL.DISABLE_1M) {
       if (value === "true" || value === "1") return t("agentProviders.on");
       if (value === "false" || value === "0") return t("agentProviders.off");
     }

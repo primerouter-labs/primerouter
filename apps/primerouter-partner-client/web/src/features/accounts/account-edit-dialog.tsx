@@ -19,6 +19,7 @@ import type { AccountEgressSource } from "../../api";
 import {
   ACCOUNT_EGRESS_SOURCE,
   ACCOUNT_PURPOSE,
+  EFFECTIVE_PROXY_KIND,
   MAINTENANCE_OWNER,
   PARTNER_PROXY_PROBE_STATUS,
   REFRESH_OWNER,
@@ -356,7 +357,7 @@ function AccountEditDialogContent({
                   />
                   <div className="grid gap-2 rounded-md border bg-muted/15 p-3 sm:grid-cols-2">
                     <ProxySummary label={t("accounts:configuredProxy")} value={configuredProxy ? configuredProxy.displayName : t("accounts:noProxy")} detail={configuredProxy ? `${configuredProxy.protocol.toUpperCase()} · ${configuredProxy.host}:${configuredProxy.port}` : t("accounts:directEgress")} />
-                    <ProxySummary label={t("accounts:effectiveProxy")} value={effectiveProxy.kind === "proxy" ? effectiveProxy.proxy.displayName : effectiveProxy.kind === "direct" ? t("accounts:noProxy") : t("accounts:proxyUnavailable")} detail={effectiveProxy.kind === "proxy" ? proxyExitSummary(effectiveProxy.proxy) : effectiveProxy.kind === "direct" ? t("accounts:directEgress") : t("accounts:proxyUnavailableDescription")} tone={effectiveProxy.kind === "unavailable" ? "danger" : configuredProxy && effectiveProxy.kind === "proxy" && configuredProxy.proxyId !== effectiveProxy.proxy.proxyId ? "warning" : "default"} />
+                    <ProxySummary label={t("accounts:effectiveProxy")} value={effectiveProxy.kind === EFFECTIVE_PROXY_KIND.PROXY ? effectiveProxy.proxy.displayName : effectiveProxy.kind === EFFECTIVE_PROXY_KIND.DIRECT ? t("accounts:noProxy") : t("accounts:proxyUnavailable")} detail={effectiveProxy.kind === EFFECTIVE_PROXY_KIND.PROXY ? proxyExitSummary(effectiveProxy.proxy) : effectiveProxy.kind === EFFECTIVE_PROXY_KIND.DIRECT ? t("accounts:directEgress") : t("accounts:proxyUnavailableDescription")} tone={effectiveProxy.kind === EFFECTIVE_PROXY_KIND.UNAVAILABLE ? "danger" : configuredProxy && effectiveProxy.kind === EFFECTIVE_PROXY_KIND.PROXY && configuredProxy.proxyId !== effectiveProxy.proxy.proxyId ? "warning" : "default"} />
                   </div>
                   <p className="text-xs leading-5 text-muted-foreground">{t("accounts:egressProxyDescription")}</p>
                   </> : !canConfigureEgress && remote ? <>

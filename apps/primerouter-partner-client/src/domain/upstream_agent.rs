@@ -48,7 +48,7 @@ impl PartnerInstanceAccess {
 pub(crate) mod remote_error_codes {
     pub(crate) const PARTNER_CLIENT_INSTANCE_DISABLED: &str = "PARTNER_CLIENT_INSTANCE_DISABLED";
     pub(crate) const PARTNER_UPSTREAM_AGENT_DISCONNECTED: &str =
-        "PARTNER_UPSTREAM_AGENT_DISCONNECTED";
+        primerouter_core::relay::PARTNER_UPSTREAM_AGENT_DISCONNECTED;
     pub(crate) const PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED: &str =
         "PARTNER_LLM_CREDENTIAL_INVENTORY_WORKER_GENERATION_CHANGED";
     pub(crate) const TERMINAL_PARTNER_AUTH: &[&str] = &[

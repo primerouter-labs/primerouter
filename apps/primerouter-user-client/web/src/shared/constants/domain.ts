@@ -571,3 +571,142 @@ export const PROVIDER_CODE_ALIAS = {
   KIRO_CPA: "kiro_cpa",
 } as const;
 export type ProviderCodeAlias = (typeof PROVIDER_CODE_ALIAS)[keyof typeof PROVIDER_CODE_ALIAS];
+
+export const FILTER_ALL_VALUE = "all" as const;
+
+export const AGENT_CONFIG_WASM_ACTION = {
+  PROFILES: "profiles",
+  MANAGE: "manage",
+} as const;
+export type AgentConfigWasmAction =
+  (typeof AGENT_CONFIG_WASM_ACTION)[keyof typeof AGENT_CONFIG_WASM_ACTION];
+
+export const AGENT_CONFIG_WASM_COMMAND_KIND = {
+  PLAN: "plan",
+  CATALOG: "catalog",
+  EDITOR: "editor",
+} as const;
+export type AgentConfigWasmCommandKind =
+  (typeof AGENT_CONFIG_WASM_COMMAND_KIND)[keyof typeof AGENT_CONFIG_WASM_COMMAND_KIND];
+
+export const BROWSER_CONFIG_ERROR_CODE = {
+  NO_CODEX_MODELS: "NoCodexModels",
+} as const;
+export type BrowserConfigErrorCode =
+  (typeof BROWSER_CONFIG_ERROR_CODE)[keyof typeof BROWSER_CONFIG_ERROR_CODE];
+
+export const CLIENT_PLATFORM_OS = {
+  WINDOWS: "windows",
+  MAC: "mac",
+  LINUX: "linux",
+  OTHER: "other",
+} as const;
+export type ClientPlatformOs = (typeof CLIENT_PLATFORM_OS)[keyof typeof CLIENT_PLATFORM_OS];
+
+export const BROWSER_DIRECTORY_SUPPORT = {
+  SUPPORTED: "supported",
+  INSECURE: "insecure",
+  UNSUPPORTED: "unsupported",
+} as const;
+export type BrowserDirectorySupport =
+  (typeof BROWSER_DIRECTORY_SUPPORT)[keyof typeof BROWSER_DIRECTORY_SUPPORT];
+
+export const CLAUDE_DESKTOP_FOLDER_NAME = {
+  CONFIG_LIBRARY: "configLibrary",
+  CLAUDE: "Claude",
+  CLAUDE_3P: "Claude-3p",
+} as const;
+export type ClaudeDesktopFolderName =
+  (typeof CLAUDE_DESKTOP_FOLDER_NAME)[keyof typeof CLAUDE_DESKTOP_FOLDER_NAME];
+
+export const CPA_SIDECAR_ENDPOINT_PREFIX = "unix://cpa-sidecar/" as const;
+
+export const DESKTOP_TOOL_SETTING_LABEL = {
+  CONTEXT_WINDOW: "contextWindow",
+  COMPACT_THRESHOLD: "compactThreshold",
+  MODEL: "model",
+  REASONING_EFFORT: "reasoningEffort",
+  DISABLE_1M: "disable1m",
+} as const;
+export type DesktopToolSettingLabel =
+  (typeof DESKTOP_TOOL_SETTING_LABEL)[keyof typeof DESKTOP_TOOL_SETTING_LABEL];
+
+export const CPA_ALIGNMENT_KIND = {
+  BLOCKED: "blocked",
+  CHANGED: "changed",
+  ALIGNED: "aligned",
+  WAITING: "waiting",
+  EMPTY: "empty",
+} as const;
+export type CpaAlignmentKind = (typeof CPA_ALIGNMENT_KIND)[keyof typeof CPA_ALIGNMENT_KIND];
+
+export const TRUST_TAB = {
+  RUNTIME: "runtime",
+  HISTORY: "history",
+} as const;
+export type TrustTab = (typeof TRUST_TAB)[keyof typeof TRUST_TAB];
+
+export const OUTBOUND_ALLOWLIST_FILTER = {
+  ALL: "all",
+  OFFICIAL: "official",
+  CONFIRMED: "confirmed",
+  PENDING: "pending",
+} as const;
+export type OutboundAllowlistFilter =
+  (typeof OUTBOUND_ALLOWLIST_FILTER)[keyof typeof OUTBOUND_ALLOWLIST_FILTER];
+
+export const USAGE_PAGE_TAB = {
+  USAGE: "usage",
+  DIAGNOSTICS: "diagnostics",
+} as const;
+export type UsagePageTab = (typeof USAGE_PAGE_TAB)[keyof typeof USAGE_PAGE_TAB];
+
+export const USAGE_DETAIL_TAB = {
+  OVERVIEW: "overview",
+  TOKENS: "tokens",
+  ROUTES: "routes",
+  MODERATION: "moderation",
+  RECEIPT: "receipt",
+} as const;
+export type UsageDetailTab = (typeof USAGE_DETAIL_TAB)[keyof typeof USAGE_DETAIL_TAB];
+
+export const USAGE_TIME_RANGE = {
+  TODAY: "today",
+  HOURS_24: "24",
+  DAYS_7: "168",
+  DAYS_30: "720",
+  ALL: "all",
+  CUSTOM: "custom",
+} as const;
+export type UsageTimeRange = (typeof USAGE_TIME_RANGE)[keyof typeof USAGE_TIME_RANGE];
+
+export const WORKSPACE_MODEL_KIND_FILTER = {
+  ALL: "all",
+  TEXT: "text",
+  IMAGE: "image",
+  AUDIO: "audio",
+} as const;
+export type WorkspaceModelKindFilter =
+  (typeof WORKSPACE_MODEL_KIND_FILTER)[keyof typeof WORKSPACE_MODEL_KIND_FILTER];
+
+export const CLIENT_SECTION = {
+  PLATFORM_ROUTING: "platformRouting",
+  REQUESTS: "requests",
+  TRUST: "trust",
+  OUTBOUND_ALLOWLIST: "outboundAllowlist",
+  AGENTS: "agents",
+} as const;
+export type ClientSection = (typeof CLIENT_SECTION)[keyof typeof CLIENT_SECTION];
+
+export const FOLDER_ACTION = {
+  CHOOSE: "choose",
+  RENEW: "renew",
+  UNLINK: "unlink",
+} as const;
+export type FolderAction = (typeof FOLDER_ACTION)[keyof typeof FOLDER_ACTION];
+
+export const CLIENT_CONTENT_LINK_ID = {
+  DOCS: "docs",
+} as const;
+export type ClientContentLinkId =
+  (typeof CLIENT_CONTENT_LINK_ID)[keyof typeof CLIENT_CONTENT_LINK_ID];

@@ -1833,20 +1833,39 @@ fn detached_moderation_request_context(completion: &CompletionRequest) -> Modera
     }
 }
 
-fn media_type_for_document(document: &ModerationDocument) -> &'static str {
-    match (document.text.trim().is_empty(), document.images.is_empty()) {
-        (false, false) => "MULTIMODAL",
-        (true, false) => "IMAGE",
-        _ => "TEXT",
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum ModerationMediaType {
+    Text,
+    Image,
+    Multimodal,
+}
+
+impl ModerationMediaType {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "TEXT",
+            Self::Image => "IMAGE",
+            Self::Multimodal => "MULTIMODAL",
+        }
+    }
+
+    const fn classify(has_text: bool, has_images: bool) -> Self {
+        match (has_text, has_images) {
+            (true, true) => Self::Multimodal,
+            (false, true) => Self::Image,
+            _ => Self::Text,
+        }
     }
 }
 
+fn media_type_for_document(document: &ModerationDocument) -> &'static str {
+    ModerationMediaType::classify(!document.text.trim().is_empty(), !document.images.is_empty())
+        .as_str()
+}
+
 fn media_type_for_chunk(chunk: &ModerationChunk) -> &'static str {
-    match (chunk.content.trim().is_empty(), chunk.images.is_empty()) {
-        (false, false) => "MULTIMODAL",
-        (true, false) => "IMAGE",
-        _ => "TEXT",
-    }
+    ModerationMediaType::classify(!chunk.content.trim().is_empty(), !chunk.images.is_empty())
+        .as_str()
 }
 
 fn apply_failure_mode(

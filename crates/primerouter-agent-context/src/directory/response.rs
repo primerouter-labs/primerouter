@@ -1,4 +1,4 @@
-use super::{DirectoryMapping, ProseStreamState};
+use super::{DirectoryMapping, ProseStreamState, event_tags};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -179,7 +179,7 @@ impl DirectoryResponseMapper {
     }
 
     fn map_event_inner(&mut self, mut event: Value) -> Result<(Vec<Value>, bool), &'static str> {
-        if event.get("object").and_then(Value::as_str) == Some("chat.completion.chunk") {
+        if event.get("object").and_then(Value::as_str) == Some(event_tags::CHAT_COMPLETION_CHUNK) {
             return self.map_chat_event(event).map(|events| (events, false));
         }
         if gemini_candidates_pointer(&event).is_some() {
@@ -193,14 +193,14 @@ impl DirectoryResponseMapper {
         if kind.contains("reasoning")
             || matches!(
                 event.pointer("/delta/type").and_then(Value::as_str),
-                Some("thinking_delta" | "signature_delta")
+                Some(event_tags::THINKING_DELTA | event_tags::SIGNATURE_DELTA)
             )
         {
             return Ok((vec![event], false));
         }
         if matches!(
             kind.as_str(),
-            "response.output_item.added" | "response.output_item.done"
+            event_tags::RESPONSE_OUTPUT_ITEM_ADDED | event_tags::RESPONSE_OUTPUT_ITEM_DONE
         ) && let Some(index) = event.get("output_index").and_then(Value::as_u64)
             && let Some(id) = event.pointer("/item/id").and_then(Value::as_str)
         {
@@ -208,10 +208,12 @@ impl DirectoryResponseMapper {
         }
         let group = self.event_group(&event);
         let name = match kind.as_str() {
-            "response.output_item.added" | "response.output_item.done" => {
+            event_tags::RESPONSE_OUTPUT_ITEM_ADDED | event_tags::RESPONSE_OUTPUT_ITEM_DONE => {
                 event.get("item").and_then(qualified_tool_name)
             }
-            "content_block_start" => event.get("content_block").and_then(qualified_tool_name),
+            event_tags::CONTENT_BLOCK_START => {
+                event.get("content_block").and_then(qualified_tool_name)
+            }
             _ => qualified_tool_name(&event),
         };
         if let Some(name) = name {
@@ -219,18 +221,18 @@ impl DirectoryResponseMapper {
         }
         let complete = matches!(
             kind.as_str(),
-            "message_stop"
-                | "response.completed"
-                | "response.failed"
-                | "response.incomplete"
-                | "response.cancelled"
-                | "response.canceled"
-                | "response.done"
-                | "error"
+            event_tags::MESSAGE_STOP
+                | event_tags::RESPONSE_COMPLETED
+                | event_tags::RESPONSE_FAILED
+                | event_tags::RESPONSE_INCOMPLETE
+                | event_tags::RESPONSE_CANCELLED
+                | event_tags::RESPONSE_CANCELED
+                | event_tags::RESPONSE_DONE
+                | event_tags::ERROR
         ) || (kind.is_empty()
             && (event.get("error").is_some_and(|v| !v.is_null())
                 || event.pointer("/response/error").is_some_and(|v| !v.is_null())));
-        let stop = kind == "content_block_stop" || kind.ends_with(".done");
+        let stop = kind == event_tags::CONTENT_BLOCK_STOP || kind.ends_with(".done");
         let mut output = if complete {
             self.flush(None)
         } else if stop {
@@ -238,10 +240,10 @@ impl DirectoryResponseMapper {
         } else {
             Vec::new()
         };
-        let delta = if kind == "content_block_delta" {
+        let delta = if kind == event_tags::CONTENT_BLOCK_DELTA {
             match event.pointer("/delta/type").and_then(Value::as_str) {
-                Some("input_json_delta") => Some(("/delta/partial_json", true, true, false)),
-                Some("text_delta") => Some(("/delta/text", false, false, true)),
+                Some(event_tags::INPUT_JSON_DELTA) => Some(("/delta/partial_json", true, true, false)),
+                Some(event_tags::TEXT_DELTA) => Some(("/delta/text", false, false, true)),
                 _ => None,
             }
         } else if kind.ends_with(".delta") && event.get("delta").is_some_and(Value::is_string) {
@@ -249,9 +251,9 @@ impl DirectoryResponseMapper {
             let encoded_json = kind.contains("arguments");
             let prose_basename = matches!(
                 kind.as_str(),
-                "response.output_text.delta"
-                    | "response.refusal.delta"
-                    | "response.audio_transcript.delta"
+                event_tags::RESPONSE_OUTPUT_TEXT_DELTA
+                    | event_tags::RESPONSE_REFUSAL_DELTA
+                    | event_tags::RESPONSE_AUDIO_TRANSCRIPT_DELTA
             );
             Some(("/delta", whole, encoded_json, prose_basename))
         } else {

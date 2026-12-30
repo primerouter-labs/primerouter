@@ -788,6 +788,7 @@ fn prefetch_event_is_client_visible(event: &[u8], inbound_operation_name: &str) 
                 matches!(
                     kind,
                     ResponsesServerEventKind::OutputTextDelta
+                        | ResponsesServerEventKind::ReasoningDelta
                         | ResponsesServerEventKind::OutputItemAdded
                         | ResponsesServerEventKind::OutputItemDone
                         | ResponsesServerEventKind::OutputDelta
@@ -998,7 +999,7 @@ pub(crate) fn open_relay_completion(
                 client_request_source: request
                     .agent_context
                     .map(|context| context.source.clone())
-                    .unwrap_or_else(|| "UNKNOWN".to_owned()),
+                    .unwrap_or_else(|| primerouter_compat_contract::agent::UNKNOWN_AGENT.to_owned()),
                 client_request_source_version: request
                     .agent_context
                     .and_then(|context| context.source_version.clone())

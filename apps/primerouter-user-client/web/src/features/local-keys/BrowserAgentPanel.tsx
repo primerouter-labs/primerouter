@@ -12,7 +12,13 @@ import {
 } from "../../components/ui/dialog";
 import type { ClientSession } from "../../shared/api/client";
 import type { DesktopTool } from "../../shared/api/desktop-tool-config";
-import { BROWSER_FOLDER_SLOT, DESKTOP_TOOL } from "../../shared/constants/domain";
+import {
+  BROWSER_CONFIG_ERROR_CODE,
+  BROWSER_DIRECTORY_SUPPORT,
+  BROWSER_FOLDER_SLOT,
+  DESKTOP_TOOL,
+  FOLDER_ACTION,
+} from "../../shared/constants/domain";
 import type { CcSwitchApp } from "../../shared/lib/cc-switch";
 import { clientErrorPresentation } from "../../shared/api/errors";
 import { ConfigError, KeyChanged } from "./browser-config";
@@ -35,7 +41,7 @@ export function browserMessage(cause: unknown) {
   if (cause instanceof FileChanged) return "webAgent.changed";
   if (cause instanceof KeyChanged) return "webAgent.keyChanged";
   if (cause instanceof DOMException && cause.name === "NotAllowedError") return "webAgent.denied";
-  if (cause instanceof ConfigError) return cause.message === "NoCodexModels" ? "webAgent.noCodex" : "webAgent.invalid";
+  if (cause instanceof ConfigError) return cause.message === BROWSER_CONFIG_ERROR_CODE.NO_CODEX_MODELS ? "webAgent.noCodex" : "webAgent.invalid";
 }
 
 export function useAgentFolders(session: ClientSession, tool: DesktopTool, desktop: boolean) {
@@ -50,7 +56,7 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const primary = entries[tool];
-  const app = entries.CLAUDE_APP;
+  const app = entries[BROWSER_FOLDER_SLOT.CLAUDE_APP];
   const service = useMemo(
     () =>
       primary?.allowed
@@ -78,7 +84,7 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
   }
   useEffect(() => {
     setError("");
-    if (desktop || directorySupport !== "supported") return;
+    if (desktop || directorySupport !== BROWSER_DIRECTORY_SUPPORT.SUPPORTED) return;
     let alive = true;
     setBusy(true);
     void loadEntries()
@@ -100,8 +106,8 @@ export function useAgentFolders(session: ClientSession, tool: DesktopTool, deskt
     setError("");
     setBusy(true);
     try {
-      if (action === "unlink") await unlink(storageKey(slot));
-      else if (action === "choose") {
+      if (action === FOLDER_ACTION.UNLINK) await unlink(storageKey(slot));
+      else if (action === FOLDER_ACTION.CHOOSE) {
         const other = slot === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP ? app : slot === BROWSER_FOLDER_SLOT.CLAUDE_APP ? primary : undefined;
         await chooseFolder(storageKey(slot), slot, other?.grant.handle);
       } else if ((await renew(entries[slot]!.grant.handle)) !== "granted") setError(t("webAgent.denied"));

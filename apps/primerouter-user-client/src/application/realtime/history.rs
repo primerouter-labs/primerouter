@@ -1071,32 +1071,25 @@ fn remove_encrypted_content_from_value(value: &mut Value) -> bool {
                     ResponsesItemKind::Message
                     | ResponsesItemKind::ToolCall(
                         ToolCallKind::CustomToolCall | ToolCallKind::ToolSearchCall,
-                    ) => {
+                    )
+                    | ResponsesItemKind::WebSearchCall
+                    | ResponsesItemKind::ImageGenerationCall => {
                         if object.remove("encrypted_content").is_some() {
                             changed = true;
                         }
                     }
-                    _ => match item_type {
-                        "compaction" | "context_compaction" => {
-                            let is_capsule = object
-                                .get("encrypted_content")
-                                .and_then(Value::as_str)
-                                .map(str::trim)
-                                .is_some_and(|enc| {
-                                    enc.starts_with("prc_") || enc.starts_with("prc1:")
-                                });
-                            if !is_capsule && object.remove("encrypted_content").is_some() {
-                                object.remove("id");
-                                changed = true;
-                            }
+                    ResponsesItemKind::Compaction | ResponsesItemKind::ContextCompaction => {
+                        let is_capsule = object
+                            .get("encrypted_content")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .is_some_and(|enc| enc.starts_with("prc_") || enc.starts_with("prc1:"));
+                        if !is_capsule && object.remove("encrypted_content").is_some() {
+                            object.remove("id");
+                            changed = true;
                         }
-                        "web_search_call" | "image_generation_call" => {
-                            if object.remove("encrypted_content").is_some() {
-                                changed = true;
-                            }
-                        }
-                        _ => {}
-                    },
+                    }
+                    _ => {}
                 }
             }
             for child in object.values_mut() {

@@ -218,7 +218,7 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
           ? CREDENTIAL_SOURCE_TYPE.ANTIGRAVITY_AUTH
           : authMode.includes(PROVIDER_CODE.KIRO) || provider === PROVIDER_CODE.KIRO
             ? CREDENTIAL_SOURCE_TYPE.KIRO_AUTH
-            : authMode.includes("claude")
+            : authMode === CREDENTIAL_AUTH_MODE.CLAUDE_OAUTH.toLowerCase() || authMode === CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN.toLowerCase()
               ? CREDENTIAL_SOURCE_TYPE.CLAUDE_AUTH
               : authMode === CREDENTIAL_AUTH_MODE.CODEX.toLowerCase() || authMode === CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase()
                 ? CREDENTIAL_SOURCE_TYPE.CODEX_AUTH
@@ -237,11 +237,11 @@ export function useAccountComposer(t: Translate, providerChannels: LlmProviderCh
     setKiroDeviceAuth(null);
     setKiroCredentialMethod(CREDENTIAL_SETUP_METHOD.DEVICE_AUTH);
     setKiroImportContent("");
-    setClaudeCredentialMethod(authMode.includes("setup") ? CREDENTIAL_SETUP_METHOD.SETUP_TOKEN : CREDENTIAL_SETUP_METHOD.OAUTH);
+    setClaudeCredentialMethod(authMode === CREDENTIAL_AUTH_MODE.CLAUDE_SETUP_TOKEN.toLowerCase() ? CREDENTIAL_SETUP_METHOD.SETUP_TOKEN : CREDENTIAL_SETUP_METHOD.OAUTH);
     setClaudeImportContent("");
     setAntigravityCredentialMethod(CREDENTIAL_SETUP_METHOD.OAUTH);
     setAntigravityImportContent("");
-    setCodexCredentialMethod(authMode.includes("pat") ? CREDENTIAL_SETUP_METHOD.TOKEN : CREDENTIAL_SETUP_METHOD.OAUTH);
+    setCodexCredentialMethod(authMode === CREDENTIAL_AUTH_MODE.CODEX_PAT.toLowerCase() ? CREDENTIAL_SETUP_METHOD.TOKEN : CREDENTIAL_SETUP_METHOD.OAUTH);
     setCodexImportContent("");
     setPublicRouteEnabled(Boolean(row.remote?.publicRouteEnabled));
     const purpose = row.local?.accountPurpose === ACCOUNT_PURPOSE.MODERATION || row.remote?.accountPurpose === ACCOUNT_PURPOSE.MODERATION

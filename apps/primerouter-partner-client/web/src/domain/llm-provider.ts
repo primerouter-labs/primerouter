@@ -2,6 +2,7 @@ import { browserError } from "../api";
 import {
   CREDENTIAL_AUTH_MODE,
   CREDENTIAL_SOURCE_TYPE,
+  FILTER_ALL,
   PROVIDER_CODE,
   SUBSCRIPTION_CHANNEL_CODE,
   type CredentialSourceType,
@@ -12,7 +13,7 @@ import type { LlmProviderChannelTreeView, LlmProviderChannelView } from "../api"
 import { ENTERPRISE_CUSTOM_PROVIDER_GROUP } from "./llm-provider-channel-catalog";
 
 export type LlmProviderCode = string;
-export type LlmProviderFilter = "all" | LlmProviderCode;
+export type LlmProviderFilter = typeof FILTER_ALL | LlmProviderCode;
 export type SourceType = CredentialSourceType;
 export type AppLanguage = Locale;
 export type Translate = (key: string, options?: Record<string, unknown>) => string;

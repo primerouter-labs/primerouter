@@ -1531,7 +1531,7 @@ fn execute_command(
                 command_id = %command.command_id,
                 revision_id = %account.runtime_config_revision_id,
                 attempt = command.attempt_count,
-                phase = "DISPATCH",
+                phase = crate::domain::account_command::ProvisioningPhase::Dispatch.as_str(),
                 "partner credential upload"
             );
             match provision_partner_credential(

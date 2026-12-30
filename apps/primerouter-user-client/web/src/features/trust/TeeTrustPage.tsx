@@ -40,14 +40,17 @@ import {
 } from "../../shared/api/client";
 import { ClientEmptyState, ClientSurface } from "../../shared/ui/Workspace";
 import {
+  CPA_ALIGNMENT_KIND,
+  FILTER_ALL_VALUE,
   TEE_TRUST_MODE,
   TEE_TRUST_PROFILE_STATE,
   TRUST_RELEASE_HISTORY_KIND,
   TRUST_RELEASE_STATUS,
+  TRUST_TAB,
+  type CpaAlignmentKind,
+  type TrustTab,
 } from "../../shared/constants/domain";
 import { CpaReleaseInfoDialog, TeeReleaseInfoDialog, TeeTrustOverview } from "./TeeTrustOverview";
-
-type TrustTab = "runtime" | "history";
 
 type CpaBuildDialogTarget = {
   sourceLabel: string;
@@ -84,7 +87,7 @@ export function TeeTrustPage({
     [t]
   );
 
-  const [activeTab, setActiveTab] = useState<TrustTab>("runtime");
+  const [activeTab, setActiveTab] = useState<TrustTab>(TRUST_TAB.RUNTIME);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [cpaReleaseOpen, setCpaReleaseOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
@@ -116,7 +119,7 @@ export function TeeTrustPage({
   }, []);
 
   useEffect(() => {
-    if (activeTab !== "history") return;
+    if (activeTab !== TRUST_TAB.HISTORY) return;
     const seq = ++historyRequestSeq.current;
     setHistoryLoading(true);
     setHistoryError(null);
@@ -178,19 +181,19 @@ export function TeeTrustPage({
     ]).filter(sha => !knownShas.has(sha.toLowerCase()));
   }, [status, activeSha, observedSha, activeCpaReleases]);
 
-  const cpaAlignmentKind = useMemo<"blocked" | "changed" | "aligned" | "waiting" | "empty">(() => {
-    if (!status?.cpaRuntime?.available) return "empty";
+  const cpaAlignmentKind = useMemo<CpaAlignmentKind>(() => {
+    if (!status?.cpaRuntime?.available) return CPA_ALIGNMENT_KIND.EMPTY;
     const observedState = observedSha && status.cpaPolicy
       ? cpaTrustStateForSha(status.cpaPolicy, observedSha)
       : status.cpaRuntime.state ?? TEE_TRUST_PROFILE_STATE.UNTRUSTED;
     const activeState = activeSha && status.cpaPolicy
       ? cpaTrustStateForSha(status.cpaPolicy, activeSha)
       : status.cpaRuntime.state ?? TEE_TRUST_PROFILE_STATE.UNTRUSTED;
-    if (observedState === TEE_TRUST_PROFILE_STATE.BLOCKED || activeState === TEE_TRUST_PROFILE_STATE.BLOCKED) return "blocked";
-    if (hasCpaDiff) return "changed";
-    if (cpaShasMatch) return "aligned";
-    if (activeSha && !observedSha) return "waiting";
-    return "aligned";
+    if (observedState === TEE_TRUST_PROFILE_STATE.BLOCKED || activeState === TEE_TRUST_PROFILE_STATE.BLOCKED) return CPA_ALIGNMENT_KIND.BLOCKED;
+    if (hasCpaDiff) return CPA_ALIGNMENT_KIND.CHANGED;
+    if (cpaShasMatch) return CPA_ALIGNMENT_KIND.ALIGNED;
+    if (activeSha && !observedSha) return CPA_ALIGNMENT_KIND.WAITING;
+    return CPA_ALIGNMENT_KIND.ALIGNED;
   }, [status, activeSha, observedSha, hasCpaDiff, cpaShasMatch]);
 
   const extraActiveCpaReleases = useMemo(() => {
@@ -220,10 +223,10 @@ export function TeeTrustPage({
   }, [activeCpaReleases, activeSha, observedSha]);
 
   const cpaAlignmentLabel = useMemo(() => {
-    if (cpaAlignmentKind === "blocked") return t("trust.cpaAlignment.blocked");
-    if (cpaAlignmentKind === "changed") return t("trust.cpaAlignment.changed");
-    if (cpaAlignmentKind === "aligned") return t("trust.cpaAlignment.aligned");
-    if (cpaAlignmentKind === "waiting") return t("trust.cpaAlignment.waiting");
+    if (cpaAlignmentKind === CPA_ALIGNMENT_KIND.BLOCKED) return t("trust.cpaAlignment.blocked");
+    if (cpaAlignmentKind === CPA_ALIGNMENT_KIND.CHANGED) return t("trust.cpaAlignment.changed");
+    if (cpaAlignmentKind === CPA_ALIGNMENT_KIND.ALIGNED) return t("trust.cpaAlignment.aligned");
+    if (cpaAlignmentKind === CPA_ALIGNMENT_KIND.WAITING) return t("trust.cpaAlignment.waiting");
     return t("trust.cpaNotObservedYet");
   }, [cpaAlignmentKind, t]);
 
@@ -241,7 +244,7 @@ export function TeeTrustPage({
   }
 
   function handleHeaderRefresh() {
-    if (activeTab === "history") {
+    if (activeTab === TRUST_TAB.HISTORY) {
       setHistoryRefreshNonce(n => n + 1);
     } else {
       onRefresh();
@@ -340,11 +343,11 @@ export function TeeTrustPage({
   return (
     <div className="client-page">
       <ClientSurface className="client-scroll-layout bg-card">
-        <div className={activeTab === "history" ? "client-controls" : "client-scroll-body"}>
+        <div className={activeTab === TRUST_TAB.HISTORY ? "client-controls" : "client-scroll-body"}>
           <TeeTrustOverview
             status={status}
             busy={busy}
-            refreshBusy={activeTab === "history" ? historyLoading : busy}
+            refreshBusy={activeTab === TRUST_TAB.HISTORY ? historyLoading : busy}
             t={translateTrust}
             onRefresh={handleHeaderRefresh}
             staleTeeIds={staleTeeIds}
@@ -360,10 +363,10 @@ export function TeeTrustPage({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "runtime"}
-              onClick={() => setActiveTab("runtime")}
+              aria-selected={activeTab === TRUST_TAB.RUNTIME}
+              onClick={() => setActiveTab(TRUST_TAB.RUNTIME)}
               className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors ${
-                activeTab === "runtime"
+                activeTab === TRUST_TAB.RUNTIME
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
@@ -374,10 +377,10 @@ export function TeeTrustPage({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "history"}
-              onClick={() => setActiveTab("history")}
+              aria-selected={activeTab === TRUST_TAB.HISTORY}
+              onClick={() => setActiveTab(TRUST_TAB.HISTORY)}
               className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors ${
-                activeTab === "history"
+                activeTab === TRUST_TAB.HISTORY
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
@@ -387,7 +390,7 @@ export function TeeTrustPage({
             </button>
           </div>
 
-          {activeTab === "runtime" ? (
+          {activeTab === TRUST_TAB.RUNTIME ? (
             !status && busy ? (
               <div className="grid place-items-center py-20">
                 <Loader2 className="size-6 animate-spin text-muted-foreground" />
@@ -965,7 +968,7 @@ export function TeeTrustPage({
             )
           ) : null}
         </div>
-        {activeTab === "history" && (
+        {activeTab === TRUST_TAB.HISTORY && (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="client-controls flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
               <div role="group" aria-label={t("trust.history.component")} className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
@@ -984,16 +987,16 @@ export function TeeTrustPage({
                 ))}
               </div>
               <Select
-                value={historyQuery.status || "all"}
+                value={historyQuery.status || FILTER_ALL_VALUE}
                 onValueChange={value => setHistoryQuery(prev => ({
-                  ...prev, status: value === "all" ? "" : value as TrustReleaseHistoryStatusFilter, pageNo: 1
+                  ...prev, status: value === FILTER_ALL_VALUE ? "" : value as TrustReleaseHistoryStatusFilter, pageNo: 1
                 }))}
               >
                 <SelectTrigger className="h-9 w-auto min-w-32 text-xs shadow-none sm:min-w-32" aria-label={t("trust.history.status")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">{t("trust.history.statusFilter.all")}</SelectItem>
+                  <SelectItem value={FILTER_ALL_VALUE}>{t("trust.history.statusFilter.all")}</SelectItem>
                   <SelectItem value={TRUST_RELEASE_STATUS.ACTIVE}>{t("trust.history.statusFilter.active")}</SelectItem>
                   <SelectItem value={TRUST_RELEASE_STATUS.RETIRED}>{t("trust.history.statusFilter.retired")}</SelectItem>
                 </SelectContent>
@@ -1537,10 +1540,10 @@ function CpaAlignmentBadge({
   kind,
   t
 }: {
-  kind: "blocked" | "changed" | "aligned" | "waiting" | "empty";
+  kind: CpaAlignmentKind;
   t: (key: string) => string;
 }) {
-  if (kind === "blocked") {
+  if (kind === CPA_ALIGNMENT_KIND.BLOCKED) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
         <ShieldOff className="size-3" />
@@ -1548,7 +1551,7 @@ function CpaAlignmentBadge({
       </span>
     );
   }
-  if (kind === "changed") {
+  if (kind === CPA_ALIGNMENT_KIND.CHANGED) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
         <AlertTriangle className="size-3" />
@@ -1556,7 +1559,7 @@ function CpaAlignmentBadge({
       </span>
     );
   }
-  if (kind === "aligned") {
+  if (kind === CPA_ALIGNMENT_KIND.ALIGNED) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="size-3" />
@@ -1564,7 +1567,7 @@ function CpaAlignmentBadge({
       </span>
     );
   }
-  if (kind === "waiting") {
+  if (kind === CPA_ALIGNMENT_KIND.WAITING) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
         <Clock className="size-3" />

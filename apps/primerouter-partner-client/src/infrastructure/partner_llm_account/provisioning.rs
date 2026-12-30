@@ -1,3 +1,4 @@
+use crate::domain::account_command::ProvisioningPhase;
 use crate::domain::credential::ProvisionCredentialRequest;
 use crate::domain::credential_key::{
     credential_display_hint, credential_identity, normalize_request_expiry,
@@ -51,7 +52,7 @@ pub fn provision_partner_credential(
 }
 
 struct CredentialUploadTrace {
-    phase: &'static str,
+    phase: ProvisioningPhase,
     started: std::time::Instant,
     phase_started: std::time::Instant,
     revision_id: String,
@@ -61,18 +62,18 @@ struct CredentialUploadTrace {
 impl CredentialUploadTrace {
     fn new() -> Self {
         Self {
-            phase: "VALIDATE_LOCAL",
+            phase: ProvisioningPhase::ValidateLocal,
             started: std::time::Instant::now(),
             phase_started: std::time::Instant::now(),
             revision_id: String::new(),
             provision_id: String::new(),
         }
     }
-    fn advance(&mut self, phase: &'static str) {
+    fn advance(&mut self, phase: ProvisioningPhase) {
         tracing::info!(
             revision_id = %self.revision_id,
             provision_id = %self.provision_id,
-            phase = self.phase,
+            phase = self.phase.as_str(),
             outcome = "completed",
             duration_ms = self.phase_started.elapsed().as_millis() as u64,
             "partner credential upload"
@@ -82,7 +83,7 @@ impl CredentialUploadTrace {
         tracing::info!(
             revision_id = %self.revision_id,
             provision_id = %self.provision_id,
-            phase = self.phase,
+            phase = self.phase.as_str(),
             outcome = "started",
             "partner credential upload"
         );
@@ -91,7 +92,7 @@ impl CredentialUploadTrace {
         tracing::info!(
             revision_id = %self.revision_id,
             provision_id = %self.provision_id,
-            phase = self.phase,
+            phase = self.phase.as_str(),
             outcome = if error.is_some() { "failed" } else { "accepted" },
             error_code = error.map(PartnerClientError::error_code).unwrap_or("NONE"),
             phase_duration_ms = self.phase_started.elapsed().as_millis() as u64,
@@ -255,7 +256,7 @@ fn provision_partner_credential_inner(
             ),
         )?;
     }
-    trace.advance("PREPARE_REGISTRATION");
+    trace.advance(ProvisioningPhase::PrepareRegistration);
     let preparation_request = PreparePartnerCredentialRegistrationRequest {
         local_installation: upload_credential.local_installation.clone(),
         account_purpose: (request.moderation || purpose_transition).then_some(
@@ -321,7 +322,7 @@ fn provision_partner_credential_inner(
             )
             .map_err(account_store_write_error)?;
     }
-    trace.advance("E2EE_SESSION");
+    trace.advance(ProvisioningPhase::E2eeSession);
     let cpa_channel = is_cpa_credential(Some(channel.channel_code.as_str()), auth_mode);
     let e2ee_session = partner_e2ee_session_for_credential(
         config,
@@ -330,7 +331,7 @@ fn provision_partner_credential_inner(
         Some((&preparation, &worker_name)),
         cpa_channel,
     )?;
-    trace.advance("SEAL_CREDENTIAL");
+    trace.advance(ProvisioningPhase::SealCredential);
     let sync_key = match load_or_create_partner_credential_sync_key(database, config, now) {
         Ok(sync_key) => sync_key,
         Err(error) => {
@@ -411,7 +412,7 @@ fn provision_partner_credential_inner(
             .with_source(error));
         }
     };
-    trace.advance("FORWARD_AND_VERIFY");
+    trace.advance(ProvisioningPhase::ForwardAndVerify);
     // Relay/Worker owns the credential forwarding and upstream probe deadline;
     // a short client-side timeout causes premature retries that supersede an in-flight provision.
     let relay_response = post_json_to_relay_with_timeout(config, &relay_url, &envelope_json, None)
@@ -432,7 +433,7 @@ fn provision_partner_credential_inner(
             "Attested Worker did not return the bootstrapped OAuth credential",
         ));
     }
-    trace.advance("COMMIT_LOCAL_ACCEPTANCE");
+    trace.advance(ProvisioningPhase::CommitLocalAcceptance);
     let uploaded_secret_fingerprint =
         if let Some(bootstrap_refresh) = relay_status.bootstrap_refresh.as_ref() {
             apply_bootstrap_refresh(

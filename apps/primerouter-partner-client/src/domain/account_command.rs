@@ -2,6 +2,61 @@ use primerouter_core::account::AccountPurpose;
 use primerouter_operations::OperationHistory;
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum PartnerOperationKind {
+    AccountCommand,
+    AccountDeletion,
+}
+
+impl PartnerOperationKind {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::AccountCommand => "ACCOUNT_COMMAND",
+            Self::AccountDeletion => "ACCOUNT_DELETION",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum PartnerOperationPhase {
+    Execute,
+    Reject,
+}
+
+impl PartnerOperationPhase {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Execute => "EXECUTE",
+            Self::Reject => "REJECT",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum ProvisioningPhase {
+    Dispatch,
+    ValidateLocal,
+    PrepareRegistration,
+    E2eeSession,
+    SealCredential,
+    ForwardAndVerify,
+    CommitLocalAcceptance,
+}
+
+impl ProvisioningPhase {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Dispatch => "DISPATCH",
+            Self::ValidateLocal => "VALIDATE_LOCAL",
+            Self::PrepareRegistration => "PREPARE_REGISTRATION",
+            Self::E2eeSession => "E2EE_SESSION",
+            Self::SealCredential => "SEAL_CREDENTIAL",
+            Self::ForwardAndVerify => "FORWARD_AND_VERIFY",
+            Self::CommitLocalAcceptance => "COMMIT_LOCAL_ACCEPTANCE",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AccountCommandType {

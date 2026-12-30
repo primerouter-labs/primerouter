@@ -1,9 +1,10 @@
 import { isFailureRecord, type FailureRecord } from "../i18n/generated/resolve-error";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type {
-  MihomoNodeProbeStatus,
-  PARTNER_PROXY_FALLBACK_MODE,
-  PARTNER_PROXY_PROTOCOL,
+import {
+  DESKTOP_MIHOMO_PROXY_USERNAME_PREFIX,
+  type MihomoNodeProbeStatus,
+  type PARTNER_PROXY_FALLBACK_MODE,
+  type PARTNER_PROXY_PROTOCOL,
 } from "../constants/domain";
 
 export type DesktopMihomoConfig = {
@@ -63,7 +64,7 @@ export const importDesktopMihomo = (nodes: string[]) =>
   invoke<DesktopMihomoProxy[]>("desktop_mihomo_import", { request: { nodes } });
 
 export const isManagedMihomoProxy = (proxy: { username: string | null }) =>
-  proxy.username?.startsWith("primerouter-mihomo-") === true;
+  proxy.username?.startsWith(DESKTOP_MIHOMO_PROXY_USERNAME_PREFIX) === true;
 
 export function desktopMihomoFailure(error: unknown): FailureRecord | null {
   return isFailureRecord(error) ? error : null;

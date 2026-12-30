@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+pub(crate) const USAGE_UNKNOWN: &str = "UNKNOWN";
+pub(crate) const USAGE_DEFAULT_REASONING_EFFORT: &str = "DEFAULT";
+pub(crate) const SERVICE_TIER_UNREPORTED: &str = "unreported";
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum UsageSyncPhase {
@@ -316,21 +320,26 @@ pub(crate) fn merge_record(local: Option<&Value>, relay: Option<&Value>) -> Valu
                     }
                     let existing = value.get(key);
                     let existing_missing = existing.is_none_or(|v| {
-                        v.is_null() || v.as_str().is_some_and(|s| s.is_empty() || s == "UNKNOWN")
+                        v.is_null()
+                            || v.as_str()
+                                .is_some_and(|s| s.is_empty() || s == USAGE_UNKNOWN)
                     });
                     if relay_authoritative(key) {
                         if existing_missing {
-                            let own_placeholder =
-                                own.as_str().is_some_and(|s| s.is_empty() || s == "UNKNOWN");
+                            let own_placeholder = own
+                                .as_str()
+                                .is_some_and(|s| s.is_empty() || s == USAGE_UNKNOWN);
                             if !own_placeholder {
                                 value[key] = own.clone();
                             }
                         }
                         continue;
                     }
-                    let own_placeholder = own
-                        .as_str()
-                        .is_some_and(|s| s.is_empty() || s == "UNKNOWN" || s == "DEFAULT");
+                    let own_placeholder = own.as_str().is_some_and(|s| {
+                        s.is_empty()
+                            || s == USAGE_UNKNOWN
+                            || s == USAGE_DEFAULT_REASONING_EFFORT
+                    });
                     if !own_placeholder || existing_missing {
                         value[key] = own.clone();
                     }

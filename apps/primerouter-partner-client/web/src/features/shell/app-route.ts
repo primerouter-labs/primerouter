@@ -1,11 +1,13 @@
-export type AppView = "accounts" | "errors" | "proxies" | "clash-nodes" | "trust";
+import { APP_VIEW, type AppView } from "../../constants/domain";
+
+export { APP_VIEW, type AppView };
 
 const VIEW_PATHS: Record<AppView, string> = {
-  accounts: "/accounts",
-  errors: "/errors",
-  proxies: "/proxies",
-  "clash-nodes": "/clash-nodes",
-  trust: "/tee-trust"
+  [APP_VIEW.ACCOUNTS]: "/accounts",
+  [APP_VIEW.ERRORS]: "/errors",
+  [APP_VIEW.PROXIES]: "/proxies",
+  [APP_VIEW.CLASH_NODES]: "/clash-nodes",
+  [APP_VIEW.TRUST]: "/tee-trust"
 };
 
 const PATH_VIEWS = new Map(

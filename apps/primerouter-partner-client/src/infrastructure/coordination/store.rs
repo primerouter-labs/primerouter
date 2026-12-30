@@ -1402,7 +1402,9 @@ async fn load_history(
             attempt_id: row.try_get("attempt_id").map_err(database_error)?,
             operation_id: command.command_id.clone(),
             operation: command.command_type.as_str().to_string(),
-            phase: "EXECUTE".into(),
+            phase: crate::domain::account_command::PartnerOperationPhase::Execute
+                .as_str()
+                .into(),
             outcome: parsed_outcome
                 .map(
                     crate::domain::account_command::AccountCommandAttemptOutcome::into_operation_outcome,
@@ -1656,7 +1658,9 @@ async fn finish_command(
     let failure_json = failure
         .map(|record| {
             record.context(OperationContext {
-                operation: "ACCOUNT_COMMAND".into(),
+                operation: crate::domain::account_command::PartnerOperationKind::AccountCommand
+                    .as_str()
+                    .into(),
                 phase: Some(phase.database_value().into()),
                 request_id: None,
                 attempt_id: attempt_id.clone(),

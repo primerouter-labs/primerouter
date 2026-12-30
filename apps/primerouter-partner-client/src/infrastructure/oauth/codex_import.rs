@@ -263,8 +263,13 @@ fn import_refresh_token(
     refresh_token: &str,
     request: OpenAiCodexCredentialImportRequest,
 ) -> PartnerClientResult<LlmProviderOAuthCredential> {
-    let tokens =
-        import_oauth_credential_via_worker(database, config, "openai", None, Some(refresh_token))?;
+    let tokens = import_oauth_credential_via_worker(
+        database,
+        config,
+        primerouter_core::protocol::ProviderId::OpenAi.as_str(),
+        None,
+        Some(refresh_token),
+    )?;
     let expires_in = tokens.expires_in.filter(|seconds| *seconds > 0);
     let mut credential = import_session(
         CodexTokenSet {
@@ -329,8 +334,10 @@ fn import_session(
 
     Ok(LlmProviderOAuthCredential {
         moderation: request.moderation,
-        llm_provider_code: "openai".to_string(),
-        channel_code: "codex".to_string(),
+        llm_provider_code: primerouter_core::protocol::ProviderId::OpenAi
+            .as_str()
+            .to_string(),
+        channel_code: primerouter_core::protocol::channel::CODEX.to_string(),
         label,
         email,
         access_token,
@@ -441,8 +448,13 @@ fn refresh_codex_provision_request(
     request: &mut ProvisionCredentialRequest,
     refresh_token: &str,
 ) -> PartnerClientResult<()> {
-    let resolved =
-        import_oauth_credential_via_worker(database, config, "openai", None, Some(refresh_token))?;
+    let resolved = import_oauth_credential_via_worker(
+        database,
+        config,
+        primerouter_core::protocol::ProviderId::OpenAi.as_str(),
+        None,
+        Some(refresh_token),
+    )?;
     let new_at = non_empty(resolved.access_token).ok_or_else(|| {
         PartnerClientError::new(
             PartnerClientApiStatus::OpenAiOAuthExchangeResponseInvalid,
@@ -598,8 +610,10 @@ fn import_pat(
 
     Ok(LlmProviderOAuthCredential {
         moderation: request.moderation,
-        llm_provider_code: "openai".to_string(),
-        channel_code: "codex".to_string(),
+        llm_provider_code: primerouter_core::protocol::ProviderId::OpenAi
+            .as_str()
+            .to_string(),
+        channel_code: primerouter_core::protocol::channel::CODEX.to_string(),
         label,
         email: Some(email),
         access_token: access_token.to_string(),

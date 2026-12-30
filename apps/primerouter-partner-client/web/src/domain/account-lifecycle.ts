@@ -34,10 +34,12 @@ import {
   RATE_LIMIT_STATE,
   REFRESH_OWNER,
   REGISTRATION_STATE,
+  WORKER_CREDENTIAL_LOAD_STATE,
   WORKER_CREDENTIAL_STATUS,
   WORKER_RUNTIME_STATE,
   type AccountRecovery,
   type AccountTier,
+  type WorkerCredentialLoadState,
 } from "../constants/domain";
 import { ApiErrorCode } from "../constants/error-codes";
 import { BizCodes } from "../i18n/generated/biz-codes";
@@ -49,15 +51,7 @@ export type AccountActionRecommendation = {
 };
 
 export type WorkerCredentialLoadStatus = {
-  state:
-    | "notDeployed"
-    | "loaded"
-    | "unconfirmed"
-    | "pending"
-    | "missing"
-    | "superseded"
-    | "deleting"
-    | "removed";
+  state: WorkerCredentialLoadState;
   tone: "neutral" | "success" | "warning" | "danger";
   label: string;
 };
@@ -233,21 +227,21 @@ export function workerCredentialLoadStatus(
   t: Translate
 ): WorkerCredentialLoadStatus {
   // Relay's loading observation and this Client's desired deployment are independent.
-  if (!row.remote) return workerLoadStatus("notDeployed", "neutral", t("accounts:workerLoadNotDeployed"));
+  if (!row.remote) return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.NOT_DEPLOYED, "neutral", t("accounts:workerLoadNotDeployed"));
   const state = row.remote.workerCredentialStatus;
   if (!row.remote.workerDeploymentEnabled) {
     return state === WORKER_CREDENTIAL_STATUS.DELETE_PENDING
-      ? workerLoadStatus("deleting", "warning", t("accounts:workerUnloadPending"))
-      : workerLoadStatus("removed", "neutral", t("accounts:workerManuallyOffline"));
+      ? workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.DELETING, "warning", t("accounts:workerUnloadPending"))
+      : workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.REMOVED, "neutral", t("accounts:workerManuallyOffline"));
   }
   switch (state) {
-    case WORKER_CREDENTIAL_STATUS.LOADED: return workerLoadStatus("loaded", "success", t("accounts:workerLoadLoaded"));
-    case WORKER_CREDENTIAL_STATUS.UNCONFIRMED: return workerLoadStatus("unconfirmed", "neutral", t("accounts:workerLoadUnconfirmed"));
-    case WORKER_CREDENTIAL_STATUS.REMOVED: return workerLoadStatus("removed", "neutral", t("accounts:workerLoadRemoved"));
-    case WORKER_CREDENTIAL_STATUS.DELETE_PENDING: return workerLoadStatus("deleting", "warning", t("accounts:workerLoadDeleting"));
-    case WORKER_CREDENTIAL_STATUS.SUPERSEDED: return workerLoadStatus("superseded", "warning", t("accounts:workerLoadSuperseded"));
-    case WORKER_CREDENTIAL_STATUS.PENDING: return workerLoadStatus("pending", "warning", t("accounts:workerLoadPending"));
-    case WORKER_CREDENTIAL_STATUS.MISSING: return workerLoadStatus("missing", "neutral", t("accounts:workerLoadMissing"));
+    case WORKER_CREDENTIAL_STATUS.LOADED: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.LOADED, "success", t("accounts:workerLoadLoaded"));
+    case WORKER_CREDENTIAL_STATUS.UNCONFIRMED: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.UNCONFIRMED, "neutral", t("accounts:workerLoadUnconfirmed"));
+    case WORKER_CREDENTIAL_STATUS.REMOVED: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.REMOVED, "neutral", t("accounts:workerLoadRemoved"));
+    case WORKER_CREDENTIAL_STATUS.DELETE_PENDING: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.DELETING, "warning", t("accounts:workerLoadDeleting"));
+    case WORKER_CREDENTIAL_STATUS.SUPERSEDED: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.SUPERSEDED, "warning", t("accounts:workerLoadSuperseded"));
+    case WORKER_CREDENTIAL_STATUS.PENDING: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.PENDING, "warning", t("accounts:workerLoadPending"));
+    case WORKER_CREDENTIAL_STATUS.MISSING: return workerLoadStatus(WORKER_CREDENTIAL_LOAD_STATE.MISSING, "neutral", t("accounts:workerLoadMissing"));
   }
 }
 

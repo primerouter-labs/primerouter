@@ -3,6 +3,50 @@ use primerouter_trust::{Usage, UsageReceiptOutcome, UsageReceiptOutcomeStatus};
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum ReceiptTerminalEvent {
+    OutcomeMissing,
+    HttpError,
+    HttpBody,
+    FinishReason,
+    StreamEof,
+    UnexpectedEof,
+    Error,
+    ClientCancelled,
+    TransportError,
+}
+
+impl ReceiptTerminalEvent {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::OutcomeMissing => "outcome_missing",
+            Self::HttpError => "http_error",
+            Self::HttpBody => "http_body",
+            Self::FinishReason => "finish_reason",
+            Self::StreamEof => "stream_eof",
+            Self::UnexpectedEof => "unexpected_eof",
+            Self::Error => "error",
+            Self::ClientCancelled => "client_cancelled",
+            Self::TransportError => "transport_error",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "outcome_missing" => Some(Self::OutcomeMissing),
+            "http_error" => Some(Self::HttpError),
+            "http_body" => Some(Self::HttpBody),
+            "finish_reason" => Some(Self::FinishReason),
+            "stream_eof" => Some(Self::StreamEof),
+            "unexpected_eof" => Some(Self::UnexpectedEof),
+            "error" => Some(Self::Error),
+            "client_cancelled" => Some(Self::ClientCancelled),
+            "transport_error" => Some(Self::TransportError),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub(crate) enum UsageFormat {
     AnthropicMessages,
     OpenAiResponses,
@@ -115,7 +159,7 @@ pub(crate) fn outcome_from_attested_worker_error(
         upstream_error_code: error.upstream_code().map(sanitize_error_code),
         upstream_status_code: error.upstream_status_code(),
         error_event_emitted,
-        terminal_event: Some("transport_error".to_string()),
+        terminal_event: Some(ReceiptTerminalEvent::TransportError.as_str().to_string()),
     }
 }
 

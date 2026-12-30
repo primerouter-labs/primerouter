@@ -1262,6 +1262,14 @@ impl PartnerProxyFallbackMode {
         }
     }
 
+    pub const fn as_upper_wire_name(self) -> &'static str {
+        match self {
+            Self::None => "NONE",
+            Self::Direct => "DIRECT",
+            Self::Proxy => "PROXY",
+        }
+    }
+
     pub fn from_wire_name(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "none" => Some(Self::None),
@@ -1312,6 +1320,15 @@ impl PartnerProxyProtocol {
             Self::Https => "https",
             Self::Socks5 => "socks5",
             Self::Socks5h => "socks5h",
+        }
+    }
+
+    pub const fn as_upper_wire_name(self) -> &'static str {
+        match self {
+            Self::Http => "HTTP",
+            Self::Https => "HTTPS",
+            Self::Socks5 => "SOCKS5",
+            Self::Socks5h => "SOCKS5H",
         }
     }
 

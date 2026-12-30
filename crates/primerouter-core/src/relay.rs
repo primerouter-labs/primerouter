@@ -9,6 +9,9 @@ mod request_json;
 /// Complete current reasoning-selector projection for the owned v1 baseline.
 pub const REQUEST_REASONING_INTENT_SCHEMA_VERSION: u32 = 1;
 
+/// Canonical Relay remote error code when a Partner Upstream Agent stream disconnects.
+pub const PARTNER_UPSTREAM_AGENT_DISCONNECTED: &str = "PARTNER_UPSTREAM_AGENT_DISCONNECTED";
+
 /// The caller's reasoning selectors, before any protocol mapping. Missing paths
 /// stay missing; explicit nulls, effort strings and thinking budgets stay distinct.
 /// A manual thinking budget can also bind the caller's total output limit.

@@ -21,8 +21,10 @@ pub mod operation {
 }
 
 pub mod channel {
-    pub const CODEX: &str = "codex";
-    pub const CLAUDE_OAUTH: &str = "claude_oauth";
-    pub const ANTIGRAVITY_OAUTH: &str = "antigravity_oauth";
-    pub const PROTOCOL_API_KEY: &str = "protocol_api_key";
+    use super::ChannelKind;
+
+    pub const CODEX: &str = ChannelKind::Codex.as_str();
+    pub const CLAUDE_OAUTH: &str = ChannelKind::ClaudeOauth.as_str();
+    pub const ANTIGRAVITY_OAUTH: &str = ChannelKind::AntigravityOauth.as_str();
+    pub const PROTOCOL_API_KEY: &str = ChannelKind::ApiKey.as_str();
 }

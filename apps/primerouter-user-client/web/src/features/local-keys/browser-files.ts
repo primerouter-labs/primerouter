@@ -1,4 +1,10 @@
-import { BROWSER_FOLDER_SLOT, type BrowserFolderSlot } from "../../shared/constants/domain";
+import {
+  BROWSER_DIRECTORY_SUPPORT,
+  BROWSER_FOLDER_SLOT,
+  CLAUDE_DESKTOP_FOLDER_NAME,
+  type BrowserDirectorySupport,
+  type BrowserFolderSlot,
+} from "../../shared/constants/domain";
 
 export type Directory = FileSystemDirectoryHandle & {
   queryPermission(options: { mode: "readwrite" }): Promise<PermissionState>;
@@ -6,11 +12,11 @@ export type Directory = FileSystemDirectoryHandle & {
 };
 type Picker = (options: { mode: "readwrite"; id: string }) => Promise<Directory>;
 const picker = (window as Window & { showDirectoryPicker?: Picker }).showDirectoryPicker;
-export const directorySupport = !window.isSecureContext
-  ? "insecure"
+export const directorySupport: BrowserDirectorySupport = !window.isSecureContext
+  ? BROWSER_DIRECTORY_SUPPORT.INSECURE
   : typeof picker === "function"
-    ? "supported"
-    : "unsupported";
+    ? BROWSER_DIRECTORY_SUPPORT.SUPPORTED
+    : BROWSER_DIRECTORY_SUPPORT.UNSUPPORTED;
 type Revision = { name: string | null; digest: string; applied: string };
 type Backup = Revision & { companion?: Revision & { filename: string } };
 export type FileChange = { filename: string; before: string | null; after: string | null };
@@ -69,8 +75,8 @@ export class WrongDesktopFolder extends Error {}
 export async function chooseFolder(key: string, tool: BrowserFolderSlot, other?: Directory) {
   const handle = await picker!.call(window, { id: tool, ...access });
   if (other && await handle.isSameEntry(other)) throw new WrongDesktopFolder();
-  if (tool === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP && (handle.name === "configLibrary" || handle.name === "Claude")) throw new WrongDesktopFolder();
-  if (tool === BROWSER_FOLDER_SLOT.CLAUDE_APP && (handle.name === "configLibrary" || handle.name === "Claude-3p")) throw new WrongDesktopFolder();
+  if (tool === BROWSER_FOLDER_SLOT.CLAUDE_DESKTOP && (handle.name === CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY || handle.name === CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE)) throw new WrongDesktopFolder();
+  if (tool === BROWSER_FOLDER_SLOT.CLAUDE_APP && (handle.name === CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY || handle.name === CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE_3P)) throw new WrongDesktopFolder();
   const previous = await grants(key);
   const grant = previous && (await handle.isSameEntry(previous.handle)) ? previous : { handle, backups: {} };
   await grants(key, grant);
@@ -103,11 +109,14 @@ export async function digest(text: string | null) {
 export class FileChanged extends Error {}
 export type Locations = { grant: Grant; app?: Directory };
 
+const CLAUDE_PREFIX = `${CLAUDE_DESKTOP_FOLDER_NAME.CLAUDE}/`;
+const CONFIG_LIBRARY_PREFIX = `${CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY}/`;
+
 async function location(roots: Locations, filename: string, create = false) {
-  if (filename.startsWith("Claude/")) return { handle: roots.app!, name: filename.slice(7) };
-  if (filename.startsWith("configLibrary/")) {
-    const sub = await roots.grant.handle.getDirectoryHandle("configLibrary", { create });
-    return { handle: sub as Directory, name: filename.slice(14) };
+  if (filename.startsWith(CLAUDE_PREFIX)) return { handle: roots.app!, name: filename.slice(CLAUDE_PREFIX.length) };
+  if (filename.startsWith(CONFIG_LIBRARY_PREFIX)) {
+    const sub = await roots.grant.handle.getDirectoryHandle(CLAUDE_DESKTOP_FOLDER_NAME.CONFIG_LIBRARY, { create });
+    return { handle: sub as Directory, name: filename.slice(CONFIG_LIBRARY_PREFIX.length) };
   }
   return { handle: roots.grant.handle, name: filename };
 }

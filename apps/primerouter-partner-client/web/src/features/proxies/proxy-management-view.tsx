@@ -3,6 +3,7 @@ import { Activity, ArrowDownUp, Ban, CheckCircle2, ChevronLeft, ChevronRight, Cl
 import { partnerProxyPage, type PartnerLlmAccountLifecycleView, type PartnerProxyListQuery, type PartnerProxyView } from "../../api";
 import {
   ACCOUNT_EGRESS_SOURCE,
+  EFFECTIVE_PROXY_KIND,
   PARTNER_PROXY_FALLBACK_MODE,
   PARTNER_PROXY_PROBE_STATUS,
   PARTNER_PROXY_PROTOCOL,
@@ -124,7 +125,7 @@ function EntryConnectCell({ proxy, proxies, accounts, t }: { proxy: PartnerProxy
     if ((row.local?.egressSource ?? row.remote?.configuredEgressSource) !== ACCOUNT_EGRESS_SOURCE.PARTNER_PROXY) return false;
     const effective = resolveEffectiveProxy(row.local?.proxy?.proxyId, proxies);
     return row.local?.proxy?.proxyId === proxy.proxyId
-      || (effective.kind === "proxy" && effective.proxy.proxyId === proxy.proxyId)
+      || (effective.kind === EFFECTIVE_PROXY_KIND.PROXY && effective.proxy.proxyId === proxy.proxyId)
       || (!row.local && currentConnectionMetrics(row)?.proxyId === proxy.proxyId);
   });
   const native = managed ? proxy.nodeConnectSample : null;

@@ -12,12 +12,14 @@ use snow::params::NoiseParams;
 use snow::{Builder, TransportState};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::protocol::{SealedAttestedWorkerPayload, SealedPartnerClientPayload, WireNoisePayload};
+use crate::protocol::{
+    PARTNER_E2EE_NOISE_PATTERN, SealedAttestedWorkerPayload, SealedPartnerClientPayload,
+    WireNoisePayload,
+};
 
 mod noise_frame;
 mod noise_large;
 
-const NOISE_PATTERN: &str = "Noise_NK_25519_ChaChaPoly_SHA256";
 const PROLOGUE_PREFIX: &[u8] = b"primerouter/noise-nk-framed/v1/";
 const NOISE_MESSAGE_OVERHEAD: usize = 1024;
 const SEALED_ATTESTED_WORKER_PAYLOAD_VERSION: u32 = 1;
@@ -411,10 +413,10 @@ fn partner_client_sync_context(operation_id: &str) -> String {
 }
 
 fn noise_params() -> TrustResult<NoiseParams> {
-    NOISE_PATTERN.parse().map_err(|error| {
+    PARTNER_E2EE_NOISE_PATTERN.parse().map_err(|error| {
         TrustError::new(
             TrustErrorCode::NoisePatternInvalid,
-            format!("parse Noise pattern {NOISE_PATTERN}: {error}"),
+            format!("parse Noise pattern {PARTNER_E2EE_NOISE_PATTERN}: {error}"),
         )
         .with_source(error)
     })

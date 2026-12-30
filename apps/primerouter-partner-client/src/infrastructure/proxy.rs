@@ -436,12 +436,14 @@ impl PartnerDatabase {
         let user_id = user_id.to_string();
         let query = query.normalize();
         self.execute_blocking(async move {
-            let protocol = query.protocol.map(protocol_name).map(str::to_string);
-            let status = query.status.map(|value| match value {
-                PartnerProxyListStatus::Active => "ACTIVE",
-                PartnerProxyListStatus::Inactive => "INACTIVE",
-                PartnerProxyListStatus::Expired => "EXPIRED",
-            }).map(str::to_string);
+            let protocol = query
+                .protocol
+                .map(PartnerProxyProtocol::as_upper_wire_name)
+                .map(str::to_string);
+            let status = query
+                .status
+                .map(PartnerProxyListStatus::as_sql_str)
+                .map(str::to_string);
             let search = query.search.as_ref().map(|value| format!("%{}%", value.to_lowercase()));
             let where_sql = "p.user_id = ?
                 AND (? IS NULL OR p.protocol = ?)
@@ -569,7 +571,7 @@ impl PartnerDatabase {
                 PartnerStorageDriver::Sqlite => "INSERT INTO partner_proxy(user_id, proxy_id, display_name, protocol, host, port, username, password, expires_at, expiry_warn_days, fallback_mode, fallback_proxy_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, proxy_id) DO UPDATE SET display_name=excluded.display_name, protocol=excluded.protocol, host=excluded.host, port=excluded.port, username=excluded.username, password=excluded.password, expires_at=excluded.expires_at, expiry_warn_days=excluded.expiry_warn_days, fallback_mode=excluded.fallback_mode, fallback_proxy_id=excluded.fallback_proxy_id, updated_at=excluded.updated_at",
                 PartnerStorageDriver::Mysql => "INSERT INTO partner_proxy(user_id, proxy_id, display_name, protocol, host, port, username, password, expires_at, expiry_warn_days, fallback_mode, fallback_proxy_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE display_name=VALUES(display_name), protocol=VALUES(protocol), host=VALUES(host), port=VALUES(port), username=VALUES(username), password=VALUES(password), expires_at=VALUES(expires_at), expiry_warn_days=VALUES(expiry_warn_days), fallback_mode=VALUES(fallback_mode), fallback_proxy_id=VALUES(fallback_proxy_id), updated_at=VALUES(updated_at)",
             };
-            sqlx::query(query).bind(&query_user_id).bind(&proxy.proxy_id).bind(&proxy.display_name).bind(protocol_name(proxy.protocol)).bind(&proxy.host).bind(i64::from(proxy.port)).bind(&proxy.username).bind(password).bind(proxy.expires_at_unix.map(|value| value as i64)).bind(i64::from(expiry_warn_days)).bind(fallback_mode_name(proxy.fallback_mode)).bind(fallback_proxy_id).bind(now as i64).bind(now as i64).execute(&mut *tx).await.map_err(db_error)?;
+            sqlx::query(query).bind(&query_user_id).bind(&proxy.proxy_id).bind(&proxy.display_name).bind(proxy.protocol.as_upper_wire_name()).bind(&proxy.host).bind(i64::from(proxy.port)).bind(&proxy.username).bind(password).bind(proxy.expires_at_unix.map(|value| value as i64)).bind(i64::from(expiry_warn_days)).bind(proxy.fallback_mode.as_upper_wire_name()).bind(fallback_proxy_id).bind(now as i64).bind(now as i64).execute(&mut *tx).await.map_err(db_error)?;
             let runtime_query = match database.driver() {
                 PartnerStorageDriver::Sqlite => "INSERT INTO partner_proxy_runtime(user_id, proxy_id, enabled, probe_status, updated_at) VALUES (?, ?, 1, 'UNTESTED', ?) ON CONFLICT(user_id, proxy_id) DO UPDATE SET probe_status='UNTESTED', observed_exit_ip=NULL, country=NULL, country_code=NULL, region=NULL, city=NULL, latency_ms=NULL, last_probe_message=NULL, last_probed_at=NULL, updated_at=excluded.updated_at",
                 PartnerStorageDriver::Mysql => "INSERT INTO partner_proxy_runtime(user_id, proxy_id, enabled, probe_status, updated_at) VALUES (?, ?, 1, 'UNTESTED', ?) ON DUPLICATE KEY UPDATE probe_status='UNTESTED', observed_exit_ip=NULL, country=NULL, country_code=NULL, region=NULL, city=NULL, latency_ms=NULL, last_probe_message=NULL, last_probed_at=NULL, updated_at=VALUES(updated_at)",
@@ -1037,21 +1039,6 @@ async fn validate_fallback_chain(
     Ok(())
 }
 
-fn protocol_name(value: PartnerProxyProtocol) -> &'static str {
-    match value {
-        PartnerProxyProtocol::Http => "HTTP",
-        PartnerProxyProtocol::Https => "HTTPS",
-        PartnerProxyProtocol::Socks5 => "SOCKS5",
-        PartnerProxyProtocol::Socks5h => "SOCKS5H",
-    }
-}
-fn fallback_mode_name(value: PartnerProxyFallbackMode) -> &'static str {
-    match value {
-        PartnerProxyFallbackMode::None => "NONE",
-        PartnerProxyFallbackMode::Direct => "DIRECT",
-        PartnerProxyFallbackMode::Proxy => "PROXY",
-    }
-}
 fn parse_fallback_mode(value: &str) -> io::Result<PartnerProxyFallbackMode> {
     PartnerProxyFallbackMode::parse(value).ok_or_else(|| {
         io::Error::new(

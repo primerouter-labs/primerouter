@@ -13,6 +13,7 @@ import {
   CONCURRENCY_STATE,
   CREDENTIAL_AUTH_MODE,
   CREDENTIAL_STATE,
+  EFFECTIVE_PROXY_KIND,
   LOCAL_LOGIN_BINDING_STATUS,
   LOCAL_LOGIN_PROVIDER,
   MAINTENANCE_OWNER,
@@ -28,6 +29,7 @@ import {
   SERVING_REASON_DIMENSION,
   SERVING_REASON_EFFECT,
   SERVING_STATE,
+  WORKER_CREDENTIAL_LOAD_STATE,
   WORKER_RUNTIME_STATE,
 } from "../../constants/domain";
 import { type FailureRecord, failureMessage } from "../../i18n/generated/resolve-error";
@@ -671,7 +673,7 @@ function AccountLifecycleTableRow({
   );
   const usingFallbackProxy = Boolean(
     configuredProxyExpired
-    && effectiveProxy.kind === "proxy"
+    && effectiveProxy.kind === EFFECTIVE_PROXY_KIND.PROXY
     && effectiveProxy.proxy.proxyId !== row.local?.proxy?.proxyId
   );
   const displayedEgressSource = row.local?.egressSource ?? row.remote?.configuredEgressSource;
@@ -972,7 +974,7 @@ function AccountLifecycleTableRow({
             </div>
             <div className="min-w-0 border-t border-border/60 pt-1.5">
               <div className="text-[11px] text-muted-foreground">{t("accounts:effectiveProxy")}</div>
-              {effectiveProxy.kind === "proxy" ? (
+              {effectiveProxy.kind === EFFECTIVE_PROXY_KIND.PROXY ? (
                 <>
                   <OverflowTooltip
                     value={effectiveProxy.proxy.displayName}
@@ -988,7 +990,7 @@ function AccountLifecycleTableRow({
                     </div>
                   ) : null}
                 </>
-              ) : effectiveProxy.kind === "direct" ? (
+              ) : effectiveProxy.kind === EFFECTIVE_PROXY_KIND.DIRECT ? (
                 <span className="text-sm font-medium text-amber-700 dark:text-amber-400">
                   {t("accounts:directEgress")}
                 </span>
@@ -1022,7 +1024,7 @@ function AccountLifecycleTableRow({
         )}
       </TableCell>
       <TableCell className="account-proxy-exit-column">
-        {effectiveProxy.kind === "proxy" ? (
+        {effectiveProxy.kind === EFFECTIVE_PROXY_KIND.PROXY ? (
           <div className="min-w-0 whitespace-nowrap">
             <div className="font-mono text-xs text-foreground">
               {effectiveProxy.proxy.observedExitIp ?? `${effectiveProxy.proxy.host}:${effectiveProxy.proxy.port}`}
@@ -2695,17 +2697,17 @@ function WorkerCredentialState({
           ? "text-destructive"
           : "text-muted-foreground"
   );
-  const icon = status.state === "loaded"
+  const icon = status.state === WORKER_CREDENTIAL_LOAD_STATE.LOADED
     ? <CheckCircle2 className={iconClassName} />
-    : status.state === "unconfirmed"
+    : status.state === WORKER_CREDENTIAL_LOAD_STATE.UNCONFIRMED
       ? <CircleHelp className={iconClassName} />
-      : status.state === "deleting"
+      : status.state === WORKER_CREDENTIAL_LOAD_STATE.DELETING
         ? <RotateCw className={cn(iconClassName, "animate-spin")} />
-        : status.state === "removed"
+        : status.state === WORKER_CREDENTIAL_LOAD_STATE.REMOVED
           ? <CircleMinus className={iconClassName} />
-          : status.state === "missing" || status.state === "notDeployed"
+          : status.state === WORKER_CREDENTIAL_LOAD_STATE.MISSING || status.state === WORKER_CREDENTIAL_LOAD_STATE.NOT_DEPLOYED
             ? <ServerOff className={iconClassName} />
-            : status.state === "pending" || status.state === "superseded"
+            : status.state === WORKER_CREDENTIAL_LOAD_STATE.PENDING || status.state === WORKER_CREDENTIAL_LOAD_STATE.SUPERSEDED
               ? <Clock3 className={iconClassName} />
               : <HardDrive className={iconClassName} />;
   return (

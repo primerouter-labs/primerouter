@@ -22,6 +22,33 @@ use crate::domain::partner_llm_account::{
 use primerouter_core::account::AccountPurpose;
 use primerouter_trust::PartnerCredentialAuthMode;
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum PartnerAccountLifecycleCode {
+    LocalOnly,
+    Deleting,
+    UserActionRequired,
+    CommandBlocked,
+    DeploymentPending,
+    Ready,
+    ServingBlocked,
+    ServingPending,
+}
+
+impl PartnerAccountLifecycleCode {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalOnly => "PARTNER_ACCOUNT_LOCAL_ONLY",
+            Self::Deleting => "PARTNER_ACCOUNT_DELETING",
+            Self::UserActionRequired => "PARTNER_ACCOUNT_USER_ACTION_REQUIRED",
+            Self::CommandBlocked => "PARTNER_ACCOUNT_COMMAND_BLOCKED",
+            Self::DeploymentPending => "PARTNER_ACCOUNT_DEPLOYMENT_PENDING",
+            Self::Ready => "PARTNER_ACCOUNT_READY",
+            Self::ServingBlocked => "PARTNER_ACCOUNT_SERVING_BLOCKED",
+            Self::ServingPending => "PARTNER_ACCOUNT_SERVING_PENDING",
+        }
+    }
+}
+
 pub fn merge_partner_llm_account_lifecycle(
     current_partner_instance_id: &str,
     now_unix: u64,
@@ -352,11 +379,15 @@ fn apply_account_command_summary(row: &mut PartnerLlmAccountLifecycleView) {
     match command.phase {
         AccountCommandPhase::Terminal if user_action_required => {
             row.summary.phase = LifecycleSummaryPhase::ActionRequired;
-            row.summary.code = "PARTNER_ACCOUNT_USER_ACTION_REQUIRED".to_string();
+            row.summary.code = PartnerAccountLifecycleCode::UserActionRequired
+                .as_str()
+                .to_string();
         }
         AccountCommandPhase::Terminal => {
             row.summary.phase = LifecycleSummaryPhase::Blocked;
-            row.summary.code = "PARTNER_ACCOUNT_COMMAND_BLOCKED".to_string();
+            row.summary.code = PartnerAccountLifecycleCode::CommandBlocked
+                .as_str()
+                .to_string();
         }
         AccountCommandPhase::Queued
         | AccountCommandPhase::Running
@@ -364,13 +395,17 @@ fn apply_account_command_summary(row: &mut PartnerLlmAccountLifecycleView) {
             if user_action_required =>
         {
             row.summary.phase = LifecycleSummaryPhase::ActionRequired;
-            row.summary.code = "PARTNER_ACCOUNT_USER_ACTION_REQUIRED".to_string();
+            row.summary.code = PartnerAccountLifecycleCode::UserActionRequired
+                .as_str()
+                .to_string();
         }
         AccountCommandPhase::Queued
         | AccountCommandPhase::Running
         | AccountCommandPhase::Waiting => {
             row.summary.phase = LifecycleSummaryPhase::Pending;
-            row.summary.code = "PARTNER_ACCOUNT_DEPLOYMENT_PENDING".to_string();
+            row.summary.code = PartnerAccountLifecycleCode::DeploymentPending
+                .as_str()
+                .to_string();
         }
         AccountCommandPhase::Succeeded
         | AccountCommandPhase::Superseded
@@ -627,41 +662,50 @@ fn summary_projection(
     };
     let user_action_required = user_action_recovery(recovery);
     let (phase, code) = if intent == LifecycleRowIntent::LocalOnly {
-        (LifecycleSummaryPhase::LocalOnly, "PARTNER_ACCOUNT_LOCAL_ONLY")
+        (
+            LifecycleSummaryPhase::LocalOnly,
+            PartnerAccountLifecycleCode::LocalOnly,
+        )
     } else if deleting {
-        (LifecycleSummaryPhase::Deleting, "PARTNER_ACCOUNT_DELETING")
+        (
+            LifecycleSummaryPhase::Deleting,
+            PartnerAccountLifecycleCode::Deleting,
+        )
     } else if user_action_required {
         (
             LifecycleSummaryPhase::ActionRequired,
-            "PARTNER_ACCOUNT_USER_ACTION_REQUIRED",
+            PartnerAccountLifecycleCode::UserActionRequired,
         )
     } else if registration.state == PartnerAccountRegistrationState::Unregistered
         || deployment.state != PartnerAccountDeploymentState::Loaded
     {
         (
             LifecycleSummaryPhase::Pending,
-            "PARTNER_ACCOUNT_DEPLOYMENT_PENDING",
+            PartnerAccountLifecycleCode::DeploymentPending,
         )
     } else if remote
         .is_some_and(|value| value.serving.state == PartnerLlmAccountServingState::Ready)
     {
-        (LifecycleSummaryPhase::Ready, "PARTNER_ACCOUNT_READY")
+        (
+            LifecycleSummaryPhase::Ready,
+            PartnerAccountLifecycleCode::Ready,
+        )
     } else if remote
         .is_some_and(|value| value.serving.state == PartnerLlmAccountServingState::Blocked)
     {
         (
             LifecycleSummaryPhase::Blocked,
-            "PARTNER_ACCOUNT_SERVING_BLOCKED",
+            PartnerAccountLifecycleCode::ServingBlocked,
         )
     } else {
         (
             LifecycleSummaryPhase::Pending,
-            "PARTNER_ACCOUNT_SERVING_PENDING",
+            PartnerAccountLifecycleCode::ServingPending,
         )
     };
     PartnerAccountLifecycleSummary {
         phase,
-        code: code.to_string(),
+        code: code.as_str().to_string(),
         message: remote_action
             .map(|(reason, _)| reason)
             .or(remote_reason)

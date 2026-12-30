@@ -21,7 +21,12 @@ import type {
   TeeTrustPolicyUpdate,
   TeeTrustStatus
 } from "../../shared/api/types";
-import { PROVIDER_CODE, PROVIDER_CODE_ALIAS } from "../../shared/constants/domain";
+import {
+  OUTBOUND_ALLOWLIST_FILTER,
+  PROVIDER_CODE,
+  PROVIDER_CODE_ALIAS,
+  type OutboundAllowlistFilter,
+} from "../../shared/constants/domain";
 import {
   OFFICIAL_PROVIDER_DOMAIN_PRESETS,
   appendConfirmedOrgId,
@@ -41,7 +46,7 @@ export type OutboundDomainCatalogChannel = {
   allowedUpstreamDomains: string[];
 };
 
-type CardFilter = "all" | "official" | "confirmed" | "pending";
+type CardFilter = OutboundAllowlistFilter;
 
 type ProviderCardItem = {
   providerCode: string;
@@ -114,7 +119,7 @@ export function OutboundAllowlistPage({
   onSavePolicy: (update: TeeTrustPolicyUpdate) => Promise<void>;
 }) {
   const { t } = useTranslation("app");
-  const [filter, setFilter] = useState<CardFilter>("all");
+  const [filter, setFilter] = useState<CardFilter>(OUTBOUND_ALLOWLIST_FILTER.ALL);
   const [search, setSearch] = useState("");
 
   const userPolicy = useMemo(
@@ -236,9 +241,9 @@ export function OutboundAllowlistPage({
   const visibleCards = useMemo(() => {
     const q = search.trim().toLowerCase();
     return providerCards.filter((card) => {
-      if (filter === "official" && !card.isOfficialPreset) return false;
-      if (filter === "confirmed" && card.userDomains.length === 0 && card.isOfficialPreset) return false;
-      if (filter === "pending" && card.pendingDomains.length === 0) return false;
+      if (filter === OUTBOUND_ALLOWLIST_FILTER.OFFICIAL && !card.isOfficialPreset) return false;
+      if (filter === OUTBOUND_ALLOWLIST_FILTER.CONFIRMED && card.userDomains.length === 0 && card.isOfficialPreset) return false;
+      if (filter === OUTBOUND_ALLOWLIST_FILTER.PENDING && card.pendingDomains.length === 0) return false;
       if (!q) return true;
       return (
         card.label.toLowerCase().includes(q) ||
@@ -424,13 +429,13 @@ export function OutboundAllowlistPage({
           >
             {(
               [
-                { id: "all", label: t("trust.outboundDomains.filterAll"), count: providerCards.length },
-                { id: "official", label: t("trust.outboundDomains.filterOfficial"), count: officialCardCount },
+                { id: OUTBOUND_ALLOWLIST_FILTER.ALL, label: t("trust.outboundDomains.filterAll"), count: providerCards.length },
+                { id: OUTBOUND_ALLOWLIST_FILTER.OFFICIAL, label: t("trust.outboundDomains.filterOfficial"), count: officialCardCount },
                 ...(confirmedCardCount > 0
-                  ? [{ id: "confirmed" as const, label: t("trust.outboundDomains.filterCustom"), count: confirmedCardCount }]
+                  ? [{ id: OUTBOUND_ALLOWLIST_FILTER.CONFIRMED, label: t("trust.outboundDomains.filterCustom"), count: confirmedCardCount }]
                   : []),
                 ...(pendingProviderCount > 0
-                  ? [{ id: "pending" as const, label: t("trust.outboundDomains.filterPending"), count: pendingProviderCount }]
+                  ? [{ id: OUTBOUND_ALLOWLIST_FILTER.PENDING, label: t("trust.outboundDomains.filterPending"), count: pendingProviderCount }]
                   : [])
               ] as const
             ).map((item) => {
@@ -446,7 +451,7 @@ export function OutboundAllowlistPage({
                     active
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground",
-                    item.id === "pending" && !active && "text-amber-700 dark:text-amber-400"
+                    item.id === OUTBOUND_ALLOWLIST_FILTER.PENDING && !active && "text-amber-700 dark:text-amber-400"
                   )}
                 >
                   <span>{item.label}</span>
@@ -454,7 +459,7 @@ export function OutboundAllowlistPage({
                     className={cn(
                       "rounded-full px-1.5 py-0.25 text-[10px] tabular-nums",
                       active ? "bg-muted text-foreground" : "text-muted-foreground/80",
-                      item.id === "pending" && "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                      item.id === OUTBOUND_ALLOWLIST_FILTER.PENDING && "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                     )}
                   >
                     {item.count}
@@ -691,13 +696,13 @@ export function OutboundAllowlistPage({
                   title={t("trust.outboundDomains.emptyFilteredTitle")}
                   description={t("trust.outboundDomains.emptyFilteredDescription")}
                   action={
-                    filter !== "all" || search ? (
+                    filter !== OUTBOUND_ALLOWLIST_FILTER.ALL || search ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          setFilter("all");
+                          setFilter(OUTBOUND_ALLOWLIST_FILTER.ALL);
                           setSearch("");
                         }}
                       >

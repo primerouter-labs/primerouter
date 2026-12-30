@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 pub mod codex;
 
+mod event_tags;
 mod execution;
 mod extract;
 mod home;
@@ -17,9 +18,8 @@ mod prose;
 mod request;
 mod response;
 pub use path::home_root;
+pub use primerouter_compat_contract::agent::UNKNOWN_AGENT;
 pub use response::DirectoryResponseMapper;
-
-pub const UNKNOWN_AGENT: &str = "UNKNOWN";
 
 use path::{
     file_uri_root, file_uri_windows_path, identity_key, is_compound_basename, join_root,
@@ -39,12 +39,73 @@ pub fn valid_agent_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum KnownAgentSource {
+    ClaudeCode,
+    ClaudeDesktop,
+    ClaudeCodeIde,
+    Codex,
+    CodexDesktop,
+    CodexIde,
+    Antigravity,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum AgentSourceFamily {
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+impl KnownAgentSource {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "CLAUDE_CODE" => Some(Self::ClaudeCode),
+            "CLAUDE_DESKTOP" => Some(Self::ClaudeDesktop),
+            "CLAUDE_CODE_IDE" => Some(Self::ClaudeCodeIde),
+            "CODEX" => Some(Self::Codex),
+            "CODEX_DESKTOP" => Some(Self::CodexDesktop),
+            "CODEX_IDE" => Some(Self::CodexIde),
+            "ANTIGRAVITY" => Some(Self::Antigravity),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "CLAUDE_CODE",
+            Self::ClaudeDesktop => "CLAUDE_DESKTOP",
+            Self::ClaudeCodeIde => "CLAUDE_CODE_IDE",
+            Self::Codex => "CODEX",
+            Self::CodexDesktop => "CODEX_DESKTOP",
+            Self::CodexIde => "CODEX_IDE",
+            Self::Antigravity => "ANTIGRAVITY",
+        }
+    }
+
+    pub const fn family(self) -> AgentSourceFamily {
+        match self {
+            Self::ClaudeCode | Self::ClaudeDesktop | Self::ClaudeCodeIde => {
+                AgentSourceFamily::Claude
+            }
+            Self::Codex | Self::CodexDesktop | Self::CodexIde => AgentSourceFamily::Codex,
+            Self::Antigravity => AgentSourceFamily::Antigravity,
+        }
+    }
+}
+
+impl AgentSourceFamily {
+    pub fn from_source(source: &str) -> Option<Self> {
+        KnownAgentSource::parse(source).map(KnownAgentSource::family)
+    }
+}
+
 pub fn is_claude_native_source(source: &str) -> bool {
-    matches!(source, "CLAUDE_CODE" | "CLAUDE_DESKTOP" | "CLAUDE_CODE_IDE")
+    AgentSourceFamily::from_source(source) == Some(AgentSourceFamily::Claude)
 }
 
 pub fn is_codex_native_source(source: &str) -> bool {
-    matches!(source, "CODEX" | "CODEX_DESKTOP" | "CODEX_IDE")
+    AgentSourceFamily::from_source(source) == Some(AgentSourceFamily::Codex)
 }
 
 pub trait ContextAlgorithms {

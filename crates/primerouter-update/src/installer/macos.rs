@@ -7,7 +7,7 @@ pub(super) fn install_bundle(
     request: &InstallRequest,
     package: &[u8],
 ) -> Result<Activation, InstallerError> {
-    if request.package_format != "tar.gz"
+    if PackageFormat::parse(&request.package_format) != Some(PackageFormat::TarGz)
         || request
             .destination_path
             .extension()

@@ -154,7 +154,7 @@ impl PartnerLlmAccountProbePort for AttestedWorkerPartnerLlmAccountProbeAdapter 
                     request_fingerprint.filter(|context| context.execution.is_some())
             {
                 let effective_channel_code = if channel_code.trim().is_empty() {
-                    "api_key"
+                    DEFAULT_API_KEY_CHANNEL_CODE
                 } else {
                     channel_code
                 };
@@ -169,7 +169,7 @@ impl PartnerLlmAccountProbePort for AttestedWorkerPartnerLlmAccountProbeAdapter 
                 .await;
                 return PartnerLlmAccountProbe {
                     profile: PartnerLlmAccountProfile {
-                        account_tier: "api_key".into(),
+                        account_tier: AccountTierLabel::ApiKey.as_str().into(),
                         // The API Key tier identifies the credential kind, not authentication evidence.
                         account_tier_verified: probe.successful,
                         ..Default::default()
@@ -496,7 +496,7 @@ async fn probe_stored_account(
         .await;
         PartnerLlmAccountProbe {
             profile: PartnerLlmAccountProfile {
-                account_tier: "api_key".into(),
+                account_tier: AccountTierLabel::ApiKey.as_str().into(),
                 // Authentication strength is carried separately in success_scope and capabilities.
                 account_tier_verified: probe.successful,
                 ..Default::default()
@@ -634,6 +634,31 @@ async fn probe_stored_account(
     report
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum AccountTierLabel {
+    ApiKey,
+    Free,
+}
+
+impl AccountTierLabel {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::ApiKey => "api_key",
+            Self::Free => "free",
+        }
+    }
+
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "api_key" => Some(Self::ApiKey),
+            "free" => Some(Self::Free),
+            _ => None,
+        }
+    }
+}
+
+const DEFAULT_API_KEY_CHANNEL_CODE: &str = "api_key";
+
 fn apply_current_account_tier_observation(
     report: &mut PartnerLlmAccountProbe,
     upstream_probe: &crate::infrastructure::provider::shared::UpstreamAccountProbe,
@@ -649,7 +674,7 @@ fn apply_current_account_tier_observation(
     else {
         return;
     };
-    if account_tier == "free" {
+    if AccountTierLabel::parse(account_tier) == Some(AccountTierLabel::Free) {
         report.profile.subscription = None;
     }
     report.profile.account_tier = account_tier.to_string();

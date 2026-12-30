@@ -12,12 +12,12 @@ pub(crate) fn preset_domains_for_provider(provider_code: &str) -> &'static [&'st
         &["openai.com", "chatgpt.com"]
     } else if code.is_google() {
         &["googleapis.com", "google.com"]
+    } else if code.is_deepseek() {
+        &["deepseek.com"]
+    } else if code.is_kiro() {
+        &["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"]
     } else {
-        match code.as_str() {
-            "deepseek" => &["deepseek.com"],
-            "kiro" | "kiro_cpa" => &["kiro.dev", "amazonaws.com", "awsapps.com", "aws.dev"],
-            _ => &[],
-        }
+        &[]
     }
 }
 
@@ -35,7 +35,7 @@ pub(crate) fn official_api_key_exact_hosts(provider_code: &str) -> &'static [&'s
             "generativelanguage.googleapis.com",
             "aiplatform.googleapis.com",
         ]
-    } else if code.as_str() == "deepseek" {
+    } else if code.is_deepseek() {
         &["api.deepseek.com"]
     } else {
         &[]

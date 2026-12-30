@@ -53,7 +53,9 @@ import {
   SKIPPED_REQUEST_MODERATION_STATUSES,
   UPSTREAM_TRANSPORT_FAILURE_REASON,
   UPSTREAM_TRANSPORT_KIND,
+  USAGE_DETAIL_TAB,
   USAGE_ROUTE_SOURCE_TYPE,
+  type UsageDetailTab,
 } from "../../shared/constants/domain";
 import { usageModelName, usageProviderName } from "./usage-model-display";
 import {
@@ -76,8 +78,7 @@ import {
   upstreamResponseFormatName,
 } from "./usage-display";
 
-export type UsageDetailTab =
-  "overview" | "tokens" | "routes" | "moderation" | "receipt";
+export { USAGE_DETAIL_TAB, type UsageDetailTab };
 export const USAGE_COLUMNS = [
   ["request", "requestId", false],
   ["apiKey", "apiKey", false],
@@ -255,7 +256,7 @@ export function UsageTable({
               variant="ghost"
               className="h-auto justify-start p-0 font-mono text-xs hover:bg-transparent hover:text-primary"
               title={record.requestId}
-              onClick={() => onInspect(record, "overview")}
+              onClick={() => onInspect(record, USAGE_DETAIL_TAB.OVERVIEW)}
             >
               <code className="whitespace-nowrap" title={record.requestId}>
                 {compactUsageId(record.requestId)}
@@ -354,7 +355,7 @@ export function UsageTable({
           >
             {inspect(
               record,
-              "routes",
+              USAGE_DETAIL_TAB.ROUTES,
               <Badge variant={fallback ? "outline" : "secondary"}>
                 {fallback
                   ? t("transportFallback")
@@ -408,7 +409,7 @@ export function UsageTable({
           >
             {inspect(
               record,
-              "overview",
+              USAGE_DETAIL_TAB.OVERVIEW,
               <Badge variant={usageTone(record.status)}>{label("status", record.status)}</Badge>,
               t("viewDetails"),
             )}
@@ -420,7 +421,7 @@ export function UsageTable({
         if (!breakdown) {
           return inspect(
             record,
-            "tokens",
+            USAGE_DETAIL_TAB.TOKENS,
             <span className="font-mono font-medium">{amount}</span>,
             t("tabs.tokens"),
           );
@@ -437,7 +438,7 @@ export function UsageTable({
           >
             {inspect(
               record,
-              "tokens",
+              USAGE_DETAIL_TAB.TOKENS,
               <span className="grid justify-items-end gap-1">
                 <span className="inline-flex items-center gap-1.5 font-mono font-medium">
                   {amount}
@@ -501,7 +502,7 @@ export function UsageTable({
         if (!hasDetails) return summary;
         return inspect(
           record,
-          "moderation",
+          USAGE_DETAIL_TAB.MODERATION,
           summary,
           t("moderationDetails"),
           <ShieldCheck className="size-3.5 text-muted-foreground" aria-hidden="true" />,
@@ -510,7 +511,7 @@ export function UsageTable({
       case "billing":
         return inspect(
           record,
-          "tokens",
+          USAGE_DETAIL_TAB.TOKENS,
           <Badge
             variant={
               record.transactionStatus === BILLING_TRANSACTION_STATUS.SUCCEEDED
@@ -542,7 +543,7 @@ export function UsageTable({
           <div className="flex items-center gap-1">
             {inspect(
               record,
-              "tokens",
+              USAGE_DETAIL_TAB.TOKENS,
               <code className="whitespace-nowrap" title={record.walletTxId}>
                 {compactUsageId(record.walletTxId)}
               </code>,
@@ -564,7 +565,7 @@ export function UsageTable({
         );
       }
       case "tokens":
-        return <UsageTokenCell record={record} onInspect={() => onInspect(record, "tokens")} />;
+        return <UsageTokenCell record={record} onInspect={() => onInspect(record, USAGE_DETAIL_TAB.TOKENS)} />;
       case "firstTokenLatency":
         return <span className="font-mono tabular-nums">{usageDurationMillis(record.firstTokenLatencyMillis)}</span>;
       case "totalDuration":
@@ -575,7 +576,7 @@ export function UsageTable({
         return record.hasUsageReceipt || record.signedExecution != null
           ? inspect(
               record,
-              "receipt",
+              USAGE_DETAIL_TAB.RECEIPT,
               <Badge variant="outline">
                 <FileCheck2 className="mr-1 size-3" />
                 {t("receiptAvailable")}
@@ -609,7 +610,7 @@ export function UsageTable({
             variant="outline"
             className="h-7 px-2 text-xs"
             aria-label={t("viewDetails")}
-            onClick={() => onInspect(record, "overview")}
+            onClick={() => onInspect(record, USAGE_DETAIL_TAB.OVERVIEW)}
           >
             <Eye className="size-3.5" />
             {t("viewDetails")}

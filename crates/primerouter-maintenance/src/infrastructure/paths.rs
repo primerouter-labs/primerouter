@@ -1,4 +1,4 @@
-use super::Product;
+use super::{LocalResetErrorCode, Product};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -6,7 +6,11 @@ use std::path::{Component, Path, PathBuf};
 fn denied(path: &Path, reason: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,
-        format!("LOCAL_RESET_UNSAFE_PATH: {}: {reason}", path.display()),
+        format!(
+            "{}: {}: {reason}",
+            LocalResetErrorCode::UnsafePath,
+            path.display()
+        ),
     )
 }
 
@@ -48,7 +52,7 @@ pub(super) fn validate(path: &Path) -> io::Result<()> {
 /// Program binaries must live outside this directory.
 pub(super) fn data_root(product: Product) -> io::Result<PathBuf> {
     let base = dirs::data_local_dir()
-        .ok_or_else(|| io::Error::other("LOCAL_RESET_PLATFORM_PATH_UNAVAILABLE"))?;
+        .ok_or_else(|| io::Error::other(LocalResetErrorCode::PlatformPathUnavailable.as_str()))?;
     let root = base.join(product.identifier());
     validate(&root)?;
     Ok(root)
@@ -133,7 +137,11 @@ fn preflight_real(path: &Path, meta: &fs::Metadata) -> io::Result<()> {
                 .map_err(|error| {
                     io::Error::new(
                         error.kind(),
-                        format!("LOCAL_RESET_DIRECTORY_BUSY: {}: {error}", path.display()),
+                        format!(
+                            "{}: {}: {error}",
+                            LocalResetErrorCode::DirectoryBusy,
+                            path.display()
+                        ),
                     )
                 })?;
         }
@@ -151,7 +159,11 @@ fn preflight_real(path: &Path, meta: &fs::Metadata) -> io::Result<()> {
                 .map_err(|error| {
                     io::Error::new(
                         error.kind(),
-                        format!("LOCAL_RESET_FILE_BUSY: {}: {error}", path.display()),
+                        format!(
+                            "{}: {}: {error}",
+                            LocalResetErrorCode::FileBusy,
+                            path.display()
+                        ),
                     )
                 })?;
         }

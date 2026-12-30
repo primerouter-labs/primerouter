@@ -309,12 +309,11 @@ pub(crate) fn request_platform_snapshot(
     let Some(context) = request.request_fingerprint.as_ref() else {
         return Default::default();
     };
-    let platform = match context.platform {
-        Some(PlatformKey::MacosArm64 | PlatformKey::MacosX64) => Some("MACOS".to_string()),
-        Some(PlatformKey::WindowsX64) => Some("WINDOWS".to_string()),
-        Some(PlatformKey::LinuxX64 | PlatformKey::LinuxArm64) => Some("LINUX".to_string()),
-        None => None,
-    };
+    let platform = context.platform.map(|key| {
+        crate::domain::completion_pipeline::WorkerFingerprintPlatform::from_platform_key(key)
+            .as_str()
+            .to_string()
+    });
     match request.channel_code().and_then(ChannelKind::parse) {
         Some(ChannelKind::Codex) => FingerprintPlatformSnapshot {
             http: platform.clone(),
@@ -425,26 +424,32 @@ pub(crate) fn compile_transport_with_identity(
     compile_transport(identity, configured)
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum TransportPrimitive {
+    Client,
+    RawHttp1,
+    RawWebSocketHttp1,
+}
+
+impl TransportPrimitive {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "client" => Some(Self::Client),
+            "raw-http1" => Some(Self::RawHttp1),
+            "raw-websocket-http1" => Some(Self::RawWebSocketHttp1),
+            _ => None,
+        }
+    }
+}
+
 fn compile_transport(
     identity: String,
     configured: &ConfiguredTransport,
 ) -> AttestedWorkerResult<TransportFingerprint> {
     // These are actual host executor choices returned by WASM, not private
     // configuration admission. Never silently choose another executor.
-    if !matches!(
-        configured.primitive.as_str(),
-        "client" | "raw-http1" | "raw-websocket-http1"
-    ) {
-        return Err(transport_value_error("primitive", &configured.primitive));
-    }
-    if (configured.primitive == "raw-http1" && configured.http1.is_none())
-        || (configured.primitive == "raw-websocket-http1"
-            && (configured.http1.is_none() || configured.websocket.is_none()))
-        || (configured.protocol == "http2" && configured.http2.is_none())
-        || (configured.tls.backend == "btls" && configured.tls.btls.is_none())
-    {
-        return Err(transport_value_error("executor configuration", "missing"));
-    }
+    let primitive = TransportPrimitive::parse(&configured.primitive)
+        .ok_or_else(|| transport_value_error("primitive", &configured.primitive))?;
     let protocol = match configured.protocol.as_str() {
         "negotiated" => TransportProtocol::Negotiated,
         "http1" => TransportProtocol::Http1,
@@ -457,6 +462,14 @@ fn compile_transport(
         "btls" => TlsBackend::Btls,
         value => return Err(transport_value_error("TLS backend", value)),
     };
+    if (primitive == TransportPrimitive::RawHttp1 && configured.http1.is_none())
+        || (primitive == TransportPrimitive::RawWebSocketHttp1
+            && (configured.http1.is_none() || configured.websocket.is_none()))
+        || (protocol == TransportProtocol::Http2 && configured.http2.is_none())
+        || (backend == TlsBackend::Btls && configured.tls.btls.is_none())
+    {
+        return Err(transport_value_error("executor configuration", "missing"));
+    }
     let btls = configured.tls.btls.as_ref().map(|value| BtlsFingerprint {
         ech_grease: value.ech_grease,
         application_settings_h2: value.application_settings_h2,
@@ -575,18 +588,23 @@ fn compile_transport(
         http1,
         http2,
         websocket,
-        pool: runtime_transport_pool(configured)?,
+        pool: runtime_transport_pool(protocol, primitive)?,
     })
 }
 
 fn runtime_transport_pool(
-    configured: &ConfiguredTransport,
+    protocol: TransportProtocol,
+    primitive: TransportPrimitive,
 ) -> AttestedWorkerResult<Option<TransportPoolFingerprint>> {
     let runtime = crate::domain::worker_runtime_policy::current()?;
-    let policy = match (configured.protocol.as_str(), configured.primitive.as_str()) {
-        (_, "raw-http1") => &runtime.document.http_transport.raw_http1_pool,
-        (_, "raw-websocket-http1") => &runtime.document.http_transport.raw_websocket_http1_pool,
-        ("http2", "client") => &runtime.document.http_transport.http2_client_pool,
+    let policy = match (protocol, primitive) {
+        (_, TransportPrimitive::RawHttp1) => &runtime.document.http_transport.raw_http1_pool,
+        (_, TransportPrimitive::RawWebSocketHttp1) => {
+            &runtime.document.http_transport.raw_websocket_http1_pool
+        }
+        (TransportProtocol::Http2, TransportPrimitive::Client) => {
+            &runtime.document.http_transport.http2_client_pool
+        }
         _ => return Ok(None),
     };
     Ok(Some(TransportPoolFingerprint {

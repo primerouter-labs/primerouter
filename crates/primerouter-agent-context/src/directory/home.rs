@@ -1,6 +1,5 @@
 use super::{
-    home_root, identity_key, is_claude_native_source, is_codex_native_source,
-    request::CwdEvidence, windows_path,
+    AgentSourceFamily, home_root, identity_key, request::CwdEvidence, windows_path,
 };
 use serde_json::Value;
 
@@ -10,12 +9,10 @@ pub(super) fn extract(
     real_plan_directory: Option<&str>,
     real_cwd: Option<&str>,
 ) -> Option<String> {
-    let structured = match body {
-        Some(body) if is_claude_native_source(source) => {
-            extract_claude(body, real_plan_directory)
-        }
-        Some(body) if is_codex_native_source(source) => extract_codex(body),
-        Some(body) if source == "ANTIGRAVITY" => extract_antigravity(body),
+    let structured = match (body, AgentSourceFamily::from_source(source)) {
+        (Some(body), Some(AgentSourceFamily::Claude)) => extract_claude(body, real_plan_directory),
+        (Some(body), Some(AgentSourceFamily::Codex)) => extract_codex(body),
+        (Some(body), Some(AgentSourceFamily::Antigravity)) => extract_antigravity(body),
         _ => CwdEvidence::Missing,
     };
     let cwd_home = real_cwd.and_then(home_root);

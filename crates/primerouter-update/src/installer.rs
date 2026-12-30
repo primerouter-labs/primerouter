@@ -1,6 +1,6 @@
 use crate::{
-    DistributionKind, InstallRequest, Product, UpdateReady, target_arch_compatible,
-    target_os_compatible, verify_install_request,
+    DistributionKind, InstallRequest, PackageFormat, Product, UpdateReady, target_arch,
+    target_arch_compatible, target_os, target_os_compatible, verify_install_request,
 };
 #[cfg(not(windows))]
 use crate::{
@@ -681,7 +681,7 @@ fn unpack_package(
     destination: &Path,
     package: &[u8],
 ) -> Result<(), InstallerError> {
-    if request.package_format != "tar.gz" {
+    if PackageFormat::parse(&request.package_format) != Some(PackageFormat::TarGz) {
         return Err(InstallerError::message(
             InstallerStatus::Extraction,
             "unpack_package",
@@ -1163,20 +1163,4 @@ fn make_executable(path: &Path) -> io::Result<()> {
     let mut permissions = fs::metadata(path)?.permissions();
     permissions.set_mode(permissions.mode() | 0o700);
     fs::set_permissions(path, permissions)
-}
-
-fn target_os() -> &'static str {
-    match env::consts::OS {
-        "macos" => "macos",
-        "windows" => "windows",
-        _ => "linux",
-    }
-}
-
-fn target_arch() -> &'static str {
-    match env::consts::ARCH {
-        "x86_64" => "amd64",
-        "aarch64" => "arm64",
-        value => value,
-    }
 }

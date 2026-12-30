@@ -3,7 +3,7 @@ mod domain;
 mod infrastructure;
 pub mod text;
 
-pub use domain::Product;
+pub use domain::{LocalResetErrorCode, Product};
 pub use infrastructure::{
     Outcome, RuntimeLease, acquire_runtime, data_root, dispatch, planned_paths, schedule_reset,
 };

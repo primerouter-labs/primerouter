@@ -141,17 +141,21 @@ fn scoped_query(
             extract("$.chargeBreakdown.serviceTier"),
             extract("$.actualServiceTier"),
         ));
-        if tier == "unreported" {
+        if tier == crate::domain::usage::SERVICE_TIER_UNREPORTED {
             sql.push(" IS NULL");
         } else {
             use primerouter_core::protocol::ServiceTier;
             match ServiceTier::parse(tier) {
                 Some(ServiceTier::Standard) if tier == ServiceTier::Standard.as_str() => {
-                    sql.push(" IN ('default', 'standard')")
+                    sql.push(format!(" IN ('default', '{}')", ServiceTier::Standard.as_str()))
                 }
-                Some(ServiceTier::Fast) if tier == ServiceTier::Fast.as_str() => {
-                    sql.push(" IN ('priority', 'fast')")
-                }
+                Some(ServiceTier::Fast) if tier == ServiceTier::Fast.as_str() => sql.push(
+                    format!(
+                        " IN ('{}', '{}')",
+                        ServiceTier::Priority.as_str(),
+                        ServiceTier::Fast.as_str()
+                    ),
+                ),
                 _ => sql.push(" = ").push_bind(tier.clone()),
             };
         }

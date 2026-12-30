@@ -42,6 +42,21 @@ use tracing::Instrument;
 
 use super::coordinator::{coordinator_client, coordinator_request};
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum RouteMonitorEventType {
+    Stage,
+    Delta,
+}
+
+impl RouteMonitorEventType {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stage => "stage",
+            Self::Delta => "delta",
+        }
+    }
+}
+
 struct WorkerProbeProgress {
     sender: mpsc::Sender<WorkerControlEvent>,
     config: AttestedWorkerConfig,
@@ -59,7 +74,7 @@ impl RouteMonitorStreamSink for WorkerProbeProgress {
             let event =
                 primerouter_proto::attested_worker_coordinator::WorkerRouteMonitorStreamEvent {
                     request_id: self.request_id.clone(),
-                    event_type: "stage".to_string(),
+                    event_type: RouteMonitorEventType::Stage.as_str().to_string(),
                     stage: stage.as_str().to_string(),
                     text: String::new(),
                     elapsed_millis,
@@ -84,7 +99,7 @@ impl RouteMonitorStreamSink for WorkerProbeProgress {
             let event =
                 primerouter_proto::attested_worker_coordinator::WorkerRouteMonitorStreamEvent {
                     request_id: self.request_id.clone(),
-                    event_type: "delta".to_string(),
+                    event_type: RouteMonitorEventType::Delta.as_str().to_string(),
                     stage: String::new(),
                     text: text.to_string(),
                     elapsed_millis,

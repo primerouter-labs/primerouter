@@ -7,6 +7,8 @@ use crate::domain::oauth::{
 use crate::domain::partner_context::PartnerClientContext;
 use crate::infrastructure::database::PartnerDatabase;
 
+use primerouter_core::protocol::{ProviderId, channel};
+
 use super::oauth_account_display_name;
 use super::util::{non_empty_string, now_unix};
 use super::worker_import::import_oauth_credential_via_worker;
@@ -40,7 +42,7 @@ fn import_refresh_token(
     let resolved = import_oauth_credential_via_worker(
         database,
         config,
-        "antigravity",
+        ProviderId::Antigravity.as_str(),
         None,
         Some(refresh_token),
     )?;
@@ -65,8 +67,8 @@ fn import_refresh_token(
 
     Ok(LlmProviderOAuthCredential {
         moderation: request.moderation,
-        llm_provider_code: "antigravity".to_string(),
-        channel_code: "antigravity_oauth".to_string(),
+        llm_provider_code: ProviderId::Antigravity.as_str().to_string(),
+        channel_code: channel::ANTIGRAVITY_OAUTH.to_string(),
         label: oauth_account_display_name(request.label.as_deref(), email.as_deref(), &account_id),
         email,
         access_token,
@@ -113,8 +115,13 @@ pub(crate) fn resolve_antigravity_provision_request(
     } else {
         Some(request.access_token.as_str())
     };
-    let resolved =
-        import_oauth_credential_via_worker(database, config, "antigravity", at_opt, rt_opt)?;
+    let resolved = import_oauth_credential_via_worker(
+        database,
+        config,
+        ProviderId::Antigravity.as_str(),
+        at_opt,
+        rt_opt,
+    )?;
     let new_at = non_empty_string(Some(resolved.access_token)).ok_or_else(|| {
         PartnerClientError::new(
             PartnerClientApiStatus::OpenAiOAuthExchangeResponseInvalid,

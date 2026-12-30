@@ -8,7 +8,9 @@ fn guard(window: &WebviewWindow, state: &DesktopMihomo) -> Result<(), DesktopShe
     let current = window
         .url()
         .map_err(|error| DesktopShellError::Window(ErrorCause::source(error)))?;
-    if window.label() != "main" || current.origin().ascii_serialization() != state.origin {
+    if window.label() != primerouter_desktop_shell::MAIN_WINDOW_LABEL
+        || current.origin().ascii_serialization() != state.origin
+    {
         return Err(DesktopShellError::ActionForbidden);
     }
     Ok(())

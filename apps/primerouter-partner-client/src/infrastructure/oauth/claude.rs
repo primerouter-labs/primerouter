@@ -125,7 +125,12 @@ fn generate_auth_url(
     flow: LlmProviderOAuthFlow,
     scope: &str,
 ) -> PartnerClientResult<LlmProviderOAuthAuthUrlView> {
-    let (oauth, _) = fetch_oauth_client(config, "anthropic", &["claude_oauth"], false)?;
+    let (oauth, _) = fetch_oauth_client(
+        config,
+        flow.llm_provider_code(),
+        &[flow.channel_code()],
+        false,
+    )?;
     let client_id = oauth.trimmed_client_id().ok_or_else(|| {
         PartnerClientError::new(
             PartnerClientApiStatus::RelayResponseDataMissing,

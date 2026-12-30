@@ -1,13 +1,18 @@
 import { parse } from "yaml";
 import type { PartnerProxyDataItem, PartnerProxyProtocol } from "../../api";
-import { PARTNER_PROXY_FALLBACK_MODE, PARTNER_PROXY_PROTOCOL } from "../../constants/domain";
+import {
+  CLASH_IMPORT_ISSUE,
+  PARTNER_PROXY_FALLBACK_MODE,
+  PARTNER_PROXY_PROTOCOL,
+  type ClashImportIssue,
+} from "../../constants/domain";
 
 const SUPPORTED_CLASH_PROTOCOLS: readonly string[] = Object.values(PARTNER_PROXY_PROTOCOL);
 
 type ImportNode = {
   name: string;
   type: string;
-  issue?: "unsupported" | "invalid" | "duplicate";
+  issue?: ClashImportIssue;
   proxy?: PartnerProxyDataItem;
 };
 
@@ -24,13 +29,13 @@ export function readClashNodes(text: string): ImportNode[] {
     const protocol = type === PARTNER_PROXY_PROTOCOL.HTTP && node.tls === true ? PARTNER_PROXY_PROTOCOL.HTTPS : type;
     if (
       !SUPPORTED_CLASH_PROTOCOLS.includes(protocol) ||
-      (protocol.startsWith("socks") && node.tls) ||
+      ((protocol === PARTNER_PROXY_PROTOCOL.SOCKS5 || protocol === PARTNER_PROXY_PROTOCOL.SOCKS5H) && node.tls) ||
       node["dialer-proxy"] ||
       node["skip-cert-verify"] ||
       node.sni ||
       node.headers
     ) {
-      return { ...row, issue: "unsupported" };
+      return { ...row, issue: CLASH_IMPORT_ISSUE.UNSUPPORTED };
     }
     const username = node.username == null ? null : String(node.username);
     const password = node.password == null ? null : String(node.password);
@@ -43,9 +48,9 @@ export function readClashNodes(text: string): ImportNode[] {
       !name.trim() ||
       (password && !username)
     )
-      return { ...row, issue: "invalid" };
+      return { ...row, issue: CLASH_IMPORT_ISSUE.INVALID };
     const identity = JSON.stringify([protocol, host.toLowerCase(), port, username]);
-    if (seen.has(identity)) return { ...row, issue: "duplicate" };
+    if (seen.has(identity)) return { ...row, issue: CLASH_IMPORT_ISSUE.DUPLICATE };
     seen.add(identity);
     return {
       ...row,

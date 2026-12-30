@@ -1,3 +1,4 @@
+use super::event_tags;
 use super::path::windows_variant;
 use super::{
     boundary_with_context, han_prose_boundary, normalized_suffix, path_suffix_end, right_boundary,
@@ -73,20 +74,20 @@ impl ObjectProseMeta {
     pub(super) fn from_object(object: &Map<String, Value>) -> Self {
         let kind = match object.get("type").and_then(Value::as_str) {
             None => ObjectKind::None,
-            Some("message") => ObjectKind::Message,
-            Some("text") => ObjectKind::Text,
-            Some("output_text") => ObjectKind::OutputText,
-            Some("refusal") => ObjectKind::Refusal,
-            Some("content_block_start") => ObjectKind::ContentBlockStart,
-            Some("response.output_item.added" | "response.output_item.done") => {
-                ObjectKind::OutputItemEvent
-            }
-            Some("response.content_part.added" | "response.content_part.done") => {
-                ObjectKind::ContentPartEvent
-            }
-            Some("response.output_text.done") => ObjectKind::OutputTextDone,
-            Some("response.refusal.done") => ObjectKind::RefusalDone,
-            Some("response.audio_transcript.done") => ObjectKind::AudioTranscriptDone,
+            Some(event_tags::MESSAGE) => ObjectKind::Message,
+            Some(event_tags::TEXT) => ObjectKind::Text,
+            Some(event_tags::OUTPUT_TEXT) => ObjectKind::OutputText,
+            Some(event_tags::REFUSAL) => ObjectKind::Refusal,
+            Some(event_tags::CONTENT_BLOCK_START) => ObjectKind::ContentBlockStart,
+            Some(
+                event_tags::RESPONSE_OUTPUT_ITEM_ADDED | event_tags::RESPONSE_OUTPUT_ITEM_DONE,
+            ) => ObjectKind::OutputItemEvent,
+            Some(
+                event_tags::RESPONSE_CONTENT_PART_ADDED | event_tags::RESPONSE_CONTENT_PART_DONE,
+            ) => ObjectKind::ContentPartEvent,
+            Some(event_tags::RESPONSE_OUTPUT_TEXT_DONE) => ObjectKind::OutputTextDone,
+            Some(event_tags::RESPONSE_REFUSAL_DONE) => ObjectKind::RefusalDone,
+            Some(event_tags::RESPONSE_AUDIO_TRANSCRIPT_DONE) => ObjectKind::AudioTranscriptDone,
             Some(_) => ObjectKind::Other,
         };
         let assistant_role = is_assistant_role(object);

@@ -1,3 +1,4 @@
+use primerouter_core::protocol::ProviderId;
 use primerouter_trust::PartnerProxyConfig;
 use serde::Deserialize;
 use std::time::{Duration, Instant};
@@ -13,21 +14,36 @@ use crate::ports::proxy::PartnerProxyProber;
 const PROBE_URL: &str = "https://ipwho.is/";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum ProxyQualityTarget {
+    BaseConnectivity,
+    Provider(ProviderId),
+}
+
+impl ProxyQualityTarget {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::BaseConnectivity => "baseConnectivity",
+            Self::Provider(provider) => provider.as_str(),
+        }
+    }
+}
+
 const QUALITY_TARGETS: &[QualityTarget] = &[
     QualityTarget {
-        name: "openai",
+        target: ProxyQualityTarget::Provider(ProviderId::OpenAi),
         url: "https://api.openai.com/v1/models",
         accepted_statuses: &[401],
     },
     QualityTarget {
-        name: "anthropic",
+        target: ProxyQualityTarget::Provider(ProviderId::Anthropic),
         url: "https://api.anthropic.com/v1/messages",
         accepted_statuses: &[400, 401, 404, 405],
     },
 ];
 
 struct QualityTarget {
-    name: &'static str,
+    target: ProxyQualityTarget,
     url: &'static str,
     accepted_statuses: &'static [u16],
 }
@@ -117,7 +133,7 @@ impl PartnerProxyProber for HttpPartnerProxyProber {
     ) -> crate::domain::error::PartnerClientResult<PartnerProxyQualityReport> {
         let exit = self.probe(proxy, now)?;
         let mut items = vec![PartnerProxyQualityItem {
-            target: "baseConnectivity".to_string(),
+            target: ProxyQualityTarget::BaseConnectivity.as_str().to_string(),
             status: if exit.success {
                 PartnerProxyQualityTargetStatus::Passed
             } else {
@@ -219,7 +235,7 @@ fn check_target(
         Ok(response) => response,
         Err(error) => {
             return PartnerProxyQualityItem {
-                target: target.name.to_string(),
+                target: target.target.as_str().to_string(),
                 status: PartnerProxyQualityTargetStatus::Failed,
                 http_status: None,
                 latency_ms: Some(elapsed_ms(started)),
@@ -233,7 +249,7 @@ fn check_target(
     let body = response.bytes().unwrap_or_default();
     if is_cloudflare_challenge(http_status, &headers, &body) {
         return PartnerProxyQualityItem {
-            target: target.name.to_string(),
+            target: target.target.as_str().to_string(),
             status: PartnerProxyQualityTargetStatus::Challenge,
             http_status: Some(http_status),
             latency_ms: Some(latency_ms),
@@ -242,7 +258,7 @@ fn check_target(
     }
     let status = classify_target_status(http_status, target.accepted_statuses);
     PartnerProxyQualityItem {
-        target: target.name.to_string(),
+        target: target.target.as_str().to_string(),
         status,
         http_status: Some(http_status),
         latency_ms: Some(latency_ms),

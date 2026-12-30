@@ -297,6 +297,20 @@ fn stream_once(
     )
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum AccountEventStreamStatus {
+    Connected,
+}
+
+impl AccountEventStreamStatus {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "connected" => Some(Self::Connected),
+            _ => None,
+        }
+    }
+}
+
 fn handle_event(
     config: &PartnerClientContext,
     data: &str,
@@ -307,7 +321,8 @@ fn handle_event(
         .as_ref()
         .and_then(|value| value.get("status"))
         .and_then(|value| value.as_str())
-        .is_some_and(|status| status == "connected");
+        .and_then(AccountEventStreamStatus::parse)
+        == Some(AccountEventStreamStatus::Connected);
     if connected {
         crate::application::events::publish_relay_account_sync_required(&config.user_id);
         crate::infrastructure::coordination::request_partner_reconciliation(&config.user_id);

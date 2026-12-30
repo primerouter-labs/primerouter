@@ -20,6 +20,35 @@ fn ordinary_completion(operation: AttestedWorkerProviderEndpoint) -> bool {
     )
 }
 
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub(crate) enum WorkerFingerprintPlatform {
+    NotApplicable,
+    Macos,
+    Windows,
+    Linux,
+    Unknown,
+}
+
+impl WorkerFingerprintPlatform {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotApplicable => "NOT_APPLICABLE",
+            Self::Macos => "MACOS",
+            Self::Windows => "WINDOWS",
+            Self::Linux => "LINUX",
+            Self::Unknown => "UNKNOWN",
+        }
+    }
+
+    pub(crate) const fn from_platform_key(key: PlatformKey) -> Self {
+        match key {
+            PlatformKey::MacosArm64 | PlatformKey::MacosX64 => Self::Macos,
+            PlatformKey::WindowsX64 => Self::Windows,
+            PlatformKey::LinuxX64 | PlatformKey::LinuxArm64 => Self::Linux,
+        }
+    }
+}
+
 impl CompletionRequest {
     pub(crate) fn supports_path_mapping(&self) -> bool {
         let observed = self.observed_upstream.agent_context();
@@ -42,33 +71,30 @@ impl CompletionRequest {
             })
     }
 
-    pub(crate) fn worker_fingerprint_platform(&self) -> &'static str {
+    pub(crate) fn worker_fingerprint_platform(&self) -> WorkerFingerprintPlatform {
         if !matches!(
             self.channel_code().and_then(ChannelKind::parse),
             Some(ChannelKind::Codex | ChannelKind::ClaudeOauth | ChannelKind::AntigravityOauth)
         ) {
-            return "NOT_APPLICABLE";
+            return WorkerFingerprintPlatform::NotApplicable;
         }
         match self
             .request_fingerprint
             .as_ref()
             .and_then(|context| context.platform)
         {
-            Some(PlatformKey::MacosArm64 | PlatformKey::MacosX64) => "MACOS",
-            Some(PlatformKey::WindowsX64) => "WINDOWS",
-            Some(PlatformKey::LinuxX64 | PlatformKey::LinuxArm64) => "LINUX",
-            None => "UNKNOWN",
+            Some(key) => WorkerFingerprintPlatform::from_platform_key(key),
+            None => WorkerFingerprintPlatform::Unknown,
         }
     }
-}
 
-impl CompletionRequest {
     pub(crate) fn observed_fingerprint_platform(
         &self,
         transport: Option<&primerouter_trust::UsageReceiptTransport>,
     ) -> String {
-        if self.worker_fingerprint_platform() == "NOT_APPLICABLE" {
-            return "NOT_APPLICABLE".to_string();
+        let fallback = self.worker_fingerprint_platform();
+        if fallback == WorkerFingerprintPlatform::NotApplicable {
+            return WorkerFingerprintPlatform::NotApplicable.as_str().to_string();
         }
         let snapshot = self
             .request_fingerprint
@@ -82,9 +108,7 @@ impl CompletionRequest {
             } else {
                 snapshot.and_then(|snapshot| snapshot.http.as_deref())
             };
-        platform
-            .unwrap_or_else(|| self.worker_fingerprint_platform())
-            .to_string()
+        platform.unwrap_or_else(|| fallback.as_str()).to_string()
     }
 }
 

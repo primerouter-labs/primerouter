@@ -21,7 +21,11 @@ pub(crate) fn completion_outcome(observed: Option<UsageReceiptOutcome>) -> Usage
             upstream_error_code: None,
             upstream_status_code: None,
             error_event_emitted: false,
-            terminal_event: Some("outcome_missing".to_string()),
+            terminal_event: Some(
+                crate::domain::usage_receipt::ReceiptTerminalEvent::OutcomeMissing
+                    .as_str()
+                    .to_string(),
+            ),
         }
     })
 }

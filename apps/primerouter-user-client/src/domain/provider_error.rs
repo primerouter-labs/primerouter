@@ -3,6 +3,54 @@
 
 use crate::domain::error_codes as codes;
 
+pub(crate) mod upstream_error_codes {
+    pub(crate) const CONTEXT_LENGTH_EXCEEDED: &str = "context_length_exceeded";
+    pub(crate) const PREVIOUS_RESPONSE_NOT_FOUND: &str = "previous_response_not_found";
+    pub(crate) const INVALID_ENCRYPTED_CONTENT: &str = "invalid_encrypted_content";
+    pub(crate) const WEBSOCKET_CONNECTION_LIMIT_REACHED: &str =
+        "websocket_connection_limit_reached";
+    pub(crate) const INVALID_PROMPT: &str = "invalid_prompt";
+    pub(crate) const CYBER_POLICY: &str = "cyber_policy";
+    pub(crate) const BIO_POLICY: &str = "bio_policy";
+    pub(crate) const MISALIGNMENT_POLICY_VIOLATION: &str = "misalignment_policy_violation";
+    pub(crate) const CONTENT_POLICY_VIOLATION: &str = "content_policy_violation";
+    pub(crate) const RATE_LIMIT_EXCEEDED: &str = "rate_limit_exceeded";
+    pub(crate) const SLOW_DOWN: &str = "slow_down";
+    pub(crate) const SERVER_IS_OVERLOADED: &str = "server_is_overloaded";
+    pub(crate) const INVALID_API_KEY: &str = "invalid_api_key";
+    pub(crate) const AUTHENTICATION_FAILED: &str = "authentication_failed";
+    pub(crate) const INSUFFICIENT_QUOTA: &str = "insufficient_quota";
+    pub(crate) const CREDIT_BALANCE_EXHAUSTED: &str = "credit_balance_exhausted";
+    pub(crate) const ORGANIZATION_SPEND_LIMIT_EXCEEDED: &str = "organization_spend_limit_exceeded";
+    pub(crate) const PROJECT_SPEND_LIMIT_EXCEEDED: &str = "project_spend_limit_exceeded";
+    pub(crate) const ORGANIZATION_USAGE_LIMIT_EXCEEDED: &str = "organization_usage_limit_exceeded";
+    pub(crate) const USAGE_LIMIT_REACHED: &str = "usage_limit_reached";
+    pub(crate) const TOO_MANY_REQUESTS: &str = "too_many_requests";
+    pub(crate) const SERVER_ERROR: &str = "server_error";
+    pub(crate) const OVERLOADED: &str = "overloaded";
+    pub(crate) const INTERNAL_ERROR: &str = "internal_error";
+    pub(crate) const TEMPORARILY_UNAVAILABLE: &str = "temporarily_unavailable";
+    pub(crate) const SERVICE_UNAVAILABLE: &str = "service_unavailable";
+    pub(crate) const REQUEST_TOO_LARGE: &str = "request_too_large";
+    pub(crate) const INVALID_REQUEST_ERROR: &str = "invalid_request_error";
+}
+
+pub(crate) mod upstream_error_types {
+    pub(crate) const INVALID_REQUEST_ERROR: &str = "invalid_request_error";
+    pub(crate) const AUTHENTICATION_ERROR: &str = "authentication_error";
+    pub(crate) const PERMISSION_ERROR: &str = "permission_error";
+    pub(crate) const NOT_FOUND_ERROR: &str = "not_found_error";
+    pub(crate) const REQUEST_TOO_LARGE: &str = "request_too_large";
+    pub(crate) const RATE_LIMIT: &str = "rate_limit";
+    pub(crate) const RATE_LIMIT_ERROR: &str = "rate_limit_error";
+    pub(crate) const USAGE_LIMIT: &str = "usage_limit";
+    pub(crate) const USAGE_LIMIT_ERROR: &str = "usage_limit_error";
+    pub(crate) const INSUFFICIENT_QUOTA: &str = "insufficient_quota";
+    pub(crate) const SERVER_ERROR: &str = "server_error";
+    pub(crate) const OVERLOADED_ERROR: &str = "overloaded_error";
+    pub(crate) const API_ERROR: &str = "api_error";
+}
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) struct ProviderError {
     pub(crate) http_code: u16,
@@ -240,67 +288,71 @@ impl ProviderError {
 
     pub(crate) fn upstream(code: Option<&str>, error_type: Option<&str>) -> Self {
         match code {
-            Some("context_length_exceeded") => Self::context_length(),
-            Some("previous_response_not_found") => Self::previous_response(),
-            Some("invalid_encrypted_content") => Self::encrypted_content(),
-            Some("websocket_connection_limit_reached") => Self::new(
+            Some(upstream_error_codes::CONTEXT_LENGTH_EXCEEDED) => Self::context_length(),
+            Some(upstream_error_codes::PREVIOUS_RESPONSE_NOT_FOUND) => Self::previous_response(),
+            Some(upstream_error_codes::INVALID_ENCRYPTED_CONTENT) => Self::encrypted_content(),
+            Some(upstream_error_codes::WEBSOCKET_CONNECTION_LIMIT_REACHED) => Self::new(
                 400,
-                "websocket_connection_limit_reached",
+                upstream_error_codes::WEBSOCKET_CONNECTION_LIMIT_REACHED,
                 "The connection limit was reached. Open a new WebSocket connection",
             ),
-            Some("invalid_prompt") => Self::new(
+            Some(upstream_error_codes::INVALID_PROMPT) => Self::new(
                 400,
-                "invalid_prompt",
+                upstream_error_codes::INVALID_PROMPT,
                 "The model rejected the request input. Check the messages and retry",
             ),
-            Some("cyber_policy") => Self::new(
+            Some(upstream_error_codes::CYBER_POLICY) => Self::new(
                 400,
-                "cyber_policy",
+                upstream_error_codes::CYBER_POLICY,
                 "This request was blocked by the model's cybersecurity policy",
             ),
-            Some("bio_policy") => Self::new(
+            Some(upstream_error_codes::BIO_POLICY) => Self::new(
                 400,
-                "bio_policy",
+                upstream_error_codes::BIO_POLICY,
                 "This request was blocked by the model's biological safety policy",
             ),
-            Some("misalignment_policy_violation") => Self::new(
+            Some(upstream_error_codes::MISALIGNMENT_POLICY_VIOLATION) => Self::new(
                 403,
-                "misalignment_policy_violation",
+                upstream_error_codes::MISALIGNMENT_POLICY_VIOLATION,
                 "This request was blocked by the model's usage policy",
             ),
-            Some("content_policy_violation") => Self::policy(),
-            Some("rate_limit_exceeded" | "slow_down") => Self::new(
+            Some(upstream_error_codes::CONTENT_POLICY_VIOLATION) => Self::policy(),
+            Some(
+                upstream_error_codes::RATE_LIMIT_EXCEEDED | upstream_error_codes::SLOW_DOWN,
+            ) => Self::new(
                 429,
-                "rate_limit_exceeded",
+                upstream_error_codes::RATE_LIMIT_EXCEEDED,
                 "Model capacity is temporarily limited. Please retry later",
             ),
-            Some("server_is_overloaded") => Self::new(
+            Some(upstream_error_codes::SERVER_IS_OVERLOADED) => Self::new(
                 503,
-                "server_is_overloaded",
+                upstream_error_codes::SERVER_IS_OVERLOADED,
                 "The model is temporarily overloaded. Please retry later",
             ),
             Some(
-                "invalid_api_key"
-                | "authentication_failed"
-                | "insufficient_quota"
-                | "credit_balance_exhausted"
-                | "organization_spend_limit_exceeded"
-                | "project_spend_limit_exceeded"
-                | "organization_usage_limit_exceeded",
+                upstream_error_codes::INVALID_API_KEY
+                | upstream_error_codes::AUTHENTICATION_FAILED
+                | upstream_error_codes::INSUFFICIENT_QUOTA
+                | upstream_error_codes::CREDIT_BALANCE_EXHAUSTED
+                | upstream_error_codes::ORGANIZATION_SPEND_LIMIT_EXCEEDED
+                | upstream_error_codes::PROJECT_SPEND_LIMIT_EXCEEDED
+                | upstream_error_codes::ORGANIZATION_USAGE_LIMIT_EXCEEDED,
             ) => Self::unavailable(),
             _ => match error_type {
-                Some("invalid_request_error") => Self::new(
+                Some(upstream_error_types::INVALID_REQUEST_ERROR) => Self::new(
                     400,
-                    "invalid_request_error",
+                    upstream_error_codes::INVALID_REQUEST_ERROR,
                     "The request is invalid. Check the model, messages and parameters",
                 ),
-                Some("rate_limit_error") => {
+                Some(upstream_error_types::RATE_LIMIT_ERROR) => {
                     Self::internal(codes::ATTESTED_WORKER_UPSTREAM_RATE_LIMITED, 429)
                 }
-                Some("authentication_error" | "permission_error" | "insufficient_quota") => {
-                    Self::unavailable()
-                }
-                Some("overloaded_error") => {
+                Some(
+                    upstream_error_types::AUTHENTICATION_ERROR
+                    | upstream_error_types::PERMISSION_ERROR
+                    | upstream_error_types::INSUFFICIENT_QUOTA,
+                ) => Self::unavailable(),
+                Some(upstream_error_types::OVERLOADED_ERROR) => {
                     Self::internal(codes::ATTESTED_WORKER_UPSTREAM_SERVER_OVERLOADED, 503)
                 }
                 _ => Self::unavailable(),
@@ -314,21 +366,25 @@ impl ProviderError {
             code,
             message,
             openai_type: match http_code {
-                400 | 404 | 405 | 409 | 413 | 422 | 426 => "invalid_request_error",
-                401 => "authentication_error",
-                403 => "permission_error",
-                429 => "rate_limit_error",
-                _ => "server_error",
+                400 | 404 | 405 | 409 | 413 | 422 | 426 => {
+                    upstream_error_types::INVALID_REQUEST_ERROR
+                }
+                401 => upstream_error_types::AUTHENTICATION_ERROR,
+                403 => upstream_error_types::PERMISSION_ERROR,
+                429 => upstream_error_types::RATE_LIMIT_ERROR,
+                _ => upstream_error_types::SERVER_ERROR,
             },
             anthropic_type: match http_code {
-                400 | 405 | 409 | 422 | 426 => "invalid_request_error",
-                401 => "authentication_error",
-                403 => "permission_error",
-                404 => "not_found_error",
-                413 => "request_too_large",
-                429 => "rate_limit_error",
-                _ if code == "server_is_overloaded" => "overloaded_error",
-                _ => "api_error",
+                400 | 405 | 409 | 422 | 426 => upstream_error_types::INVALID_REQUEST_ERROR,
+                401 => upstream_error_types::AUTHENTICATION_ERROR,
+                403 => upstream_error_types::PERMISSION_ERROR,
+                404 => upstream_error_types::NOT_FOUND_ERROR,
+                413 => upstream_error_types::REQUEST_TOO_LARGE,
+                429 => upstream_error_types::RATE_LIMIT_ERROR,
+                _ if code == upstream_error_codes::SERVER_IS_OVERLOADED => {
+                    upstream_error_types::OVERLOADED_ERROR
+                }
+                _ => upstream_error_types::API_ERROR,
             },
         }
     }
@@ -336,42 +392,42 @@ impl ProviderError {
     fn unavailable() -> Self {
         Self::new(
             503,
-            "service_unavailable",
+            upstream_error_codes::SERVICE_UNAVAILABLE,
             "The requested model is temporarily unavailable. Please retry later or select another model",
         )
     }
     fn context_length() -> Self {
         Self::new(
             400,
-            "context_length_exceeded",
+            upstream_error_codes::CONTEXT_LENGTH_EXCEEDED,
             "The input exceeds the model's context window. Shorten the conversation and retry",
         )
     }
     fn previous_response() -> Self {
         Self::new(
             400,
-            "previous_response_not_found",
+            upstream_error_codes::PREVIOUS_RESPONSE_NOT_FOUND,
             "The previous response is no longer available. Retry with the full conversation",
         )
     }
     fn encrypted_content() -> Self {
         Self::new(
             400,
-            "invalid_encrypted_content",
+            upstream_error_codes::INVALID_ENCRYPTED_CONTENT,
             "The previous reasoning state could not be reused. Retry with the full conversation",
         )
     }
     fn policy() -> Self {
         Self::new(
             400,
-            "content_policy_violation",
+            upstream_error_codes::CONTENT_POLICY_VIOLATION,
             "This request was blocked by the applicable usage policy",
         )
     }
     fn input_limit() -> Self {
         Self::new(
             413,
-            "request_too_large",
+            upstream_error_codes::REQUEST_TOO_LARGE,
             "The request payload is too large. Reduce its size and retry",
         )
     }

@@ -4,6 +4,7 @@ import {
   CHARGE_LINE_ITEM_TYPE,
   CHARGE_UNIT,
   CLIENT_REQUEST_SOURCE,
+  CPA_SIDECAR_ENDPOINT_PREFIX,
   MODERATION_FEE_STATUS,
   REASONING_EFFORT_DEFAULT,
   RELAY_REQUEST_STATUS,
@@ -39,7 +40,7 @@ export function usageUpstreamCredits(
 }
 
 export function observedUpstreamEndpoint(record: UsageRecord) {
-  return record.upstreamEndpoint?.startsWith("unix://cpa-sidecar/") ? "" : record.upstreamEndpoint;
+  return record.upstreamEndpoint?.startsWith(CPA_SIDECAR_ENDPOINT_PREFIX) ? "" : record.upstreamEndpoint;
 }
 
 export function observedUpstreamTransport(record: UsageRecord) {
